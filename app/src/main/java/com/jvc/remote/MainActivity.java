@@ -49,6 +49,11 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
     private static final String KEY_VOL = "vol";
     private static final String KEY_IR_PROFILE = "ir_profile";
     private static final String KEY_UPDATE_DISMISSED = "update_dismissed";
+    private static final String KEY_MODE = "mode";
+
+    private static final String MODE_AUTO = "auto";
+    private static final String MODE_IR = "ir";
+    private static final String MODE_WIFI = "wifi";
 
     private static final int COLOR_OK = Color.parseColor("#35D07F");
     private static final int COLOR_BUSY = Color.parseColor("#F5C518");
@@ -68,11 +73,13 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
     private AlertDialog pairingDialog;
 
     private ImageView statusDot;
+    private TextView irChip;
     private TextView deviceLine1;
     private TextView deviceLine2;
     private TextView statusText;
     private EditText inputIp;
     private Button btnConnect;
+    private Button btnMode;
     private SeekBar seekVolume;
 
     private int lastVolume = 30;
@@ -91,6 +98,8 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
         bindViews();
         wireRemoteButtons();
         wireUtilityButtons();
+        updateIrChip();
+        updateModeButton();
 
         seekVolume.setProgress(lastVolume);
         seekVolume.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
@@ -147,11 +156,13 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
 
     private void bindViews() {
         statusDot = findViewById(R.id.statusDot);
+        irChip = findViewById(R.id.irChip);
         deviceLine1 = findViewById(R.id.deviceLine1);
         deviceLine2 = findViewById(R.id.deviceLine2);
         statusText = findViewById(R.id.statusText);
         inputIp = findViewById(R.id.inputIp);
         btnConnect = findViewById(R.id.btnConnect);
+        btnMode = findViewById(R.id.btnMode);
         seekVolume = findViewById(R.id.seekVolume);
     }
 
@@ -206,6 +217,7 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
         findViewById(R.id.btnForget).setOnClickListener(v -> forgetTapped());
         findViewById(R.id.btnFindRemote).setOnClickListener(v -> findRemoteTapped());
         findViewById(R.id.btnCheckUpdates).setOnClickListener(v -> checkForUpdates(true));
+        btnMode.setOnClickListener(v -> cycleModeTapped());
     }
 
 
@@ -310,9 +322,23 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
         worker.execute(() -> {
             String label = Keys.label(action);
             boolean isApp = "netflix".equals(action) || "youtube".equals(action);
-            boolean wifiActive = isWifiActive();
+            boolean wifiAvailable = isWifiActive();
+            String mode = currentMode();
+            boolean useWifi;
+            if (MODE_WIFI.equals(mode)) {
+                useWifi = true;
+            } else if (MODE_IR.equals(mode)) {
+                useWifi = false;
+            } else {
+                useWifi = wifiAvailable; // AUTO: WiFi when linked, IR otherwise
+            }
 
-            if (isApp && !wifiActive) {
+            if (MODE_WIFI.equals(mode) && !wifiAvailable) {
+                postStatus("WiFi mode but not connected — tap SCAN (or cycle MODE)",
+                        COLOR_BUSY, false, null);
+                return;
+            }
+            if (isApp && !useWifi) {
                 postStatus("\u2717 " + label + " — app shortcuts need WiFi (IR can't launch apps)",
                         COLOR_BUSY, false, null);
                 return;
@@ -322,11 +348,11 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
             boolean viaIr = false;
             if (isApp) {
                 result = sendApp(action) ? SendResult.OK : SendResult.FAIL;
-            } else if ("vestel".equals(connectedKind) && vestelClient != null) {
+            } else if (useWifi && "vestel".equals(connectedKind) && vestelClient != null) {
                 Integer code = Keys.vestelCode(action);
                 result = code == null ? SendResult.UNSUPPORTED
                         : (vestelClient.sendKey(code) ? SendResult.OK : SendResult.FAIL);
-            } else if ("atv".equals(connectedKind) && atvClient.isConnected()) {
+            } else if (useWifi && "atv".equals(connectedKind) && atvClient.isConnected()) {
                 Integer code = Keys.androidTvCode(action);
                 result = code == null ? SendResult.UNSUPPORTED
                         : (atvClient.sendKey(code) ? SendResult.OK : SendResult.FAIL);
@@ -572,14 +598,76 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
 
     /** Status line shown whenever the TV is not reachable over WiFi. */
     private void updateIdleHint() {
+        if (isWifiActive()) {
+            updateIrChip();
+            updateModeButton();
+            return; // don't overwrite the connected state line
+        }
+        String mode = currentMode();
         deviceLine1.setText("No TV connected");
-        deviceLine2.setText(irAvailable()
-                ? "IR mode — point the phone at the TV. No WiFi needed."
-                : "Tap SCAN or enter your TV's IP");
-        statusText.setText(irAvailable()
-                ? "IR ready — controlling via infrared (" + irProfileLabel() + ")"
-                : "Not connected — WiFi needed, or a phone with an IR blaster");
+        if (MODE_WIFI.equals(mode)) {
+            deviceLine2.setText("WiFi mode — tap SCAN to find your TV");
+            statusText.setText("WiFi only — tap SCAN or enter your TV's IP");
+        } else if (MODE_IR.equals(mode)) {
+            deviceLine2.setText(irAvailable()
+                    ? "IR mode — point the phone at the TV"
+                    : "IR mode — this phone has no IR blaster");
+            statusText.setText(irAvailable()
+                    ? "Infrared only — controlling via IR (" + irProfileLabel() + ")"
+                    : "IR mode forced — no IR hardware detected");
+        } else if (irAvailable()) {
+            deviceLine2.setText("IR mode — point the phone at the TV. No WiFi needed.");
+            statusText.setText("IR ready — controlling via infrared (" + irProfileLabel() + ")");
+        } else {
+            deviceLine2.setText("Tap SCAN or enter your TV's IP");
+            statusText.setText("Not connected — WiFi needed, or a phone with an IR blaster");
+        }
         tintDot(COLOR_IDLE);
+        updateIrChip();
+        updateModeButton();
+    }
+
+    private String currentMode() {
+        String m = prefs.getString(KEY_MODE, MODE_AUTO);
+        return MODE_IR.equals(m) || MODE_WIFI.equals(m) ? m : MODE_AUTO;
+    }
+
+    private void updateIrChip() {
+        if (irChip == null) {
+            return;
+        }
+        if (irAvailable()) {
+            irChip.setText("IR \u2713");
+            irChip.setTextColor(COLOR_OK);
+        } else {
+            irChip.setText("NO IR");
+            irChip.setTextColor(COLOR_IDLE);
+        }
+    }
+
+    private void updateModeButton() {
+        if (btnMode != null) {
+            btnMode.setText("MODE: " + currentMode().toUpperCase(Locale.US));
+        }
+    }
+
+    private void cycleModeTapped() {
+        String next = MODE_AUTO.equals(currentMode()) ? MODE_IR
+                : (MODE_IR.equals(currentMode()) ? MODE_WIFI : MODE_AUTO);
+        prefs.edit().putString(KEY_MODE, next).apply();
+        updateModeButton();
+        String toast;
+        if (MODE_IR.equals(next)) {
+            toast = irAvailable()
+                    ? "IR mode — every button now uses infrared"
+                    : "IR mode selected, but this phone has no IR blaster — nothing will be sent";
+        } else if (MODE_WIFI.equals(next)) {
+            toast = "WiFi mode — buttons use WiFi only";
+        } else {
+            toast = "Auto — WiFi when connected, IR otherwise";
+        }
+        Toast.makeText(this, toast, Toast.LENGTH_LONG).show();
+        updateIdleHint();
     }
 
     // ---------------- IR setup wizard ("does this code work?") ----------------

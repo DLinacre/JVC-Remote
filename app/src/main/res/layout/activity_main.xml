@@ -62,6 +62,21 @@
               android:ellipsize="end" />
         </LinearLayout>
 
+        <TextView
+            android:id="@+id/irChip"
+            android:layout_width="wrap_content"
+            android:layout_height="40dp"
+            android:layout_marginEnd="10dp"
+            android:paddingStart="12dp"
+            android:paddingEnd="12dp"
+            android:gravity="center"
+            android:background="@drawable/btn_input"
+            android:text="IR ?"
+            android:textColor="@color/text_secondary"
+            android:textSize="12sp"
+            android:textStyle="bold"
+            android:singleLine="true" />
+
         <Button
             android:id="@+id/btnPowerTop"
             android:layout_width="52dp"
@@ -148,6 +163,10 @@
             android:id="@+id/btnFindRemote"
             style="@style/SmallUtilButton"
             android:text="FIND MY TV (IR SETUP)" />
+        <Button
+            android:id="@+id/btnMode"
+            style="@style/SmallUtilButton"
+            android:text="MODE: AUTO" />
         <Button
             android:id="@+id/btnCheckUpdates"
             style="@style/SmallUtilButton"

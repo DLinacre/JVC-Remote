@@ -23,6 +23,8 @@ The app auto-detects which family your TV belongs to by probing the well-known p
 - **Works with no WiFi at all over IR** (phones with an IR blaster)
 - **FIND MY TV (IR SETUP)** — an automatic code-search wizard: it sends POWER with each JVC code family and asks whether the TV reacted, then saves the one that works
 - **Automatic update check** on every launch — the app fetches a tiny `version.json` from the repo and, if a newer build exists, offers to download it (no Play Store needed)
+- **IR detection on startup** — a chip on the main screen shows whether this phone has an IR blaster (`IR ✓` / `NO IR`)
+- **MODE button** — `AUTO` (WiFi when linked, IR otherwise), `IR` (force infrared) or `WIFI` (force WiFi). In AUTO, IR is used automatically whenever the TV isn't reachable over WiFi
 
 ## Install (sideload)
 
