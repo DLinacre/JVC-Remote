@@ -139,3 +139,78 @@ independent ✓ · CI-run tests ✓ (44) · security/privacy ✓ · README + 4-s
 backup branch/tag ✓ · APK release on the dedicated branch ✓ · 15-part report ✓ (this file)
 · never fabricated ✗→✗: no screenshots (unavailable), no ✅ claims, physical tests = NOT
 DONE, documented.
+
+---
+
+# Addendum — v1.4.0 complete implementation pass (2026-11-30)
+
+This addendum records what v1.4.0 added, what broke on the way, and what
+remains unproven. It does not revise anything above; the v1.3.0 text stands.
+
+## What was delivered
+
+1. **Signed release APK** alongside the debug build. The signing key is a
+   PKCS12 keystore committed at `keystore/jvc-remote-release.p12` — a
+   deliberate, documented trade-off (the repo is the trust boundary; CI runs
+   from this tree; the CI token cannot write Actions secrets). Full threat
+   model: `docs/SECURITY.md`. The debug APK is Android-Debug-signed, the
+   release APK is signed with the `JVC Remote Release` certificate
+   (RSA-2048, validity 2026–2056, alias `jvc-remote`), verified by parsing
+   the APK Signature Scheme v2 block in the committed artifact.
+2. **CI builds both APKs** + SHA-256 checksums for each, commits all four to
+   `apk/`, and uploads them as artifacts. Unpublished until now: the check
+   `:app:testReleaseUnitTest` also runs.
+3. **Saved TVs** (`TvProfiles`): MRU-first, max 8, JSON in SharedPreferences,
+   keeps last-known name/MAC, malformed input yields an empty list, MAC
+   validated via the Wake-on-LAN check — including a fix for a real bug where
+   an invalid incoming MAC was stored unvalidated. Wired into the UI as
+   **MY TVs** (list / reconnect / per-TV forget) and used to auto-restore the
+   most recent saved TV on launch when no TV is linked.
+4. **Hold-to-repeat** on volume/channel/D-pad (450 ms arm, 150 ms interval)
+   plus 220 ms same-key double-tap debounce; programmatic sends bypass the
+   debounce; the tap that follows a hold is suppressed.
+5. **Input picker** on long-press SOURCE (TV / HDMI / Video 1); only inputs
+   the selected IR profile maps are enabled — WiFi path debounces to SOURCE
+   cycling with a toast explaining why.
+6. **First-run network discovery** as a once-only second step chained after
+   the IR first-run flow (next launch, to avoid stacking two dialogs). IR
+   remains the default path and is never gated on WiFi.
+7. **Vestel variance**: probe order is now 56791 → 56792 → 56789 with the
+   model-variance warning in code, README and `docs/PLATFORMS.md`. The remote
+   XML contract is a pure, tested function.
+8. **Roku ECP**: researched from the official docs (SSDP `roku:ecp`, HTTP
+   :8060, `keypress`, OS 14.1 "Control by mobile apps" requirement, search
+   sunset in OS 12.0, Streaming-Store caveat) and documented — **not
+   implemented**, and no UI claims otherwise. See `docs/PLATFORMS.md`.
+9. **`TRANSMIT_IR` declared** — `ConsumerIrManager` requires it; without it
+   IR would not reliably fire.
+10. **Tests**: 44 → 67. New: protobuf wire codec + frame splitter, Vestel XML
+    + port order, update-checker parse/compare, Wake-on-LAN packet/MAC,
+    TvProfiles store. UpdateChecker and VestelClient refactored to pure
+    functions to make that possible.
+
+## CI evidence (honest chronology)
+
+| Run | Result | Why |
+|---|---|---|
+| 46533627562 | ❌ | 3 test failures (bad varint round-trip misuse of `Reader`; MAC-validation bug in `TvProfiles.upsert`; nonsense XML assertion in VestelClientTest) |
+| 46533897042 | ❌ | unit tests green; `:app:lintVitalAnalyzeRelease` crashed inside `AndroidLintWorkAction` (lint 25.0.5.1 / AGP 8.7.3) |
+| 46534161796 | ✅ | all 67 tests green; debug+release APKs built, checksummed, committed back as `087acc8` |
+
+## Not verified — read before trusting this on a TV
+
+- **No physical TV has been driven by this build.** Not IR, not Vestel, not
+  Android TV. The ✅ column of `docs/COMPATIBILITY.md` remains intentionally
+  empty.
+- **Not installed on a POCO F7** (or any phone) by this project — the sandbox
+  has no device. Install instructions and verification steps are in the
+  README; the DIAGNOSTICS screen exists precisely so a real run can be
+  reported with evidence.
+- **No screenshots** exist because no UI was run on hardware; the landing
+  page and README describe, never simulate.
+- Release asset upload to the GitHub release fails in this environment
+  (`uploads.github.com` network reset); distribution is via the versioned
+  raw URLs committed to `apk/` — the same trust model as before, now with
+  SHA-256 checksums.
+- The in-app updater does not verify APK signatures itself; Android verifies
+  at install time. See `docs/SECURITY.md`.
