@@ -1,104 +1,49 @@
-# IR protocols implemented in v1.3.0
+# IR protocol implementation and provenance
 
-All profiles are implemented in `app/src/main/java/com/jvc/remote/ir/`.
-Nothing here is invented: timings and code bytes come from hardware
-captures (Flipper-IRDB, CC0) or JVC's published remote-code documentation.
-No irdb runtime data is redistributed in this app.
+This document separates protocol data provenance, app implementation/tests, and physical-TV testing. The encoders and database are unit-tested; **no physical JVC television has been confirmed working by this app**.
 
-## 1) JVC 16-bit classic (profile family `jvc_16bit_*`)
+## JVC 16-bit (`jvc_16bit_0x03`)
 
-Measured from a raw capture of a real JVC RMT-JR01 remote
-(Flipper-IRDB, `TVs/JVC/JVC_RMT-JR01.ir`, CC0):
+**Specification:** [JVC RemoteCodes.pdf](https://support.jvc.com/consumer/support/documents/RemoteCodes.pdf), “Physical Specification for JVC Infrared Remote Control.” The specified carrier is 37.9 kHz ±0.4 kHz. Header: 8.44 ms mark + 4.22 ms space. Pulse width: 527 µs ±60 µs. Zero interval: 1.055 ms ±60 µs. One interval: 2.110 ms ±100 µs. Word cycle: 46.42 ms ±2 ms. The source notes that the header is output when transmission starts and can be omitted on following words.
 
-| Element | Value |
-|---|---|
-| Carrier | 38 kHz (duty ≈ 1/3) |
-| Header mark / space | 8500 / 4240 µs |
-| Bit mark | 527 µs (all cells) |
-| "0" space / "1" space | 525 µs / 1591 µs |
-| Frame layout | address byte (custom code) then OBC — **LSB first** |
-| Frame trailer | one 527 µs mark |
-| Repeat | the original remote sends the frame twice, separated by a ~20.5 ms gap; the encoder does the same |
+`JvcProtocol` emits exactly two 16-bit words:
 
-Custom code families from JVC's published remote-code document:
-- `0x03` — main family. **Hardware-captured** (this capture). Default profile.
-- `0x0F` — digital-era family. **Unverified** — present in JVC's document;
-  OBC assumed identical to `0x03`; never captured; code-search only.
-- `0x01`, `0x02`, `0x04` — legacy families. **Unverified** for the same reason.
+1. Header; 8-bit custom code then 8-bit data code, each LSB-first; final 527 µs mark.
+2. Same 16 data bits and final mark, **without a second header**.
 
-Mapped commands for `0x03` (hex → decimal):
+The inter-word space is calculated, not hardcoded:
 
-| Action | OBC | Action | OBC |
-|---|---|---|---|
-| Power | 0x17 (23) | Menu | 0x7A (122) |
-| Sleep | 0x03 (3) | Cursor Right | 0x5A (90) |
-| Display/Info | 0x04 (4) | Cursor Left | 0x5B (91) |
-| OK/Enter | 0x0A (10) | Cursor Down | 0x7B (123) |
-| TV/Video (Source) | 0x13 (19) | Cursor Up | 0x7C (124) |
-| HDMI (Digital in) | 0x15 (21) | Back/Return/Exit | 0xE6 (230) |
-| TV (Tuner) | 0x10 (16) | Volume Up | 0x1E (30) |
-| Video1 | 0x11 (17) | Volume Down | 0x1F (31) |
-| 0 … 9 | 0x20–0x29 (32–41) | Mute | 0x1C (28) |
-| Ch Up | 0x19 (25) | Ch Down | 0x18 (24) |
+```text
+46,420 - 16,880 - 527 - (numberOfOneBitsAcrossBothBytes * 1,055) µs
+```
 
-Cross-check: irdb/probonopd CSVs list the same OBCs for device 0x03
-(POWER 23, MUTE 28, VOL 30/31, CH 25/24, MENU 122, ENTER 10, …). Two
-inconsistencies were found in the wild and resolved in favour of the
-hardware capture: (a) some community tables list custom code `0x03` OK as
-`5` — the capture and JVC's document both give `0x0A`; (b) at least one
-community CSV swaps VOL+/VOL- — the capture is unambiguous (`30` = vol+).
+For custom code `0x03` and Volume Up data code `0x1E`, the two bytes contain six one-bits and the generated gap is 22,683 µs. The final Android pattern has 69 timing segments: 35 for the header word, one word-space, and 33 for the headerless repeated word.
 
-Not mapped (no credible source): HOME, EPG, colour keys, media transport,
-LAST-channel. These keys are visibly disabled on the IR path.
+**Independent fixture:** the unit tests bundle the original raw [Flipper-IRDB JVC RMT-JR01 capture](https://github.com/Lucaslhm/Flipper-IRDB/blob/main/TVs/JVC/JVC_RMT-JR01.ir) (CC0). Its `Vol_up` entry independently decodes as data code `0x1E`, custom code `0x03`; it records a 22,529 µs gap, which is within JVC's ±2 ms word-space tolerance around the calculated 22,683 µs. The captured carrier is 38 kHz, within JVC's stated range. The fixture tests the actual capture, not a copy of the encoder output.
 
-## 2) Philips RC5 (profile `jvc_rc5_4k`)
+The RMT-JR01 action table in `IrCodeDatabase` is populated from named captures in that file, including Power, Volume ±, Mute, Channel ±, number keys, input, navigation, OK, Menu, Return, and the other named source actions. `IrCaptureMappingTest` decodes those captured raw signals and compares each mapped action. This is capture/mapping and software test evidence, not a broad model-family claim.
 
-From `TVs/JVC/JVC_4KTV.ir` (CC0) — JVC 4K TV set, system `0x01`:
+## Custom-code families are not interchangeable
 
-| Element | Value |
-|---|---|
-| Carrier | 36 kHz |
-| Frame | 14 bits — start 1, start 1, toggle 0, then 5 system bits (MSB first), then 6 command bits (MSB first) |
-| Encoding | Manchester — logical 1 = mark,space ; logical 0 = space,mark ; half-bit 889 µs |
-| Toggle bit | Fixed at 0 (single-press semantics; held-key toggle behaviour is not emulated) |
+JVC documents multiple custom/data-code tables. Do not carry the `0x03` OBC map into another family. In particular, the supplied JVC table example gives `0x1C` a Digital Channel meaning for custom code `0x0F`, while the RMT-JR01 `0x03` capture labels the same command byte Mute. This project does not contain a separately captured/sourced safe Volume Up code for `0x0F`, `0x01`, `0x02`, or `0x04`; those profiles have been removed from the database and search.
 
-Mapped commands (from the capture): Power `0x0C`, Mute `0x0D`, Vol+ `0x10`,
-Vol− `0x11`, Ch+ `0x20`, Ch− `0x21`, Up `0x14`, Down `0x13`, Left `0x15`,
-Right `0x16`, OK `0x35`, Menu `0x30`, Back `0x0A`, Home `0x2E`.
-No digit keys are mapped (none exist in this capture).
+## Philips RC5 (`jvc_rc5_4k`)
 
-## 3) Samsung 32-bit (profile `jvc_samsung32_49hw97u`)
+Source: [Flipper-IRDB JVC_4KTV.ir](https://github.com/Lucaslhm/Flipper-IRDB/blob/main/TVs/JVC/JVC_4KTV.ir), CC0, parsed hardware capture. It identifies RC5 system `0x01` and the action command values. The implementation uses the 14-bit RC5 Manchester form, 36 kHz carrier and 889 µs half-bits. The captured Volume Up command is the only automatic-search action. The capture title does not prove support on all JVC 4K sets.
 
-From `TVs/JVC/JVC_LT-49HW97U.ir` (CC0) — JVC LT-49HW97U (UK, 2016), remote
-RM-C3311, address `0x0E`:
+## Samsung32 (`jvc_samsung32_49hw97u`)
 
-| Element | Value |
-|---|---|
-| Carrier | 38 kHz |
-| Leader | 4500 / 4500 µs |
-| Frame | address, ¬address, command, ¬command — each LSB first |
-| Bit cell | 560 µs mark; "1" = 1680 µs space; "0" = 560 µs space |
-| Trailer | one 560 µs mark |
-| Repeat | sent twice with a ~20.5 ms gap (as captured) |
+Source: [Flipper-IRDB JVC_LT-49HW97U.ir](https://github.com/Lucaslhm/Flipper-IRDB/blob/main/TVs/JVC/JVC_LT-49HW97U.ir), CC0, parsed capture of remote RM-C3311 for the named LT-49HW97U model. It specifies address `0x0E`; the captured action map is tested against the fixture. This evidence applies to that captured remote/model only; it does not extend to JVC televisions generally.
 
-Mapped: Power `0x0C`, Mute `0x0D`, Menu `0x11`, Source `0x0F`, OK `0x46`,
-Up `0x42`, Down `0x43`, Left `0x44`, Right `0x45`, Exit `0xB5`, Back `0xBB`,
-Vol+ `0x14`, Vol− `0x15`, Ch+ `0x12`, Ch− `0x13`, Home `0x78`,
-Browser `0x53`, digits `0x00`–`0x09`.
+## Command/action availability
 
-## Verification status model
+`IrCodeDatabase` stores a separate map per capture-backed profile. Controls unsupported by that capture remain absent and the UI disables them in IR mode. The tests compare every currently mapped action in all three profiles to the independently bundled source fixture. Network-control actions are separate and do not create inferred IR mappings.
 
-Every profile exposes one of:
+## Evidence terms
 
-- **VERIFIED_HARDWARE** — the protocol data comes from a raw capture of a
-  real remote of that exact hardware (Flipper-IRDB). This attests to the
-  *data*, not to this app's on-device behaviour on your particular phone.
-- **OFFICIAL_DOC** — from JVC's published remote-code documentation.
-- **COMMUNITY_VERIFIED** — independent community tables agree.
-- **UNVERIFIED** — plausible family, never captured, offered only inside
-  the code search. Never a direct pick. Never described as "confirmed".
+- **Captured:** original remote waveform or parsed protocol values appear in a sourced hardware capture.
+- **Implemented + unit-tested:** this app emits the documented/captured command and regression tests pass.
+- **Physically verified:** a named tester observed the exact model respond and records the handset, model/remote/profile/version, and per-action results. None are recorded yet.
+- **Unsupported/unverified:** code evidence is absent or too weak for safe control; it is omitted from automatic search.
 
-None of the above means the app has talked to a physical TV — this build
-has not been run against a physical television (no TV is available in the
-build environment). What is certain is what Android reports (see
-DIAGNOSTICS), and what the captures show.
+Neither a raw capture nor a passing test proves that a particular TV responds. Consumer IR is one-way, and Android cannot report whether the TV understood a transmitted command.

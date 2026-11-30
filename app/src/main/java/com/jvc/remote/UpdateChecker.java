@@ -28,14 +28,14 @@ final class UpdateChecker {
 
     /** Where the phone looks for "is there a newer build?". */
     static final String VERSION_URL =
-            "https://raw.githubusercontent.com/DLinacre/JVC-Remote/arena/392a4a00-jvc-remote/apk/version.json";
+            "https://raw.githubusercontent.com/DLinacre/JVC-Remote/main/apk/version.json";
 
     /** Public install page (big button, shows changelog). */
     static final String PAGE_URL = "https://jvc-remote.vercel.app";
 
     /** Fallback direct APK link if the JSON doesn't carry one. */
     static final String APK_FALLBACK_URL =
-            "https://raw.githubusercontent.com/DLinacre/JVC-Remote/arena/392a4a00-jvc-remote/apk/JVC-Remote.apk";
+            "https://raw.githubusercontent.com/DLinacre/JVC-Remote/main/apk/JVC-Remote.apk";
 
     static final int STATUS_AVAILABLE = 1;
     static final int STATUS_UP_TO_DATE = 2;

@@ -42,13 +42,14 @@ import java.util.concurrent.Executors;
  * off, needs no WiFi and no internet, and is the default on first launch
  * (phones with an IR blaster). WiFi is an optional, fully independent second
  * path — use either one, or both:
- *  - Vestel "SmartCenter" sets (most JVC smart TVs in the UK/EU) via HTTP DIAL
+ *  - TVs with a compatible Vestel SmartCenter/DIAL implementation
  *  - Android TV / Google TV models via Android TV Remote v2
  *
- * IR transmitting uses the documented JVC families (16-bit classic protocol
- * with hardware-captured timing, Philips RC5 for 4K sets, and Samsung 32-bit
- * for the LT-49HW97U). Only codes present in the selected profile are ever
- * emitted, and Android can never confirm that the TV understood a command.
+ * IR transmitting exposes only three capture-backed profiles: one RMT-JR01
+ * 16-bit capture, one capture titled JVC 4K (RC5), and the exact LT-49HW97U
+ * remote capture (Samsung32). These are not universal model-family claims.
+ * Only codes present in a selected capture map are emitted, and Android can
+ * never confirm that the TV understood a command.
  */
 public class MainActivity extends Activity implements AndroidTvClient.Listener {
 
@@ -667,27 +668,20 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
         refreshIrKeyAvailability();
     }
 
-    /** Map the legacy int-index profile preference (pre-1.3) onto profile ids. */
+    /** Migrate saved IDs safely; discard retired profiles that used copied command maps. */
     private void migrateLegacyIrProfile() {
-        if (prefs.getString(KEY_IR_PROFILE_ID, null) != null) {
-            return;
+        String persistedId = prefs.getString(KEY_IR_PROFILE_ID, null);
+        if (persistedId != null) {
+            String knownId = IrProfileMigration.retainKnownProfileId(persistedId);
+            if (knownId != null) return;
+            prefs.edit().remove(KEY_IR_PROFILE_ID).apply();
         }
-        if (!prefs.contains(KEY_IR_PROFILE)) {
-            return;
-        }
+        if (!prefs.contains(KEY_IR_PROFILE)) return;
         int legacy = prefs.getInt(KEY_IR_PROFILE, -1);
-        String id;
-        switch (legacy) {
-            case 0: id = "jvc_16bit_0x03"; break;
-            case 1: id = "jvc_16bit_0x0f"; break;
-            case 2: id = "jvc_16bit_0x01"; break;
-            case 3: id = "jvc_16bit_0x02"; break;
-            case 4: id = "jvc_16bit_0x04"; break;
-            default: id = null; break;
-        }
-        if (id != null) {
-            prefs.edit().putString(KEY_IR_PROFILE_ID, id).apply();
-        }
+        String migratedId = IrProfileMigration.fromLegacyIndex(legacy);
+        android.content.SharedPreferences.Editor editor = prefs.edit().remove(KEY_IR_PROFILE);
+        if (migratedId != null) editor.putString(KEY_IR_PROFILE_ID, migratedId);
+        editor.apply();
     }
 
     /** Status line shown whenever the TV is not reachable over WiFi. */
@@ -768,12 +762,11 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
 
     /** SAFE codes used by the code search: never POWER, never anything destructive. */
     private void sendWizardVolume(IrProfile profile) {
-        Integer volUp = profile.command("vol_up");
-        if (volUp == null) {
-            return;
-        }
+        if (profile == null || !profile.isSafeSearchCandidate()) return;
+        Integer testCode = profile.command(profile.safeSearchAction);
+        if (testCode == null) return;
         try {
-            irTx.send(profile.carrier, IrProtocols.encode(profile, volUp));
+            irTx.send(profile.carrier, IrProtocols.encode(profile, testCode));
         } catch (IllegalArgumentException ignored) {
             // best effort — the user judges by the TV
         }

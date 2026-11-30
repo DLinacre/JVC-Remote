@@ -89,8 +89,8 @@ jobs:
           if-no-files-found: error
           retention-days: 90
 
-      - name: Commit APK back to the branch
-        if: steps.build.outputs.exit == '0'
+      - name: Commit APK back to the current Arena work branch
+        if: steps.build.outputs.exit == '0' && startsWith(github.ref, 'refs/heads/arena/')
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"

@@ -1,193 +1,65 @@
 # JVC Remote
 
-An Android remote for **JVC TVs**. Infrared is the primary control path — it works
-with the TV on or off, needs no WiFi and no internet, and is what the app does
-first on launch. WiFi control is a second, fully independent path you can use
-instead or at the same time.
+Android remote with local infrared as the primary path and the existing Android TV Remote v2 and Vestel DIAL network paths retained as optional alternatives.
 
-**Links:** [Download the APK (latest release)](https://github.com/DLinacre/JVC-Remote/releases/latest) ·
-[v1.3.0 release](https://github.com/DLinacre/JVC-Remote/releases/tag/v1.3.0) ·
-[Live site / web remote](https://jvc-remote.vercel.app) ·
-[Raw APK (always latest build)](https://raw.githubusercontent.com/DLinacre/JVC-Remote/arena/392a4a00-jvc-remote/apk/JVC-Remote.apk) ·
-[Source](https://github.com/DLinacre/JVC-Remote)
+**Infrared requires a phone with an Android consumer IR transmitter.** When that hardware is available, IR works without Wi-Fi, a router, account, TV pairing, IP address, or TV network connection. A browser or phone without an IR transmitter cannot send IR.
 
-## Which path works for you?
+## Download
 
-| Your TV | Control path | Status |
-| --- | --- | --- |
-| JVC Android TV / Google TV | WiFi — Android TV Remote v2 (TLS; link once with the 6-digit code) | 🧪 implemented, unit-tested |
-| JVC Smart TV / Freeview Play (Vestel-made, most UK/EU JVC sets) | WiFi — HTTP DIAL (tap SCAN then CONNECT) | 🧪 implemented, unit-tested |
-| JVC classic TV (any era with IR input) on a phone with an IR blaster | IR — `jvc_16bit_0x03` profile (default) | 🧪 protocol data hardware-captured; app behaviour unverified on a physical TV |
-| JVC 4K TV (RC5 family) on a phone with an IR blaster | IR — `jvc_rc5_4k` profile | 🧪 protocol data hardware-captured; app behaviour unverified |
-| JVC LT-49HW97U (2016) | IR — `jvc_samsung32_49hw97u` profile | 🧪 protocol data hardware-captured; app behaviour unverified |
-| JVC digital-era / legacy 16-bit codes (15, 1, 2, 4) | IR — code search only | ⚠️ unverified family; never a direct pick |
-| Phone without an IR blaster | WiFi only | IR transmission impossible (hardware limit) |
-| Non-JVC-branded JVC TVs (OEM rebadges) | WiFi above | ❌ IR: JVC IR families do not apply |
+- [Latest GitHub release and APK](https://github.com/DLinacre/JVC-Remote/releases/latest)
+- [Raw APK fallback](https://raw.githubusercontent.com/DLinacre/JVC-Remote/main/apk/JVC-Remote.apk)
+- [Source on GitHub](https://github.com/DLinacre/JVC-Remote)
 
-**4-status legend** — ✅ physically verified on a real TV by a named tester ·
-🧪 implemented and unit-tested in CI, not verified on a physical TV ·
-⚠️ unverified family (code-search only, never presented as working) ·
-❌ unsupported. See [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md) for the full
-table and how to promote a profile to ✅.
+Only install an APK whose version matches [`apk/version.json`](apk/version.json). The release APK must be attached to the release; the raw APK is a fallback, not evidence of TV compatibility.
 
-No ✅ entries yet — this build has not been run against a physical television.
-If you own one of these sets and a phone with an IR blaster, testing takes ten
-minutes and the DIAGNOSTICS screen tells you exactly what the phone detected.
+## Compatibility — evidence, not a brand-wide promise
 
-## Features
+A captured remote signal, a passing unit test, and a television that has physically responded are three different claims. **No physical-TV test has been recorded for this release.** The profiles below identify exact capture families; they do not assert that every JVC television uses them.
 
-- **IR-first design** — works with no WiFi, no router, no internet. The TV
-  doesn't even need to be on the network.
-- **DIAGNOSTICS screen** — shows exactly what your phone detected: IR feature
-  declared, `CONSUMER_IR_SERVICE` state, `hasIrEmitter()`, the carrier
-  frequency ranges Android reports, the selected profile's evidence and
-  source, the last result Android reported, and a test-burst button.
-- **First-run setup** — on first launch the app detects IR, offers a single
-  VOLUME + test burst, and saves nothing until you explicitly say the TV
-  responded. Skippable; never auto-confirms.
-- **FIND MY TV code search** — for unknown models. Sends **VOLUME + only**
-  (never power, never source) until you tap "TV responded". Unverified
-  families are only reachable here.
-- Power, Volume ±, Mute (+ slider), Channel ±, D-pad, OK, Back, Home, Menu,
-  Exit, Info, Source, EPG, Subtitles, number pad, media keys, colour keys
-  (IR shows only the keys the selected profile actually maps — the rest are
-  dimmed and visibly disabled).
-- Netflix & YouTube shortcuts, text-to-TV (Android TV), Wake-on-LAN, SSDP
-  and mDNS discovery, forget/re-pair, automatic update check.
-- **IR and WiFi are fully independent** — WiFi health never affects IR, and
-  IR never needs WiFi. Use either, or both.
-- **MODE button** — cycles IR → WIFI → AUTO. IR is the default on first launch.
+| Profile | Evidence and scope | Physical TV result |
+|---|---|---|
+| `jvc_16bit_0x03` | JVC RMT-JR01 remote capture; all included action mappings are compared to that capture. JVC protocol timing follows the published JVC specification. | Not tested/confirmed |
+| `jvc_rc5_4k` | Flipper-IRDB capture labeled “JVC 4K TV,” RC5 system `0x01`. It does not establish compatibility with all JVC 4K models. | Not tested/confirmed |
+| `jvc_samsung32_49hw97u` | Captured RM-C3311 remote for the specific JVC LT-49HW97U (2016). | Not tested/confirmed |
+| Other JVC custom-code families, including `0x0F` | No independent safe test-command map is included. Not in automatic search. | Unsupported/unverified |
+| Phone without consumer IR hardware | Cannot use the IR path. | IR unavailable; optional network paths may still work |
 
-## Install (sideload)
+The JVC command tables differ by custom-code family. For example, JVC's documentation assigns command `0x1C` a different meaning in the `0x0F` table than Mute in the captured `0x03` family. This app therefore does **not** clone the `0x03` map into other JVC families.
 
-1. Download `JVC-Remote.apk` from the
-   [latest release](https://github.com/DLinacre/JVC-Remote/releases/latest),
-   the [live site](https://jvc-remote.vercel.app), or the raw APK link above.
-2. Enable *Install unknown apps* for your browser/files app.
-3. Install and open **JVC Remote**. From the next launch the app checks for
-   updates itself (via `apk/version.json`) and offers new builds — no Play
-   Store needed.
+See [the compatibility matrix](docs/COMPATIBILITY.md) for evidence states and the required POCO F7/physical-TV checklist.
 
-## IR setup (the default path)
+## First use: IR, with an observed Yes/No check
 
-1. Open the app. If your phone has an IR blaster, the main screen shows `IR ✓`.
-2. On first launch you're offered a single **VOLUME +** test burst to the
-   default profile (`jvc_16bit_0x03`). Watch the TV's volume bar.
-   - **Yes** → the profile is saved. Done — everything else uses it.
-   - **No** → the code search walks every known family, VOLUME + each, and
-     saves only when you confirm. It never sends power.
-3. Not sure which model you have? **FIND MY TV (IR SETUP)** does the same
-   search at any time.
-4. Something odd? Tap **DIAGNOSTICS**. It shows the raw detection report
-   (feature/service/emitter/ranges), your profile's evidence and source, and
-   what Android last said. If VOLUME + does nothing, either the profile is
-   wrong (run the search) or your phone's IR hardware isn't usable by Android
-   (the diagnostics report will say so).
+1. Launch the app. It checks Android's consumer-IR service, emitter, and supported carrier ranges. No Wi-Fi or TV discovery is attempted for IR.
+2. When the profile has not been confirmed, the app sends one harmless **Volume Up** test from the best-supported captured profile and asks whether the TV's volume indicator changed.
+3. Choose **Yes** only if you saw the TV respond. Only then is that profile saved. **No** opens a short search that sends Volume Up only across independently sourced profiles. It never sends Power during search.
+4. A saved profile is retained for later launches. Unsupported buttons remain disabled; absent command codes are not guessed.
 
-Honest limits you should know up front:
+Infrared is one-way. Android can report that it transmitted a pattern, but cannot tell whether the TV understood it. The user must confirm visible behavior. A **Power** test can toggle the set, so keep power out of automatic discovery and test it manually only when the TV state is known.
 
-- Android gives no feedback about whether the TV received anything. A "sent"
-  result means Android accepted the frame — nothing more. The TV is the final
-  judge.
-- Unverified IR families are marked ⚠️ and only appear inside the code
-  search, and no profile is described as "confirmed" anywhere in the app.
-- Keys with no code for your profile are **disabled**, not faked.
+## Included controls
 
-## WiFi setup (independent path)
+The UI offers Power, volume, mute, channels, digits, source, navigation and other remote keys where the selected profile has an independently sourced mapping. For each profile, unmapped actions are disabled. The JVC RMT-JR01 capture has codes for its named signals; the RC5 and Samsung32 profiles expose only commands present in their respective captures. This does not establish that every TV implements the same UI functions.
 
-1. Phone and TV on the same WiFi; TV powered on (a TV in deep standby stops
-   listening; enable Wake-on-LAN in the TV's network settings to wake it).
-2. Tap **SCAN** and pick your TV, or type its IP (TV → Settings → Network)
-   and tap **CONNECT**.
-3. Android TV models: first connection asks you to link — **LINK TV**, enter
-   the 6-digit code shown on the TV. Vestel/Freeview Play models: enable
-   *Media player / network remote* in the TV settings.
-4. Vestel sets: network power works only from light standby; deep sleep
-   ignores network commands. Same subnet required; client isolation on some
-   routers blocks this.
+## Optional network control
 
-## Build & test
+The existing Android TV Remote v2 (TLS pairing) and Vestel DIAL/Wi-Fi paths remain in the app. Those paths require their respective network connectivity and setup; **the IR path does not**. Using Wi-Fi is not required to configure or transmit IR.
+
+## Build and tests
 
 ```bash
-gradle :app:testDebugUnitTest   # 44 unit tests (encoders, validator, DB invariants)
-gradle :app:assembleDebug       # APK at app/build/outputs/apk/debug/app-debug.apk
+gradle :app:testDebugUnitTest
+gradle :app:assembleDebug
 ```
 
-CI (`.github/workflows/build.yml`) runs the unit tests on every push and only
-then builds and publishes the APK. Tests cover: protocol encoders (JVC 16-bit
-timing/LSB-order/double-frame, RC5 Manchester + bit layout, Samsung32 leader/
+CI runs the JVM regression suite before assembling the APK. Tests cover JVC 69-segment word framing, gap calculation and captured-signal regression; independent command-map fixtures; RC5 and Samsung32 encoders; pattern and carrier validation; database/search safety; and action dispatch. Unit tests and capture provenance do **not** count as physical TV compatibility testing.
 
-inversion pairs), the pattern validator (documented ConsumerIrManager
-contract), and the IR database invariants (default profile is the
-hardware-captured one; no unverified direct picks; safe commands mapped for
-search; carrier/protocol match; every mapped command passes the validator).
+## Source and evidence
 
-Requirements: JDK 17, Gradle 8.10.2, Android SDK (compileSdk 34, minSdk 24).
-No AndroidX. Dependency licences: Bouncy Castle (Apache-2.0-ish, Android
-permission), JUnit (EPL-1.0, test-only). No IR code data is copied from irdb
-(see docs/IR_PROTOCOLS.md); captures are Flipper-IRDB (CC0).
+- JVC, [Infrared Remote Control Code / Physical Specification](https://support.jvc.com/consumer/support/documents/RemoteCodes.pdf): 37.9 kHz ±0.4 kHz carrier; pulse/header timing and word-gap formula.
+- Flipper-IRDB, CC0: [JVC RMT-JR01](https://github.com/Lucaslhm/Flipper-IRDB/blob/main/TVs/JVC/JVC_RMT-JR01.ir), [JVC 4K TV](https://github.com/Lucaslhm/Flipper-IRDB/blob/main/TVs/JVC/JVC_4KTV.ir), [JVC LT-49HW97U](https://github.com/Lucaslhm/Flipper-IRDB/blob/main/TVs/JVC/JVC_LT-49HW97U.ir). The first capture is also retained as a unit-test fixture for an independent Volume Up regression check.
+- Android, [`ConsumerIrManager`](https://developer.android.com/reference/android/hardware/ConsumerIrManager): IR availability, carrier ranges and transmission limits.
 
-## Repository layout
+## Physical test checklist (not yet completed)
 
-```
-app/src/main/java/com/jvc/remote/
-  MainActivity.java        UI + coordinator (IR-first dispatch, wizard, diagnostics)
-  AndroidTvClient.java     Android TV Remote v2 (TLS 6466, pairing 6467)
-  VestelClient.java        Vestel SmartCenter HTTP DIAL + SSDP discovery
-  DiscoveryManager.java    mDNS (_androidtvremote2._tcp) + SSDP scan
-  Protobuf.java            tiny protobuf wire codec
-  CertStore.java           self-signed RSA cert (Bouncy Castle)
-  Keys.java                action → WiFi keycode maps (Vestel, Android TV)
-  WakeOnLan.java           magic packets (auto-learned MAC)
-  UpdateChecker.java       on-launch check of apk/version.json
-  ir/                      IR engine (v1.3.0) — no Android dependencies outside IrTransmitter/IrCapabilities
-    IrCapabilities.java    consumerir detection (feature/service/emitter/ranges)
-    IrTransmitter.java     carrier + pattern validation, honest results
-    IrResult.java          OK / IR_FEATURE_NOT_DECLARED / IR_SERVICE_UNAVAILABLE / NO_IR_EMITTER /
-                           FREQUENCY_UNSUPPORTED / INVALID_PATTERN / TRANSMIT_REJECTED
-    JvcProtocol.java       JVC 16-bit classic encoder (captured timings)
-    Rc5Protocol.java       Philips RC5 encoder
-    Samsung32Protocol.java Samsung 32-bit encoder
-    IrProfile.java         profile model (protocol, address, map, status, source)
-    IrProtocols.java       dispatcher
-    IrCodeDatabase.java    built-in profiles with sources + verification status
-docs/                      IR audit, protocol specs, compatibility table, engineering report
-app/src/test/java/...      unit tests (run in CI)
-```
-
-## Privacy & permissions
-
-Permissions: `INTERNET`, `ACCESS_NETWORK_STATE`, `ACCESS_WIFI_STATE`,
-`CHANGE_WIFI_MULTICAST_STATE` (for discovery) — nothing else. IR needs **no**
-permission on Android; the app declares `android.hardware.consumerir` as
-`required="false"`. No account, no cloud, no analytics, no tracking. The
-only network calls are: TV on your LAN (WiFi path), the update check to this
-repo's raw GitHub content, and opening the release page if you tap Update.
-
-## Version history
-
-- **v1.3.0** — IR control rebuilt: hardware-captured JVC 16-bit / RC5 /
-  Samsung-32 encoders; IR is the default mode; first-run IR setup with
-  explicit confirmation; DIAGNOSTICS screen; FIND MY TV search can no longer
-  power the TV off (VOLUME + only); unverified profiles marked and search-only;
-  keys with no code are disabled instead of faked; 44 CI-run unit tests;
-  `backup-pre-v1.3.0` tag added; fixed IR OK code (was 5, now 0x0A) and the
-  inverted/fictional frame timings; legacy profile preference migrates safely.
-- **v1.2.0** — IR detection chip on launch; MODE button (AUTO/IR/WIFI).
-- **v1.1.0** — Self-update from GitHub raw; IR mode with no dependency on WiFi.
-- **v1.0.0** — Initial release (WiFi: Android TV Remote v2 + Vestel DIAL).
-
-## Verification policy
-
-Every claim in this README and in the app is labelled. "Implemented and
-unit-tested" (🧪) means exactly that — the CI run is linked from each
-release. "Hardware-captured" means the protocol data comes from a raw capture
-of a real JVC remote (Flipper-IRDB, CC0), not that this app has driven a real
-TV. Nothing in this repository claims a physical-TV verification that did not
-happen. See [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md).
-
-## Licence
-
-App code: see repository licence. IR capture data: CC0 (Flipper-IRDB). JVC
-remote-code document values are cited as facts. No irdb database files are
-redistributed.
+Before claiming a profile works on a television, record the exact handset (including POCO F7 where available), TV model and region, original remote model, selected profile, app/APK version, carrier report, and observed result for each key. With Wi-Fi disabled, test Power carefully (only after confirming current TV state), Volume Up/Down, Mute, Channel Up/Down, Source, navigation, OK, Back, Menu and each number key. Repeat with JVC TVs from different model families. Report pass/fail/ambiguous per key; do not generalize one television's result to a family without evidence.

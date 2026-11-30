@@ -6,9 +6,9 @@ import android.hardware.ConsumerIrManager;
 /**
  * Validates and transmits IR patterns through Android's supported Consumer IR API.
  *
- * Carrier frequencies are checked against the ranges Android reports (when it
- * reports any); if the exact frequency is unsupported but one within 2500 Hz
- * is, the nearest is used and the substitution is reported honestly.
+ * Carrier frequencies are checked against Android's reported ranges. A JVC
+ * carrier may be adjusted only within JVC's published ±400 Hz tolerance;
+ * protocols without a documented tolerance require an exact supported value.
  */
 public final class IrTransmitter {
 
@@ -59,7 +59,8 @@ public final class IrTransmitter {
         int target = carrierHz;
         boolean adjusted = false;
         if (!capabilities.supports(carrierHz)) {
-            Integer nearest = capabilities.nearestSupported(carrierHz);
+            int toleranceHz = carrierHz == JvcProtocol.CARRIER ? JvcProtocol.CARRIER_TOLERANCE : 0;
+            Integer nearest = capabilities.nearestSupported(carrierHz, toleranceHz);
             if (nearest == null) {
                 setLast(IrResult.FREQUENCY_UNSUPPORTED,
                         "Requested " + carrierHz + " Hz but this phone supports "
@@ -104,35 +105,41 @@ public final class IrTransmitter {
     }
 
     /**
-     * Pattern rules for ConsumerIrManager. The documented contract only
-     * requires the pattern to start with a mark and alternate mark/space
-     * segments with positive microsecond durations — the pattern may end
-     * with a space (RC5 frames ending in a logical 1 do). Every segment is
-     * positive, no segment is absurdly long, and the total duration is
-     * sanity-checked. Returns null when valid.
+     * Validates the ConsumerIrManager duration-array contract without changing
+     * the waveform. In Android's representation the first duration is an ON
+     * (mark) burst and subsequent entries alternate OFF/ON by index; there is
+     * no separate polarity field in the API. The final segment may be either
+     * phase. Android transmits only patterns whose total duration is strictly
+     * shorter than two seconds. Returns null when valid.
      */
     public static String validatePattern(int[] pattern) {
-        if (pattern == null) {
-            return "pattern is null";
+        if (pattern == null) return "pattern is null";
+        boolean[] markSegments = new boolean[pattern.length];
+        for (int i = 0; i < markSegments.length; i++) markSegments[i] = (i % 2 == 0);
+        return validatePattern(pattern, markSegments);
+    }
+
+    /** Phase-aware validation hook for protocol builders/tests that retain segment polarity. */
+    static String validatePattern(int[] pattern, boolean[] markSegments) {
+        if (pattern == null) return "pattern is null";
+        if (pattern.length < 2) return "pattern too short: " + pattern.length + " segment(s)";
+        if (markSegments == null || markSegments.length != pattern.length) {
+            return "mark/space phase metadata does not match pattern length";
         }
-        if (pattern.length < 2) {
-            return "pattern too short: " + pattern.length + " segment(s)";
+        if (!markSegments[0]) return "first segment must be a mark";
+        for (int i = 1; i < markSegments.length; i++) {
+            if (markSegments[i] == markSegments[i - 1]) {
+                return "mark and space segments must alternate at index " + i;
+            }
         }
-        // position 0 is a mark, and marks sit at even indices — guaranteed if we
-        // built the pattern correctly; nothing else to check for parity.
-        long total = 0L;
+        long totalUs = 0L;
         for (int i = 0; i < pattern.length; i++) {
-            int v = pattern[i];
-            if (v <= 0) {
-                return "segment " + i + " is not positive: " + v;
+            int durationUs = pattern[i];
+            if (durationUs <= 0) return "segment " + i + " must be a positive duration: " + durationUs;
+            totalUs += durationUs;
+            if (totalUs >= 2_000_000L) {
+                return "pattern must be shorter than Android's 2 second limit: " + totalUs + " µs";
             }
-            if (v > 1_000_000) {
-                return "segment " + i + " is absurdly long: " + v + " µs";
-            }
-            total += v;
-        }
-        if (total > 5_000_000L) {
-            return "pattern total length exceeds 5 s: " + total + " µs";
         }
         return null;
     }

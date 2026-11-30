@@ -18,13 +18,14 @@ import static org.junit.Assert.*;
 public class IrCodeDatabaseTest {
 
     @Test
-    public void defaultProfileIsHardwareCapturedClassic() {
+    public void defaultProfileIsCapturedAndImplementedButNotPhysicalTvVerified() {
         IrProfile def = IrCodeDatabase.defaultProfile();
         assertEquals("jvc_16bit_0x03", def.id);
-        assertEquals(IrProfile.Status.VERIFIED_HARDWARE, def.status);
+        assertEquals(IrProfile.Status.CAPTURED_IMPLEMENTED_TESTED, def.status);
         assertEquals(IrProfile.Protocol.JVC_16BIT, def.protocol);
         assertEquals(0x03, def.address);
-        assertEquals(38000, def.carrier);
+        assertEquals(37_900, def.carrier);
+        assertTrue(def.status.label().contains("TV not physically verified"));
     }
 
     @Test
@@ -128,8 +129,11 @@ public class IrCodeDatabaseTest {
         for (IrProfile p : IrCodeDatabase.all()) {
             switch (p.protocol) {
                 case JVC_16BIT:
+                    assertEquals(37_900, p.carrier);
+                    assertEquals(400, JvcProtocol.CARRIER_TOLERANCE);
+                    break;
                 case SAMSUNG32:
-                    assertEquals(38000, p.carrier);
+                    assertEquals(38_000, p.carrier);
                     break;
                 case RC5:
                     assertEquals(36000, p.carrier);

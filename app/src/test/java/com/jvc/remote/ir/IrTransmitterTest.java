@@ -13,6 +13,21 @@ public class IrTransmitterTest {
     }
 
     @Test
+    public void firstSegmentMustBeMarkedAsAnIrMark() {
+        assertNotNull(IrTransmitter.validatePattern(new int[]{527, 525}, new boolean[]{false, true}));
+    }
+
+    @Test
+    public void markAndSpacePhasesMustAlternate() {
+        assertNotNull(IrTransmitter.validatePattern(new int[]{527, 525, 527}, new boolean[]{true, true, true}));
+    }
+
+    @Test
+    public void phaseMetadataMustMatchPatternLength() {
+        assertNotNull(IrTransmitter.validatePattern(new int[]{527, 525}, new boolean[]{true}));
+    }
+
+    @Test
     public void nullPatternRejected() {
         assertNotNull(IrTransmitter.validatePattern(null));
     }
@@ -40,13 +55,23 @@ public class IrTransmitterTest {
     }
 
     @Test
-    public void absurdSegmentRejected() {
-        assertNotNull(IrTransmitter.validatePattern(new int[]{527, 1_000_001, 527}));
+    public void singleLongSegmentIsAllowedWhenWholePatternIsUnderAndroidLimit() {
+        assertNull(IrTransmitter.validatePattern(new int[]{527, 1_500_000}));
+    }
+
+    @Test
+    public void exactlyTwoSecondsIsRejectedBecauseAndroidRequiresShorterThanTwoSeconds() {
+        assertNotNull(IrTransmitter.validatePattern(new int[]{1_000_000, 1_000_000}));
+    }
+
+    @Test
+    public void justUnderTwoSecondsIsAllowed() {
+        assertNull(IrTransmitter.validatePattern(new int[]{1_000_000, 999_999}));
     }
 
     @Test
     public void absurdTotalRejected() {
-        assertNotNull(IrTransmitter.validatePattern(new int[]{900_000, 900_000, 900_000, 900_000, 900_000, 900_000, 900_000}));
+        assertNotNull(IrTransmitter.validatePattern(new int[]{900_000, 900_000, 900_000}));
     }
 
     @Test

@@ -96,14 +96,24 @@ public final class IrCapabilities {
         return false;
     }
 
-    /** Closest supported frequency to {@code hz}, or null when none is within 2500 Hz. */
+    /** Closest supported frequency; without an explicit tolerance only exact support is accepted. */
     public Integer nearestSupported(int hz) {
-        if (frequencyRanges.isEmpty()) {
-            return hz;
-        }
+        return nearestSupported(hz, 0);
+    }
+
+    /** Closest supported frequency within the caller's protocol-published tolerance, or null. */
+    public Integer nearestSupported(int hz, int maxDeltaHz) {
+        return nearestSupported(hz, frequencyRanges, maxDeltaHz);
+    }
+
+    /** Pure helper so carrier-range behavior can be unit-tested without Android hardware. */
+    static Integer nearestSupported(int hz, List<int[]> ranges, int maxDeltaHz) {
+        if (maxDeltaHz < 0) throw new IllegalArgumentException("maxDeltaHz must be non-negative");
+        if (ranges == null || ranges.isEmpty()) return hz; // Android/OEM reported no ranges
         Integer best = null;
         int bestDistance = Integer.MAX_VALUE;
-        for (int[] range : frequencyRanges) {
+        for (int[] range : ranges) {
+            if (range == null || range.length < 2 || range[0] > range[1]) continue;
             int clamped = Math.max(range[0], Math.min(hz, range[1]));
             int distance = Math.abs(clamped - hz);
             if (distance < bestDistance) {
@@ -111,7 +121,7 @@ public final class IrCapabilities {
                 best = clamped;
             }
         }
-        return bestDistance <= 2500 ? best : null;
+        return best != null && bestDistance <= maxDeltaHz ? best : null;
     }
 
     public String frequencyDescription() {

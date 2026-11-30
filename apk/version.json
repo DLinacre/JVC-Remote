@@ -1,6 +1,6 @@
 {
-  "version_code": 4,
-  "version_name": "1.3.0",
-  "download_url": "https://raw.githubusercontent.com/DLinacre/JVC-Remote/arena/392a4a00-jvc-remote/apk/JVC-Remote.apk",
-  "notes": "• Infrared is now the primary path — the app defaults to IR on launch, no WiFi needed.\n• IR rebuilt from hardware captures (JVC 16-bit / Philips RC5 / Samsung 32-bit); OK code and frame timings fixed.\n• FIND MY TV code search now sends VOLUME + only — it can never power the TV off.\n• First-run IR setup with explicit confirmation; nothing saves without your say-so.\n• New DIAGNOSTICS screen: raw IR detection report, profile evidence, test burst.\n• Keys with no code for your IR profile are visibly disabled instead of faked.\n• 44 unit tests run in CI before every build."
+  "version_code": 5,
+  "version_name": "1.4.0",
+  "download_url": "https://github.com/DLinacre/JVC-Remote/releases/download/v1.4.0/JVC-Remote.apk",
+  "notes": "JVC IR correctness and safety update. JVC 16-bit transmission now uses the official 37.9 kHz timing specification, one header followed by a headerless repeat word, and a calculated one-bit-dependent gap. JVC command maps are capture-specific; unsupported 0x0F/0x01/0x02/0x04 maps are removed from search. Android IR patterns are validated against the strict under-two-second limit and carrier tolerance. Preserves Android TV Remote v2 and Vestel Wi-Fi control. No physical TV compatibility has been claimed."
 }
