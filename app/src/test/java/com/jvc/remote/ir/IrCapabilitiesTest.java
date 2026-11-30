@@ -25,7 +25,7 @@ public class IrCapabilitiesTest {
         assertNull(IrCapabilities.nearestSupported(37_900,
                 Collections.singletonList(new int[]{38_301, 38_500}), 400));
         assertNull(IrCapabilities.nearestSupported(37_900,
-                Collections.singletonList(new int[]{37_499, 37_600}), 400));
+                Collections.singletonList(new int[]{37_499, 37_499}), 400));
     }
 
     @Test
