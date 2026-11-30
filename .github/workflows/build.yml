@@ -24,6 +24,35 @@ jobs:
           echo "ANDROID_HOME=$ANDROID_HOME"
           ls "$ANDROID_HOME/platforms" 2>/dev/null || true
 
+      - name: Run unit tests
+        id: tests
+        continue-on-error: true
+        run: |
+          set +e
+          gradle --no-daemon --console=plain :app:testDebugUnitTest > test.log 2>&1
+          echo "exit=$?" >> "$GITHUB_OUTPUT"
+
+      - name: Surface test log as annotation
+        if: steps.tests.outputs.exit != '0'
+        run: |
+          python3 - <<'PY'
+          log = open('test.log', 'r', errors='replace').read()
+          print(log[-6000:])
+          tail = log[-9000:]
+          enc = tail.replace('%', '%25').replace('\r', '%0D').replace('\n', '%0A')
+          print(f"::error title=Unit tests failed (tail of test.log)::{enc}")
+          PY
+          exit 1
+
+      - name: Upload test report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: unit-test-report
+          path: app/build/reports/tests/testDebugUnitTest/
+          if-no-files-found: ignore
+          retention-days: 90
+
       - name: Build APK
         id: build
         continue-on-error: true

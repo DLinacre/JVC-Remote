@@ -5,7 +5,8 @@ package com.jvc.remote;
  *
  * Vestel ("SmartCenter") sets accept HTTP DIAL key codes (1012 = power etc).
  * Android TV / Google TV sets accept RemoteKeyCode enum values over Remote v2.
- * Classic JVC-branded TVs accept 16-bit JVC IR frames (device 0x03).
+ * JVC-branded TVs over IR are handled by the profile database in com.jvc.remote.ir
+ * (IrCodeDatabase) — this class carries only the WiFi key maps and UI labels.
  */
 final class Keys {
 
@@ -155,45 +156,6 @@ final class Keys {
             case "num_7": return 14;            // KEYCODE_7
             case "num_8": return 15;            // KEYCODE_8
             case "num_9": return 16;            // KEYCODE_9
-            default: return null;
-        }
-    }
-
-    /**
-     * Classic JVC IR (16-bit, LSB first, 38 kHz). The device/custom-code byte
-     * depends on the TV's code family — pass the user's selected profile
-     * (see {@link IrProfiles}). Returns {@code {device, obc}} or null when
-     * there is no known code for that key.
-     */
-    static int[] jvcIrCode(String action, int device) {
-        switch (action) {
-            case "power": return new int[]{device, 23};
-            case "mute": return new int[]{device, 28};
-            case "vol_up": return new int[]{device, 30};
-            case "vol_down": return new int[]{device, 31};
-            case "ch_up": return new int[]{device, 25};
-            case "ch_down": return new int[]{device, 24};
-            case "up": return new int[]{device, 124};
-            case "down": return new int[]{device, 123};
-            case "left": return new int[]{device, 91};
-            case "right": return new int[]{device, 90};
-            case "ok": return new int[]{device, 5};
-            case "menu": return new int[]{device, 122};
-            case "exit": return new int[]{device, 230};
-            case "back": return new int[]{device, 230};
-            case "source": return new int[]{device, 19};   // TV/VIDEO
-            case "info": return new int[]{device, 4};      // DISPLAY
-            case "last_channel": return null;
-            case "num_0": return new int[]{device, 32};
-            case "num_1": return new int[]{device, 33};
-            case "num_2": return new int[]{device, 34};
-            case "num_3": return new int[]{device, 35};
-            case "num_4": return new int[]{device, 36};
-            case "num_5": return new int[]{device, 37};
-            case "num_6": return new int[]{device, 38};
-            case "num_7": return new int[]{device, 39};
-            case "num_8": return new int[]{device, 40};
-            case "num_9": return new int[]{device, 41};
             default: return null;
         }
     }
