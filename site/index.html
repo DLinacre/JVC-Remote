@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>JVC Remote — Android IR + WiFi remote for JVC TVs</title>
+<meta name="description" content="Free, open Android remote for JVC TVs. Infrared-first (no WiFi needed), plus Android TV and Vestel DIAL over WiFi. Honest verification: nothing claims to be tested unless it was.">
+<style>
+:root{--bg:#0E1116;--card:#161B22;--card2:#1C232E;--line:#262E3A;--text:#E8ECF2;--muted:#8B96A5;--accent:#E8392E;--accent2:#FF6F66;--ok:#35D07F;--warn:#F5C518;--bad:#FF5A4E;--gold:#E3B341}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--text);font:16px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+.wrap{max-width:920px;margin:0 auto;padding:0 20px}
+header{padding:28px 0 0;text-align:center}
+.logo{display:inline-flex;align-items:center;gap:10px;font-weight:800;letter-spacing:.08em;color:var(--text);text-decoration:none;font-size:18px}
+.logo .dot{width:14px;height:14px;border-radius:50%;background:var(--accent);box-shadow:0 0 12px var(--accent)}
+h1{font-size:40px;line-height:1.15;margin:34px 0 12px;font-weight:800}
+h1 .ir{color:var(--accent2)}
+.sub{color:var(--muted);font-size:18px;max-width:640px;margin:0 auto}
+.cta{margin:26px 0 6px;display:flex;gap:12px;justify-content:center;flex-wrap:wrap}
+.btn{display:inline-block;padding:14px 26px;border-radius:12px;font-weight:700;text-decoration:none;font-size:16px}
+.btn-primary{background:var(--accent);color:#fff}
+.btn-primary:hover{background:#D42A20}
+.btn-ghost{border:1px solid var(--line);color:var(--text)}
+.btn-ghost:hover{border-color:var(--accent);color:var(--accent2)}
+.tiny{color:var(--muted);font-size:12.5px;margin-top:8px}
+section{margin:44px 0;background:var(--card);border:1px solid var(--line);border-radius:18px;padding:28px}
+h2{font-size:24px;margin-bottom:14px}
+h2 .tag{font-size:11px;vertical-align:middle;background:var(--card2);border:1px solid var(--line);color:var(--muted);border-radius:20px;padding:3px 10px;margin-left:10px;letter-spacing:.06em}
+p,li{color:#C9D2DE}
+ul{padding-left:22px}
+li{margin:6px 0}
+table{width:100%;border-collapse:collapse;font-size:13.5px;margin-top:12px}
+th,td{border:1px solid var(--line);padding:9px 10px;text-align:left;vertical-align:top}
+th{background:var(--card2);color:var(--text)}
+tr:nth-child(even) td{background:#131A22}
+.pill{display:inline-block;border-radius:20px;padding:1px 10px;font-size:11px;font-weight:700;letter-spacing:.03em;white-space:nowrap}
+.pill.t{background:#3A2F10;color:var(--warn);border:1px solid #5A4A10}
+.pill.w{background:#241E33;color:#C9A7FF;border:1px solid #3E2F5A}
+.pill.no{background:#331B1B;color:var(--bad);border:1px solid #592525}
+.pill.ok{background:#123324;color:var(--ok);border:1px solid #1E5A3A}
+code{background:var(--card2);border:1px solid var(--line);border-radius:6px;padding:1px 6px;font-size:13px}
+.links{display:flex;flex-direction:column;gap:10px;margin-top:10px}
+.links a{color:var(--accent2)}
+.note{border-left:3px solid var(--warn);padding:10px 14px;background:#1E1B10;border-radius:8px;margin-top:14px;font-size:14px}
+.note b{color:var(--gold)}
+footer{text-align:center;color:var(--muted);font-size:13px;padding:20px 0 40px}
+footer a{color:var(--accent2)}
+@media (max-width:600px){h1{font-size:29px}section{padding:18px}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <a class="logo" href="https://github.com/DLinacre/JVC-Remote"><span class="dot"></span>JVC&nbsp;REMOTE</a>
+  <h1>The open <span class="ir">infrared</span> remote<br>for JVC&nbsp;TVs</h1>
+  <p class="sub">No WiFi needed. No account, no cloud, no Play Store.<br>Works with the TV on, off, or on any network — as long as your phone has an IR blaster.</p>
+  <div class="cta">
+    <a class="btn btn-primary" href="https://raw.githubusercontent.com/DLinacre/JVC-Remote/arena/392a4a00-jvc-remote/apk/JVC-Remote.apk">⬇ Download APK (v1.3.0)</a>
+    <a class="btn btn-ghost" href="https://github.com/DLinacre/JVC-Remote/releases/tag/v1.3.0">Release notes</a>
+    <a class="btn btn-ghost" href="https://github.com/DLinacre/JVC-Remote">GitHub</a>
+  </div>
+  <p class="tiny">Android 7+ · sideload · no ads · no tracking · MIT-style open source</p>
+</header>
+
+<section id="honesty">
+  <h2>Honest by design<span class="tag">V1.3.0</span></h2>
+  <p>Most remote apps claim every code “works”. We don’t. Every IR profile in this app carries its evidence and verification status, and <b>no profile claims physical-TV verification by this app</b> — because the build environment has no TV. Here’s the 4-status table:</p>
+  <table>
+    <thead><tr><th>Your TV</th><th>Path</th><th>Status</th></tr></thead>
+    <tbody>
+      <tr><td>JVC classic (16-bit, code 3)</td><td>IR <code>jvc_16bit_0x03</code></td><td><span class="pill w">🧪 capture-backed, TV test pending</span></td></tr>
+      <tr><td>JVC 4K TV (RC5)</td><td>IR <code>jvc_rc5_4k</code></td><td><span class="pill w">🧪 capture-backed, TV test pending</span></td></tr>
+      <tr><td>JVC LT-49HW97U (2016)</td><td>IR <code>jvc_samsung32_49hw97u</code></td><td><span class="pill w">🧪 capture-backed, TV test pending</span></td></tr>
+      <tr><td>JVC digital-era / legacy (codes 15, 1, 2, 4)</td><td>IR code search only</td><td><span class="pill t">⚠️ unverified — never a direct pick</span></td></tr>
+      <tr><td>JVC Android TV / Google TV</td><td>WiFi — Android TV Remote v2</td><td><span class="pill w">🧪 implemented, CI-tested</span></td></tr>
+      <tr><td>JVC Smart TV / Freeview Play (Vestel)</td><td>WiFi — HTTP DIAL</td><td><span class="pill w">🧪 implemented, CI-tested</span></td></tr>
+      <tr><td>Phone without IR blaster</td><td>—</td><td><span class="pill no">❌ IR impossible — use WiFi</span></td></tr>
+      <tr><td>OEM-rebadged “JVC” sets</td><td>WiFi only</td><td><span class="pill no">❌ JVC IR families don’t apply</span></td></tr>
+    </tbody>
+  </table>
+  <div class="note"><b>What would make these ✅?</b> A named tester with a POCO F7 (any IR phone), the DIAGNOSTICS screen, and one of these TVs — ten minutes, then file it in <a href="https://github.com/DLinacre/JVC-Remote/issues">Issues</a>. No claim in this app upgrades itself.</div>
+</section>
+
+<section id="ir">
+  <h2>IR, rebuilt from real captures</h2>
+  <p>Protocol data comes from raw captures of actual JVC remotes (Flipper-IRDB, CC0), not from guesswork:</p>
+  <ul>
+    <li><b>JVC 16-bit classic</b> — 38 kHz, 8500/4240 µs header, 527 µs marks, 525/1591 µs spaces, LSB-first, frame sent twice (as the real remote does). Source: RMT-JR01 capture.</li>
+    <li><b>Philips RC5</b> — 36 kHz, 14-bit Manchester, for JVC 4K sets. Source: JVC 4K TV capture.</li>
+    <li><b>Samsung 32-bit</b> — 4500/4500 leader, address &amp; command with inverses, for the LT-49HW97U. Source: LT-49HW97U capture.</li>
+  </ul>
+  <p style="margin-top:12px"><b>The wizard can’t turn your TV off.</b> FIND MY TV sends <b>VOLUME + only</b>, never power, and saves a profile only when you tap “TV responded”. First run detects your phone’s IR hardware (feature → service → emitter → carrier ranges), offers one VOLUME + burst, and asks. Unmapped keys are dimmed and disabled — never faked.</p>
+  <p style="margin-top:12px"><b>DIAGNOSTICS</b> shows exactly what Android detected, your profile’s evidence and source, and what the last send really meant (Android can’t confirm the TV heard anything — the TV is the final judge).</p>
+</section>
+
+<section id="wifi">
+  <h2>WiFi — fully independent<span class="tag">OPTIONAL</span></h2>
+  <ul>
+    <li><b>Android TV / Google TV</b> — Android TV Remote v2 over TLS. LINK TV → type the 6-digit code on the TV.</li>
+    <li><b>JVC Smart TV / Freeview Play</b> (Vestel-made, most UK/EU JVC sets) — HTTP DIAL. Tap SCAN, pick your TV, done.</li>
+    <li>Wake-on-LAN, SSDP + mDNS discovery, Netflix &amp; YouTube launch, type-to-TV on Android TV.</li>
+    <li>MODE button cycles <b>IR → WIFI → AUTO</b>. WiFi never gates IR; IR never needs WiFi.</li>
+  </ul>
+</section>
+
+<section id="install">
+  <h2>Get it</h2>
+  <div class="links">
+    <a href="https://raw.githubusercontent.com/DLinacre/JVC-Remote/arena/392a4a00-jvc-remote/apk/JVC-Remote.apk">⬇️ APK — direct download (always the latest CI build)</a>
+    <a href="https://github.com/DLinacre/JVC-Remote/releases/tag/v1.3.0">📦 v1.3.0 release notes &amp; verification policy</a>
+    <a href="https://github.com/DLinacre/JVC-Remote/releases/latest">🏷️ Latest release</a>
+    <a href="https://github.com/DLinacre/JVC-Remote">💻 Source, README, docs &amp; test suite</a>
+    <a href="https://github.com/DLinacre/JVC-Remote/blob/arena/392a4a00-jvc-remote/docs/COMPATIBILITY.md">📋 Full compatibility table &amp; 4-status key</a>
+  </div>
+  <p class="tiny" style="margin-top:14px">Sideload: open the APK on your phone → allow “install unknown apps” → install. The app checks for updates itself from then on. 44 unit tests run in CI before every build.</p>
+</section>
+
+<footer>
+  v1.3.0 · open source · no account, no cloud, no ads<br>
+  IR data: hardware captures (Flipper-IRDB, CC0) · WiFi: JVC/Vestel/Google TV documented protocols<br>
+  <a href="https://github.com/DLinacre/JVC-Remote">github.com/DLinacre/JVC-Remote</a>
+</footer>
+</div>
+</body>
+</html>
