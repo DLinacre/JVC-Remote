@@ -23,6 +23,7 @@ import android.widget.Toast;
 
 import com.jvc.remote.ir.IrCodeDatabase;
 import com.jvc.remote.ir.IrProfile;
+import com.jvc.remote.ir.IrProfileMigration;
 import com.jvc.remote.ir.IrProtocols;
 import com.jvc.remote.ir.IrResult;
 import com.jvc.remote.ir.IrTransmitter;
