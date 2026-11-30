@@ -1,0 +1,579 @@
+package com.jvc.remote;
+
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.Context;
+import android.content.SharedPreferences;
+import android.graphics.Color;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.view.View;
+import android.view.inputmethod.EditorInfo;
+import android.widget.ArrayAdapter;
+import android.widget.Button;
+import android.widget.EditText;
+import android.widget.ImageView;
+import android.widget.ListView;
+import android.widget.SeekBar;
+import android.widget.TextView;
+import android.widget.Toast;
+
+import java.net.InetSocketAddress;
+import java.net.Socket;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+
+/**
+ * JVC Remote — control JVC TVs from your phone.
+ *
+ * Supports both JVC TV families over WiFi:
+ *  - Vestel "SmartCenter" sets (most JVC smart TVs in the UK/EU) via HTTP DIAL
+ *  - Android TV / Google TV models via Android TV Remote v2
+ * …plus IR blasting on phones that have an emitter (classic JVC IR protocol).
+ */
+public class MainActivity extends Activity implements AndroidTvClient.Listener {
+
+    private static final String PREFS = "jvc_remote";
+    private static final String KEY_HOST = "host";
+    private static final String KEY_KIND = "kind";     // "vestel" | "atv"
+    private static final String KEY_NAME = "name";
+    private static final String KEY_MAC = "mac";
+    private static final String KEY_VOL = "vol";
+
+    private static final int COLOR_OK = Color.parseColor("#35D07F");
+    private static final int COLOR_BUSY = Color.parseColor("#F5C518");
+    private static final int COLOR_BAD = Color.parseColor("#FF5A4E");
+    private static final int COLOR_IDLE = Color.parseColor("#5A6675");
+
+    private final ExecutorService worker = Executors.newCachedThreadPool();
+    private final Handler ui = new Handler(Looper.getMainLooper());
+
+    private SharedPreferences prefs;
+    private AndroidTvClient atvClient;
+    private VestelClient vestelClient;
+    private volatile String connectedKind = null;   // null | "vestel" | "atv"
+    private volatile String connectedHost = null;
+    private String pendingPairingHost = null;
+    private AlertDialog pairingDialog;
+
+    private ImageView statusDot;
+    private TextView deviceLine1;
+    private TextView deviceLine2;
+    private TextView statusText;
+    private EditText inputIp;
+    private Button btnConnect;
+    private SeekBar seekVolume;
+
+    private int lastVolume = 30;
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        setContentView(R.layout.activity_main);
+
+        prefs = getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        lastVolume = prefs.getInt(KEY_VOL, 30);
+
+        atvClient = new AndroidTvClient(this, this);
+
+        bindViews();
+        wireRemoteButtons();
+        wireUtilityButtons();
+
+        seekVolume.setProgress(lastVolume);
+        seekVolume.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override
+            public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) { }
+
+            @Override
+            public void onStartTrackingTouch(SeekBar seekBar) { }
+
+            @Override
+            public void onStopTrackingTouch(SeekBar seekBar) {
+                int newValue = seekBar.getProgress();
+                int delta = newValue - lastVolume;
+                lastVolume = newValue;
+                prefs.edit().putInt(KEY_VOL, newValue).apply();
+                if (delta != 0) {
+                    int steps = Math.min(Math.abs(delta) / 2, 12);
+                    if (steps == 0) {
+                        steps = 1;
+                    }
+                    sendRelativeVolume(delta > 0 ? "vol_up" : "vol_down", steps);
+                }
+            }
+        });
+
+        inputIp.setOnEditorActionListener((v, actionId, event) -> {
+            if (actionId == EditorInfo.IME_ACTION_DONE || actionId == EditorInfo.IME_NULL) {
+                connectTapped();
+                return true;
+            }
+            return false;
+        });
+
+        String savedHost = prefs.getString(KEY_HOST, null);
+        if (savedHost != null) {
+            inputIp.setText(savedHost);
+            connectTo(savedHost, prefs.getString(KEY_KIND, null), true);
+        } else {
+            setStatus("Not connected — tap SCAN or enter your TV's IP", COLOR_IDLE, false);
+        }
+    }
+
+    @Override
+    protected void onDestroy() {
+        atvClient.shutdown();
+        worker.shutdownNow();
+        super.onDestroy();
+    }
+
+    // ---------------- view wiring ----------------
+
+    private void bindViews() {
+        statusDot = findViewById(R.id.statusDot);
+        deviceLine1 = findViewById(R.id.deviceLine1);
+        deviceLine2 = findViewById(R.id.deviceLine2);
+        statusText = findViewById(R.id.statusText);
+        inputIp = findViewById(R.id.inputIp);
+        btnConnect = findViewById(R.id.btnConnect);
+        seekVolume = findViewById(R.id.seekVolume);
+    }
+
+    private void wireRemoteButtons() {
+        int[] ids = {
+                R.id.btnPowerTop, R.id.btnSource, R.id.btnEpg, R.id.btnInfo, R.id.btnSubtitle,
+                R.id.btnVolUp, R.id.btnVolDown, R.id.btnMute,
+                R.id.btnChUp, R.id.btnChDown, R.id.btnLastCh,
+                R.id.btnUp, R.id.btnDown, R.id.btnLeft, R.id.btnRight, R.id.btnOk,
+                R.id.btnBack, R.id.btnHome, R.id.btnMenu, R.id.btnExit,
+                R.id.btnNum0, R.id.btnNum1, R.id.btnNum2, R.id.btnNum3, R.id.btnNum4,
+                R.id.btnNum5, R.id.btnNum6, R.id.btnNum7, R.id.btnNum8, R.id.btnNum9,
+                R.id.btnSearch, R.id.btnSettings,
+                R.id.btnRewind, R.id.btnPlayPause, R.id.btnStop, R.id.btnFastForward, R.id.btnRecord,
+                R.id.btnRed, R.id.btnGreen, R.id.btnYellow, R.id.btnBlue,
+                R.id.btnNetflix, R.id.btnYoutube,
+        };
+        String[] actions = {
+                "power", "source", "epg", "info", "subtitle",
+                "vol_up", "vol_down", "mute",
+                "ch_up", "ch_down", "last_channel",
+                "up", "down", "left", "right", "ok",
+                "back", "home", "menu", "exit",
+                "num_0", "num_1", "num_2", "num_3", "num_4",
+                "num_5", "num_6", "num_7", "num_8", "num_9",
+                "search", "settings",
+                "rewind", "play_pause", "stop", "fast_forward", "record",
+                "red", "green", "yellow", "blue",
+                "netflix", "youtube",
+        };
+        View.OnClickListener listener = v -> {
+            Object tag = v.getTag();
+            if (tag instanceof String) {
+                sendAction((String) tag);
+            }
+        };
+        for (int i = 0; i < ids.length; i++) {
+            View button = findViewById(ids[i]);
+            button.setTag(actions[i]);
+            button.setOnClickListener(listener);
+        }
+
+        findViewById(R.id.btnSendText).setOnClickListener(v -> sendTypedText());
+    }
+
+
+    private void wireUtilityButtons() {
+        btnConnect.setOnClickListener(v -> connectTapped());
+        findViewById(R.id.btnScan).setOnClickListener(v -> scanTapped());
+        findViewById(R.id.btnPair).setOnClickListener(v -> linkTapped());
+        findViewById(R.id.btnWol).setOnClickListener(v -> wolTapped());
+        findViewById(R.id.btnForget).setOnClickListener(v -> forgetTapped());
+    }
+
+
+    // ---------------- connection logic ----------------
+
+    private void connectTapped() {
+        String host = inputIp.getText().toString().trim();
+        if (host.isEmpty()) {
+            Toast.makeText(this, "Enter your TV's IP address first (or tap SCAN)", Toast.LENGTH_LONG).show();
+            return;
+        }
+        connectTo(host, null, false);
+    }
+
+    private void connectTo(String host, String kindHint, boolean silent) {
+        setStatus("Connecting to " + host + "…", COLOR_BUSY, true);
+        worker.execute(() -> {
+            String kind = kindHint;
+            if (kind == null) {
+                kind = detectKind(host);
+            }
+            final String resolvedKind = kind;
+            if (resolvedKind == null) {
+                postStatus("TV not reachable at " + host + " — is it on and on WiFi?", COLOR_BAD, false, null);
+                return;
+            }
+            if ("vestel".equals(resolvedKind)) {
+                String appUrl = VestelClient.probeAppUrl(host);
+                vestelClient = new VestelClient(host, appUrl);
+                connectedKind = "vestel";
+                connectedHost = host;
+                persistDevice(host, "vestel", prefs.getString(KEY_NAME, null));
+                postStatus("Connected — JVC Smart TV (DIAL) at " + host, COLOR_OK, true,
+                        () -> updateConnectedUi(host, "JVC Smart TV (DIAL)", host));
+            } else { // atv
+                connectedHost = host;
+                connectedKind = "atv";
+                persistDevice(host, "atv", prefs.getString(KEY_NAME, null));
+                atvClient.connect(host); // callbacks update the UI
+            }
+        });
+    }
+
+    /** Probe well-known ports; returns "atv", "vestel" or null. */
+    private String detectKind(String host) {
+        if (isPortOpen(host, 6466)) {
+            return "atv"; // Android TV Remote v2 remote service
+        }
+        if (isPortOpen(host, 56791) || isPortOpen(host, 56792)) {
+            return "vestel"; // Vestel SmartCenter remote service
+        }
+        return null;
+    }
+
+    private static boolean isPortOpen(String host, int port) {
+        try (Socket socket = new Socket()) {
+            socket.connect(new InetSocketAddress(host, port), 1500);
+            return true;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    private void persistDevice(String host, String kind, String name) {
+        SharedPreferences.Editor editor = prefs.edit()
+                .putString(KEY_HOST, host)
+                .putString(KEY_KIND, kind);
+        if (name != null) {
+            editor.putString(KEY_NAME, name);
+        }
+        editor.apply();
+    }
+
+    private void updateConnectedUi(String host, String title, String subtitle) {
+        deviceLine1.setText(title);
+        deviceLine2.setText(subtitle + "  •  ready");
+        btnConnect.setText("RECONNECT");
+    }
+
+    private void setStatus(String message, int dotColor, boolean busy) {
+        deviceLine2.setText(message);
+        tintDot(dotColor);
+        statusText.setText(message);
+    }
+
+    private void postStatus(String message, int dotColor, boolean busy, Runnable extra) {
+        ui.post(() -> {
+            setStatus(message, dotColor, busy);
+            if (extra != null) {
+                extra.run();
+            }
+        });
+    }
+
+    private void tintDot(int color) {
+        statusDot.setColorFilter(color, android.graphics.PorterDuff.Mode.SRC_IN);
+    }
+
+    // ---------------- remote actions ----------------
+
+    private void sendAction(String action) {
+        worker.execute(() -> {
+            boolean ok;
+            String label = Keys.label(action);
+
+            if ("netflix".equals(action) || "youtube".equals(action)) {
+                ok = sendApp(action);
+            } else if ("vestel".equals(connectedKind) && vestelClient != null) {
+                Integer code = Keys.vestelCode(action);
+                if (code == null) {
+                    postStatus(label + " isn't available on this TV type", COLOR_BUSY, false, null);
+                    return;
+                }
+                ok = vestelClient.sendKey(code);
+            } else if ("atv".equals(connectedKind) && atvClient.isConnected()) {
+                Integer code = Keys.androidTvCode(action);
+                if (code == null) {
+                    postStatus(label + " isn't available on this TV type", COLOR_BUSY, false, null);
+                    return;
+                }
+                ok = atvClient.sendKey(code);
+            } else {
+                ok = sendIr(action);
+            }
+            String message = (ok ? "✓ " : "✗ ") + label + (ok ? " sent" : " — not sent");
+            postStatus(message, ok ? COLOR_OK : COLOR_BAD, false, null);
+        });
+    }
+
+    private boolean sendApp(String app) {
+        if ("vestel".equals(connectedKind) && vestelClient != null) {
+            return vestelClient.launchApp("netflix".equals(app) ? "Netflix" : "YouTube");
+        }
+        if ("atv".equals(connectedKind) && atvClient.isConnected()) {
+            String link = "netflix".equals(app)
+                    ? "market://launch?id=com.netflix.ninja"
+                    : "market://launch?id=com.google.android.youtube.tv";
+            atvClient.launchApp(link);
+            return true;
+        }
+        return sendIr(app); // IR has no app launch; will report unsupported
+    }
+
+    private boolean sendIr(String action) {
+        if (action.equals("netflix") || action.equals("youtube")) {
+            return false; // no IR launch code
+        }
+        IrBlaster ir = new IrBlaster(this);
+        if (!ir.isAvailable()) {
+            postStatus("Not connected — connect to your TV first (or use a phone with an IR blaster)",
+                    COLOR_BAD, false, null);
+            return false;
+        }
+        int[] code = Keys.jvcIrCode(action);
+        if (code == null) {
+            postStatus("No IR code for " + Keys.label(action), COLOR_BAD, false, null);
+            return false;
+        }
+        return ir.send(code[0], code[1]);
+    }
+
+    private void sendRelativeVolume(String action, int steps) {
+        worker.execute(() -> {
+            for (int i = 0; i < steps; i++) {
+                sendAction(action);
+            }
+        });
+    }
+
+    private void sendTypedText() {
+        EditText input = findViewById(R.id.inputText);
+        String text = input.getText().toString();
+        if (text.isEmpty()) {
+            return;
+        }
+        if (!"atv".equals(connectedKind) || !atvClient.isConnected()) {
+            Toast.makeText(this, "Text input works on Android TV only", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        atvClient.sendText(text);
+        input.setText("");
+        statusText.setText("✓ Text sent to TV");
+    }
+
+    // ---------------- scan / pair / wol / forget ----------------
+
+    private void scanTapped() {
+        inputIp.clearFocus();
+        Toast.makeText(this, "Scanning your WiFi for a JVC TV…", Toast.LENGTH_SHORT).show();
+        new DiscoveryManager(this).discover(devices -> ui.post(() -> showDevicePicker(devices)));
+    }
+
+    private void showDevicePicker(List<DiscoveryManager.Device> devices) {
+        if (devices.isEmpty()) {
+            new AlertDialog.Builder(this)
+                    .setTitle("No TVs found")
+                    .setMessage("Make sure your TV is powered on and on the same WiFi network, "
+                            + "then try again.\n\nIf it still doesn't appear, enter the TV's IP "
+                            + "address manually (find it in the TV's Network / About settings).")
+                    .setPositiveButton("OK", null)
+                    .show();
+            return;
+        }
+        List<String> labels = new ArrayList<>();
+        for (DiscoveryManager.Device d : devices) {
+            labels.add(d.displayName() + "  —  " + d.kindLabel() + "  (" + d.host + ")");
+        }
+        ListView list = new ListView(this);
+        list.setAdapter(new ArrayAdapter<>(this, android.R.layout.simple_list_item_1, labels));
+
+        final DiscoveryManager.Device[] chosen = {null};
+        AlertDialog dialog = new AlertDialog.Builder(this)
+                .setTitle("Found " + devices.size() + " device(s)")
+                .setView(list)
+                .setNegativeButton("Cancel", null)
+                .show();
+        list.setOnItemClickListener((parent, view, position, id) -> {
+            chosen[0] = devices.get(position);
+            DiscoveryManager.Device d = chosen[0];
+            if (d.mac != null) {
+                prefs.edit().putString(KEY_MAC, d.mac).apply();
+            }
+            if (d.name != null) {
+                prefs.edit().putString(KEY_NAME, d.name).apply();
+            }
+            prefs.edit().putString(KEY_KIND, "androidtv".equals(d.kind) ? "atv" : "vestel").apply();
+            inputIp.setText(d.host);
+            dialog.dismiss();
+            connectTo(d.host, "androidtv".equals(d.kind) ? "atv" : "vestel", false);
+        });
+    }
+
+    private void linkTapped() {
+        final String host = inputIp.getText().toString().trim().isEmpty()
+                ? prefs.getString(KEY_HOST, null)
+                : inputIp.getText().toString().trim();
+        if (host == null) {
+            Toast.makeText(this, "Enter the TV's IP address first (or tap SCAN)", Toast.LENGTH_LONG).show();
+            return;
+        }
+        pendingPairingHost = host;
+        Toast.makeText(this, "Linking with " + host + "…", Toast.LENGTH_SHORT).show();
+        atvClient.startPairing(host, "JVC Remote");
+    }
+
+    private void showPairingCodeDialog() {
+        dismissPairingDialog();
+        final EditText codeInput = new EditText(this);
+        codeInput.setHint("e.g. a1b2c3");
+        codeInput.setSingleLine(true);
+        codeInput.setInputType(android.text.InputType.TYPE_CLASS_TEXT);
+        codeInput.setPadding(40, 20, 40, 20);
+        pairingDialog = new AlertDialog.Builder(this)
+                .setTitle("Enter the code shown on your TV")
+                .setMessage("Your TV should now be displaying a 6-digit code.\nType it in below to link this phone.")
+                .setView(codeInput)
+                .setNegativeButton("Cancel", (d, w) -> atvClient.cancelPairing())
+                .setPositiveButton("Pair", null) // wired below so the dialog doesn't auto-dismiss
+                .create();
+        pairingDialog.setOnShowListener(d -> {
+            Button pair = pairingDialog.getButton(AlertDialog.BUTTON_POSITIVE);
+            pair.setOnClickListener(v -> {
+                String code = codeInput.getText().toString().trim();
+                atvClient.submitPairingCode(code);
+                pair.setEnabled(false);
+                pair.setText("Pairing…");
+            });
+        });
+        pairingDialog.show();
+    }
+
+    private void dismissPairingDialog() {
+        if (pairingDialog != null && pairingDialog.isShowing()) {
+            pairingDialog.dismiss();
+        }
+        pairingDialog = null;
+    }
+
+    private void wolTapped() {
+        String mac = prefs.getString(KEY_MAC, null);
+        if (mac != null) {
+            boolean sent = WakeOnLan.send(mac);
+            Toast.makeText(this, sent
+                    ? "Wake-on-LAN packet sent to " + mac
+                    : "Could not send Wake-on-LAN packet", Toast.LENGTH_LONG).show();
+            return;
+        }
+        // ask for the MAC once
+        final EditText macInput = new EditText(this);
+        macInput.setHint("AA:BB:CC:DD:EE:FF");
+        macInput.setSingleLine(true);
+        macInput.setPadding(40, 20, 40, 20);
+        new AlertDialog.Builder(this)
+                .setTitle("TV's MAC address")
+                .setMessage("Enter your TV's MAC address (Settings → Network) to enable Wake-on-LAN.")
+                .setView(macInput)
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton("Save & send", (d, w) -> {
+                    String value = macInput.getText().toString().trim();
+                    if (!WakeOnLan.isValidMac(value)) {
+                        Toast.makeText(this, "That does not look like a MAC address", Toast.LENGTH_LONG).show();
+                        return;
+                    }
+                    prefs.edit().putString(KEY_MAC, value.toUpperCase(Locale.US)).apply();
+                    boolean sent = WakeOnLan.send(value);
+                    Toast.makeText(this, sent ? "Wake-on-LAN packet sent" : "Send failed", Toast.LENGTH_LONG).show();
+                })
+                .show();
+    }
+
+    private void forgetTapped() {
+        vestelClient = null;
+        connectedKind = null;
+        connectedHost = null;
+        atvClient.disconnect();
+        prefs.edit().remove(KEY_HOST).remove(KEY_KIND).remove(KEY_NAME).apply();
+        deviceLine1.setText("No TV connected");
+        deviceLine2.setText("Tap SCAN or enter your TV's IP");
+        statusText.setText("Not connected");
+        btnConnect.setText("CONNECT");
+        tintDot(COLOR_IDLE);
+        inputIp.setText("");
+    }
+
+    // ---------------- AndroidTvClient.Listener ----------------
+
+    @Override
+    public void onConnected() {
+        // called on the main thread
+        String mac = atvClient.getMacAddress();
+        if (mac != null) {
+            prefs.edit().putString(KEY_MAC, mac).apply();
+        }
+        String host = connectedHost != null ? connectedHost : prefs.getString(KEY_HOST, "?");
+        deviceLine1.setText("JVC Android TV");
+        deviceLine2.setText(host + "  •  linked");
+        statusText.setText("✓ Connected to Android TV");
+        btnConnect.setText("RECONNECT");
+        tintDot(COLOR_OK);
+        deviceLine1.setTag("atv");
+    }
+
+    @Override
+    public void onDisconnected(String reason) {
+        ui.post(() -> {
+            if ("Disconnected".equals(reason)) {
+                tintDot(COLOR_IDLE);
+                statusText.setText("Not connected");
+                deviceLine2.setText("Tap SCAN or enter your TV's IP");
+                return;
+            }
+            tintDot(COLOR_BAD);
+            deviceLine2.setText(reason);
+            statusText.setText(reason.contains("Cannot reach")
+                    ? reason + " — tap LINK TV to pair (Android TV)"
+                    : reason);
+        });
+    }
+
+    @Override
+    public void onPairingCodeRequested() {
+        showPairingCodeDialog();
+    }
+
+    @Override
+    public void onPairingSucceeded() {
+        dismissPairingDialog();
+        String host = pendingPairingHost;
+        persistDevice(host, "atv", null);
+        connectedHost = host;
+        connectedKind = "atv";
+        Toast.makeText(this, "TV linked! Connecting…", Toast.LENGTH_SHORT).show();
+        statusText.setText("✓ TV linked — connecting…");
+        atvClient.connect(host);
+    }
+
+    @Override
+    public void onPairingFailed(String reason) {
+        dismissPairingDialog();
+        Toast.makeText(this, reason, Toast.LENGTH_LONG).show();
+        statusText.setText("Link failed: " + reason);
+        tintDot(COLOR_BAD);
+    }
+}
