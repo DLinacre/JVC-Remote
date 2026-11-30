@@ -5,6 +5,9 @@ on:
     branches: ["arena/**", "main"]
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   build:
     name: Build debug APK
@@ -14,26 +17,42 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Show Java version
+      - name: Show toolchain
         run: |
           java -version
-          echo "JAVA_HOME=$JAVA_HOME"
-
-      - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: "8.10.2"
+          gradle --version
+          echo "ANDROID_HOME=$ANDROID_HOME"
+          ls "$ANDROID_HOME/platforms" 2>/dev/null || true
 
       - name: Build APK
-        run: gradle --no-daemon --stacktrace :app:assembleDebug
+        id: build
+        continue-on-error: true
+        run: |
+          set +e
+          gradle --no-daemon --stacktrace :app:assembleDebug > build.log 2>&1
+          echo "exit=$?" >> "$GITHUB_OUTPUT"
+
+      - name: Surface build log as annotation
+        if: steps.build.outputs.exit != '0'
+        run: |
+          python3 - <<'PY'
+          log = open('build.log', 'r', errors='replace').read()
+          print(log[-6000:])
+          tail = log[-9000:]
+          enc = tail.replace('%', '%25').replace('\r', '%0D').replace('\n', '%0A')
+          print(f"::error title=Gradle failed (tail of build.log)::{enc}")
+          PY
+          exit 1
 
       - name: Stage APK
+        if: steps.build.outputs.exit == '0'
         run: |
           mkdir -p dist
           cp app/build/outputs/apk/debug/app-debug.apk dist/JVC-Remote.apk
           ls -lh dist/
 
       - name: Upload APK artifact
+        if: steps.build.outputs.exit == '0'
         uses: actions/upload-artifact@v4
         with:
           name: JVC-Remote-apk
