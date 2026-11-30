@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
@@ -59,3 +59,18 @@ jobs:
           path: dist/JVC-Remote.apk
           if-no-files-found: error
           retention-days: 90
+
+      - name: Commit APK back to the branch
+        if: steps.build.outputs.exit == '0'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          mkdir -p apk
+          cp dist/JVC-Remote.apk apk/JVC-Remote.apk
+          git add apk/JVC-Remote.apk
+          if git diff --cached --quiet; then
+            echo "APK unchanged"
+          else
+            git commit -m "[skip ci] Build JVC-Remote.apk"
+            git push origin "${GITHUB_REF_NAME}"
+          fi
