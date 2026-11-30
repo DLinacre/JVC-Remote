@@ -30,7 +30,11 @@ public class VestelClientTest {
             }
             String xml = VestelClient.buildRemoteXml(code);
             assertTrue(xml.contains("code=\"" + code + "\""));
-            assertEquals(-1, xml.indexOf('<', xml.indexOf("/>"))); // single key element only
+            int first = xml.indexOf("<key");
+            assertTrue(first >= 0);
+            assertEquals("exactly one <key> element", -1, xml.indexOf("<key", first + 1));
+            assertTrue(xml.startsWith("<?xml version=\"1.0\" ?>"));
+            assertTrue(xml.endsWith("</remote>"));
         }
     }
 }

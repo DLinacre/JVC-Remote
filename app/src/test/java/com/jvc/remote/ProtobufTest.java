@@ -14,10 +14,14 @@ public class ProtobufTest {
     public void varintRoundTrip() {
         long[] values = {0, 1, 127, 128, 300, 16383, 16384, 268435455L, Integer.MAX_VALUE, Long.MAX_VALUE};
         for (long v : values) {
-            byte[] encoded = Protobuf.varint(v);
-            Protobuf.Reader r = new Protobuf.Reader(encoded);
+            java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+            Protobuf.writeTag(out, 1, 0);   // field 1, wire type 0 (varint)
+            out.write(Protobuf.varint(v), 0, Protobuf.varint(v).length);
+            Protobuf.Reader r = new Protobuf.Reader(out.toByteArray());
             assertTrue(r.next());
+            assertEquals(1, r.fieldNumber);
             assertEquals(v, r.readVarint());
+            assertFalse(r.next());
         }
     }
 

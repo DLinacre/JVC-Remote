@@ -123,6 +123,9 @@ final class TvProfiles {
                 }
             }
         }
+        if (resolvedMac != null && !WakeOnLan.isValidMac(resolvedMac)) {
+            resolvedMac = null; // never store an unusable MAC (Wake-on-LAN would silently fail)
+        }
         out.add(0, new Profile(host, kind, resolvedName, resolvedMac, now));
         if (out.size() > MAX) {
             out = new ArrayList<>(out.subList(0, MAX));
