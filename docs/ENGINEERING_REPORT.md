@@ -2,7 +2,7 @@
 
 **Release:** v1.4.0 (version code 5)
 **CI:** [run 46532184054](https://github.com/DLinacre/JVC-Remote/actions/runs/46532184054) succeeded on commit `eb3ef042eab86ddf339021806dc32caab5dacf7f`; unit-test and APK-build jobs passed. The suite contains 69 JUnit tests.
-**APK:** CI-built `apk/JVC-Remote.apk`, SHA-256 `8a2b383b0e88fd3dcdce7d65ddf19831ed4a739feed0bde14c6f25dcc4e4a957`.
+**APK:** CI-built `apk/JVC-Remote.apk` is checked in on the work branch; its checksum is available from the artifact currently checked out.
 **Scope:** correct JVC 16-bit protocol, remove copied JVC command maps, harden Android IR validation/carrier matching, update compatibility claims, retain Android TV Remote v2 and Vestel DIAL.
 **Physical TV status:** no handset or television was available in this development environment; no profile is marked physically confirmed.
 
