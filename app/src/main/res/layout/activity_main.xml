@@ -137,6 +137,22 @@
             style="@style/SmallUtilButton"
             android:text="FORGET" />
       </LinearLayout>
+
+      <LinearLayout
+          android:layout_width="match_parent"
+          android:layout_height="wrap_content"
+          android:orientation="horizontal"
+          android:layout_marginTop="8dp">
+
+        <Button
+            android:id="@+id/btnFindRemote"
+            style="@style/SmallUtilButton"
+            android:text="FIND MY TV (IR SETUP)" />
+        <Button
+            android:id="@+id/btnCheckUpdates"
+            style="@style/SmallUtilButton"
+            android:text="CHECK FOR UPDATES" />
+      </LinearLayout>
     </LinearLayout>
 
     <!-- ===== Remote card ===== -->

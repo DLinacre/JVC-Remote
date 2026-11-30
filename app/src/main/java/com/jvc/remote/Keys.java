@@ -160,38 +160,40 @@ final class Keys {
     }
 
     /**
-     * Classic JVC IR (16-bit, device 0x03, LSB first, 38 kHz).
-     * {device, obc} or null when there is no known code for that key.
+     * Classic JVC IR (16-bit, LSB first, 38 kHz). The device/custom-code byte
+     * depends on the TV's code family — pass the user's selected profile
+     * (see {@link IrProfiles}). Returns {@code {device, obc}} or null when
+     * there is no known code for that key.
      */
-    static int[] jvcIrCode(String action) {
+    static int[] jvcIrCode(String action, int device) {
         switch (action) {
-            case "power": return new int[]{3, 23};
-            case "mute": return new int[]{3, 28};
-            case "vol_up": return new int[]{3, 30};
-            case "vol_down": return new int[]{3, 31};
-            case "ch_up": return new int[]{3, 25};
-            case "ch_down": return new int[]{3, 24};
-            case "up": return new int[]{3, 124};
-            case "down": return new int[]{3, 123};
-            case "left": return new int[]{3, 91};
-            case "right": return new int[]{3, 90};
-            case "ok": return new int[]{3, 5};
-            case "menu": return new int[]{3, 122};
-            case "exit": return new int[]{3, 230};
-            case "back": return new int[]{3, 230};
-            case "source": return new int[]{3, 19};   // TV/VIDEO
-            case "info": return new int[]{3, 4};      // DISPLAY
+            case "power": return new int[]{device, 23};
+            case "mute": return new int[]{device, 28};
+            case "vol_up": return new int[]{device, 30};
+            case "vol_down": return new int[]{device, 31};
+            case "ch_up": return new int[]{device, 25};
+            case "ch_down": return new int[]{device, 24};
+            case "up": return new int[]{device, 124};
+            case "down": return new int[]{device, 123};
+            case "left": return new int[]{device, 91};
+            case "right": return new int[]{device, 90};
+            case "ok": return new int[]{device, 5};
+            case "menu": return new int[]{device, 122};
+            case "exit": return new int[]{device, 230};
+            case "back": return new int[]{device, 230};
+            case "source": return new int[]{device, 19};   // TV/VIDEO
+            case "info": return new int[]{device, 4};      // DISPLAY
             case "last_channel": return null;
-            case "num_0": return new int[]{3, 32};
-            case "num_1": return new int[]{3, 33};
-            case "num_2": return new int[]{3, 34};
-            case "num_3": return new int[]{3, 35};
-            case "num_4": return new int[]{3, 36};
-            case "num_5": return new int[]{3, 37};
-            case "num_6": return new int[]{3, 38};
-            case "num_7": return new int[]{3, 39};
-            case "num_8": return new int[]{3, 40};
-            case "num_9": return new int[]{3, 41};
+            case "num_0": return new int[]{device, 32};
+            case "num_1": return new int[]{device, 33};
+            case "num_2": return new int[]{device, 34};
+            case "num_3": return new int[]{device, 35};
+            case "num_4": return new int[]{device, 36};
+            case "num_5": return new int[]{device, 37};
+            case "num_6": return new int[]{device, 38};
+            case "num_7": return new int[]{device, 39};
+            case "num_8": return new int[]{device, 40};
+            case "num_9": return new int[]{device, 41};
             default: return null;
         }
     }

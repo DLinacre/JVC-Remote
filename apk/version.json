@@ -1,0 +1,6 @@
+{
+  "version_code": 2,
+  "version_name": "1.1.0",
+  "download_url": "https://raw.githubusercontent.com/DLinacre/JVC-Remote/arena/392a4a00-jvc-remote/apk/JVC-Remote.apk",
+  "notes": "• App now checks for updates on every launch.\n• Works even when the TV (or phone) is off WiFi — IR mode with an automatic code-search wizard (FIND MY TV).\n• IR code families based on the official JVC remote-code sheet (custom codes 03/0F + legacy).\n• Status bar now shows when you're in IR mode."
+}

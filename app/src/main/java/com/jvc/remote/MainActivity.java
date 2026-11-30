@@ -3,8 +3,10 @@ package com.jvc.remote;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Context;
+import android.content.Intent;
 import android.content.SharedPreferences;
 import android.graphics.Color;
+import android.net.Uri;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -37,12 +39,16 @@ import java.util.concurrent.Executors;
  */
 public class MainActivity extends Activity implements AndroidTvClient.Listener {
 
+    private enum SendResult { OK, FAIL, UNSUPPORTED, NO_IR }
+
     private static final String PREFS = "jvc_remote";
     private static final String KEY_HOST = "host";
     private static final String KEY_KIND = "kind";     // "vestel" | "atv"
     private static final String KEY_NAME = "name";
     private static final String KEY_MAC = "mac";
     private static final String KEY_VOL = "vol";
+    private static final String KEY_IR_PROFILE = "ir_profile";
+    private static final String KEY_UPDATE_DISMISSED = "update_dismissed";
 
     private static final int COLOR_OK = Color.parseColor("#35D07F");
     private static final int COLOR_BUSY = Color.parseColor("#F5C518");
@@ -55,6 +61,7 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
     private SharedPreferences prefs;
     private AndroidTvClient atvClient;
     private VestelClient vestelClient;
+    private IrBlaster irBlaster;
     private volatile String connectedKind = null;   // null | "vestel" | "atv"
     private volatile String connectedHost = null;
     private String pendingPairingHost = null;
@@ -79,6 +86,7 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
         lastVolume = prefs.getInt(KEY_VOL, 30);
 
         atvClient = new AndroidTvClient(this, this);
+        irBlaster = new IrBlaster(this);
 
         bindViews();
         wireRemoteButtons();
@@ -121,8 +129,11 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
             inputIp.setText(savedHost);
             connectTo(savedHost, prefs.getString(KEY_KIND, null), true);
         } else {
-            setStatus("Not connected — tap SCAN or enter your TV's IP", COLOR_IDLE, false);
+            updateIdleHint();
         }
+
+        // Sideload build — silently check for a newer release on every launch.
+        checkForUpdates(false);
     }
 
     @Override
@@ -193,6 +204,8 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
         findViewById(R.id.btnPair).setOnClickListener(v -> linkTapped());
         findViewById(R.id.btnWol).setOnClickListener(v -> wolTapped());
         findViewById(R.id.btnForget).setOnClickListener(v -> forgetTapped());
+        findViewById(R.id.btnFindRemote).setOnClickListener(v -> findRemoteTapped());
+        findViewById(R.id.btnCheckUpdates).setOnClickListener(v -> checkForUpdates(true));
     }
 
 
@@ -295,30 +308,53 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
 
     private void sendAction(String action) {
         worker.execute(() -> {
-            boolean ok;
             String label = Keys.label(action);
+            boolean isApp = "netflix".equals(action) || "youtube".equals(action);
+            boolean wifiActive = isWifiActive();
 
-            if ("netflix".equals(action) || "youtube".equals(action)) {
-                ok = sendApp(action);
+            if (isApp && !wifiActive) {
+                postStatus("\u2717 " + label + " — app shortcuts need WiFi (IR can't launch apps)",
+                        COLOR_BUSY, false, null);
+                return;
+            }
+
+            SendResult result;
+            boolean viaIr = false;
+            if (isApp) {
+                result = sendApp(action) ? SendResult.OK : SendResult.FAIL;
             } else if ("vestel".equals(connectedKind) && vestelClient != null) {
                 Integer code = Keys.vestelCode(action);
-                if (code == null) {
-                    postStatus(label + " isn't available on this TV type", COLOR_BUSY, false, null);
-                    return;
-                }
-                ok = vestelClient.sendKey(code);
+                result = code == null ? SendResult.UNSUPPORTED
+                        : (vestelClient.sendKey(code) ? SendResult.OK : SendResult.FAIL);
             } else if ("atv".equals(connectedKind) && atvClient.isConnected()) {
                 Integer code = Keys.androidTvCode(action);
-                if (code == null) {
-                    postStatus(label + " isn't available on this TV type", COLOR_BUSY, false, null);
-                    return;
-                }
-                ok = atvClient.sendKey(code);
+                result = code == null ? SendResult.UNSUPPORTED
+                        : (atvClient.sendKey(code) ? SendResult.OK : SendResult.FAIL);
             } else {
-                ok = sendIr(action);
+                result = sendIr(action);
+                viaIr = true;
             }
-            String message = (ok ? "✓ " : "✗ ") + label + (ok ? " sent" : " — not sent");
-            postStatus(message, ok ? COLOR_OK : COLOR_BAD, false, null);
+
+            String message;
+            int color;
+            switch (result) {
+                case OK:
+                    message = "\u2713 " + label + " sent" + (viaIr ? " (IR)" : "");
+                    color = COLOR_OK;
+                    break;
+                case UNSUPPORTED:
+                    message = label + " isn't available on this TV type";
+                    color = COLOR_BUSY;
+                    break;
+                case NO_IR:
+                    message = "No IR blaster on this phone — connect to the TV over WiFi instead";
+                    color = COLOR_BAD;
+                    break;
+                default:
+                    message = "\u2717 " + label + " — not sent" + (viaIr ? " (IR)" : "");
+                    color = COLOR_BAD;
+            }
+            postStatus(message, color, false, null);
         });
     }
 
@@ -333,25 +369,21 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
             atvClient.launchApp(link);
             return true;
         }
-        return sendIr(app); // IR has no app launch; will report unsupported
+        return false; // IR can't launch apps
     }
 
-    private boolean sendIr(String action) {
+    private SendResult sendIr(String action) {
         if (action.equals("netflix") || action.equals("youtube")) {
-            return false; // no IR launch code
+            return SendResult.FAIL; // handled in sendAction
         }
-        IrBlaster ir = new IrBlaster(this);
-        if (!ir.isAvailable()) {
-            postStatus("Not connected — connect to your TV first (or use a phone with an IR blaster)",
-                    COLOR_BAD, false, null);
-            return false;
+        if (!irAvailable()) {
+            return SendResult.NO_IR;
         }
-        int[] code = Keys.jvcIrCode(action);
+        int[] code = Keys.jvcIrCode(action, irDevice());
         if (code == null) {
-            postStatus("No IR code for " + Keys.label(action), COLOR_BAD, false, null);
-            return false;
+            return SendResult.UNSUPPORTED;
         }
-        return ir.send(code[0], code[1]);
+        return irBlaster.send(code[0], code[1]) ? SendResult.OK : SendResult.FAIL;
     }
 
     private void sendRelativeVolume(String action, int steps) {
@@ -511,10 +543,167 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
         prefs.edit().remove(KEY_HOST).remove(KEY_KIND).remove(KEY_NAME).apply();
         deviceLine1.setText("No TV connected");
         deviceLine2.setText("Tap SCAN or enter your TV's IP");
-        statusText.setText("Not connected");
+        updateIdleHint();
         btnConnect.setText("CONNECT");
         tintDot(COLOR_IDLE);
         inputIp.setText("");
+    }
+
+    // ---------------- WiFi vs IR mode helpers ----------------
+
+    private boolean isWifiActive() {
+        if ("vestel".equals(connectedKind) && vestelClient != null) {
+            return true;
+        }
+        return "atv".equals(connectedKind) && atvClient.isConnected();
+    }
+
+    private boolean irAvailable() {
+        return irBlaster != null && irBlaster.isAvailable();
+    }
+
+    private int irDevice() {
+        return IrProfiles.device(prefs.getInt(KEY_IR_PROFILE, 0));
+    }
+
+    private String irProfileLabel() {
+        return IrProfiles.label(prefs.getInt(KEY_IR_PROFILE, 0));
+    }
+
+    /** Status line shown whenever the TV is not reachable over WiFi. */
+    private void updateIdleHint() {
+        deviceLine1.setText("No TV connected");
+        deviceLine2.setText(irAvailable()
+                ? "IR mode — point the phone at the TV. No WiFi needed."
+                : "Tap SCAN or enter your TV's IP");
+        statusText.setText(irAvailable()
+                ? "IR ready — controlling via infrared (" + irProfileLabel() + ")"
+                : "Not connected — WiFi needed, or a phone with an IR blaster");
+        tintDot(COLOR_IDLE);
+    }
+
+    // ---------------- IR setup wizard ("does this code work?") ----------------
+
+    private void findRemoteTapped() {
+        if (!irAvailable()) {
+            new AlertDialog.Builder(this)
+                    .setTitle("No IR blaster detected")
+                    .setMessage("This phone can't emit infrared, so IR setup isn't possible.\n\n"
+                            + "What you can do instead:\n"
+                            + "• Tap SCAN — the app finds JVC TVs on WiFi automatically\n"
+                            + "• Or enter your TV's IP address manually\n\n"
+                            + "IR control needs a phone with a built-in IR blaster (many Xiaomi, "
+                            + "Huawei, TCL, Redmi and older Samsung/LG phones have one).")
+                    .setPositiveButton("OK", null)
+                    .show();
+            return;
+        }
+        startIrWizard();
+    }
+
+    private void startIrWizard() {
+        final int[] index = { IrProfiles.normalize(prefs.getInt(KEY_IR_PROFILE, 0)) };
+        AlertDialog dialog = new AlertDialog.Builder(this)
+                .setTitle("Find your TV's IR code")
+                .setMessage(wizardMessage(index[0]))
+                .setPositiveButton("\u2713 It works", null)
+                .setNegativeButton("\u2717 Next code", null)
+                .setNeutralButton("\u21BB Repeat", null)
+                .create();
+        dialog.setOnShowListener(d -> {
+            Button pos = dialog.getButton(AlertDialog.BUTTON_POSITIVE);
+            Button neg = dialog.getButton(AlertDialog.BUTTON_NEGATIVE);
+            Button neu = dialog.getButton(AlertDialog.BUTTON_NEUTRAL);
+            pos.setOnClickListener(v -> {
+                saveIrProfile(index[0]);
+                dialog.dismiss();
+                Toast.makeText(this, "IR remote set up — every button now uses this code",
+                        Toast.LENGTH_LONG).show();
+                updateIdleHint();
+            });
+            neg.setOnClickListener(v -> {
+                index[0] = (index[0] + 1) % IrProfiles.count();
+                dialog.setMessage(wizardMessage(index[0]));
+                blastWizardPower(index[0]);
+            });
+            neu.setOnClickListener(v -> blastWizardPower(index[0]));
+        });
+        dialog.show();
+        // Kick off with the most likely candidate straight away, like the
+        // code-search routines on classic universal remotes.
+        blastWizardPower(index[0]);
+    }
+
+    private String wizardMessage(int index) {
+        return "Point the top of the phone at the TV.\n\n"
+                + "Candidate " + (index + 1) + " of " + IrProfiles.count() + ":\n"
+                + IrProfiles.label(index) + "\n\n"
+                + "I'm sending POWER with this code. Watch the TV:\n\n"
+                + "\u2713 It works — save this code\n"
+                + "\u2717 Next code — try the next JVC family\n"
+                + "\u21BB Repeat — send power again";
+    }
+
+    private void blastWizardPower(int index) {
+        worker.execute(() -> {
+            try {
+                int[] code = Keys.jvcIrCode("power", IrProfiles.device(index));
+                if (code != null) {
+                    irBlaster.send(code[0], code[1]);
+                }
+            } catch (Exception ignored) {
+                // IR send is best effort; the user judges by the TV
+            }
+        });
+    }
+
+    private void saveIrProfile(int index) {
+        prefs.edit().putInt(KEY_IR_PROFILE, IrProfiles.normalize(index)).apply();
+    }
+
+    // ---------------- update check ----------------
+
+    private void checkForUpdates(boolean userInitiated) {
+        UpdateChecker.check(BuildConfig.VERSION_CODE, (status, info) -> {
+            if (status == UpdateChecker.STATUS_AVAILABLE) {
+                if (!userInitiated && info != null
+                        && prefs.getInt(KEY_UPDATE_DISMISSED, 0) >= info.versionCode) {
+                    return; // already declined this release
+                }
+                showUpdateDialog(info);
+            } else if (userInitiated) {
+                if (status == UpdateChecker.STATUS_UP_TO_DATE) {
+                    Toast.makeText(this, "You're on the latest version (v" + BuildConfig.VERSION_NAME + ")",
+                            Toast.LENGTH_LONG).show();
+                } else {
+                    Toast.makeText(this, "Couldn't check for updates (offline?)", Toast.LENGTH_LONG).show();
+                }
+            }
+        });
+    }
+
+    private void showUpdateDialog(UpdateChecker.Info info) {
+        String name = info.versionName == null || info.versionName.isEmpty()
+                ? String.valueOf(info.versionCode) : info.versionName;
+        String notes = info.notes == null || info.notes.isEmpty() ? "" : info.notes + "\n\n";
+        new AlertDialog.Builder(this)
+                .setTitle("Update available — v" + name)
+                .setMessage("You're on v" + BuildConfig.VERSION_NAME + ".\n\n" + notes
+                        + "Tap Update to download the new APK — it installs over the current app "
+                        + "and keeps your pairing.")
+                .setPositiveButton("Update", (d, w) -> {
+                    prefs.edit().putInt(KEY_UPDATE_DISMISSED, info.versionCode).apply();
+                    String url = info.downloadUrl != null ? info.downloadUrl : UpdateChecker.APK_FALLBACK_URL;
+                    try {
+                        startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
+                    } catch (Exception e) {
+                        Toast.makeText(this, "Open https://jvc-remote.vercel.app in your browser",
+                                Toast.LENGTH_LONG).show();
+                    }
+                })
+                .setNegativeButton("Later", (d, w) ->
+                        prefs.edit().putInt(KEY_UPDATE_DISMISSED, info.versionCode).apply())
+                .show();
     }
 
     // ---------------- AndroidTvClient.Listener ----------------
