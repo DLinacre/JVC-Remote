@@ -1,0 +1,383 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:fillViewport="true"
+    android:background="@color/bg"
+    android:scrollbarStyle="insideOverlay">
+
+  <LinearLayout
+      android:layout_width="match_parent"
+      android:layout_height="wrap_content"
+      android:orientation="vertical"
+      android:padding="14dp">
+
+    <!-- ===== Connection card ===== -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:background="@drawable/img_btn"
+        android:padding="14dp">
+
+      <LinearLayout
+          android:layout_width="match_parent"
+          android:layout_height="wrap_content"
+          android:orientation="horizontal"
+          android:gravity="center_vertical">
+
+        <ImageView
+            android:id="@+id/statusDot"
+            android:layout_width="14dp"
+            android:layout_height="14dp"
+            android:src="@drawable/dot_grey"
+            android:adjustViewBounds="false" />
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:orientation="vertical"
+            android:layout_marginStart="12dp">
+
+          <TextView
+              android:id="@+id/deviceLine1"
+              android:layout_width="wrap_content"
+              android:layout_height="wrap_content"
+              android:text="No TV connected"
+              android:textColor="@color/text_primary"
+              android:textSize="17sp"
+              android:textStyle="bold"
+              android:singleLine="true"
+              android:ellipsize="end" />
+
+          <TextView
+              android:id="@+id/deviceLine2"
+              android:layout_width="wrap_content"
+              android:layout_height="wrap_content"
+              android:text="Tap SCAN to find your JVC TV on WiFi"
+              android:textColor="@color/text_secondary"
+              android:textSize="12sp"
+              android:singleLine="true"
+              android:ellipsize="end" />
+        </LinearLayout>
+
+        <TextView
+            android:id="@+id/irChip"
+            android:layout_width="wrap_content"
+            android:layout_height="40dp"
+            android:layout_marginEnd="10dp"
+            android:paddingStart="12dp"
+            android:paddingEnd="12dp"
+            android:gravity="center"
+            android:background="@drawable/btn_input"
+            android:text="IR ?"
+            android:textColor="@color/text_secondary"
+            android:textSize="12sp"
+            android:textStyle="bold"
+            android:singleLine="true" />
+
+        <Button
+            android:id="@+id/btnPowerTop"
+            android:layout_width="52dp"
+            android:layout_height="52dp"
+            android:background="@drawable/btn_power"
+            android:text="⏻"
+            android:textColor="#FFFFFF"
+            android:textSize="24sp"
+            android:padding="0dp"
+            android:minWidth="0dp"
+            android:minHeight="0dp" />
+      </LinearLayout>
+
+      <!-- IP + Connect row -->
+      <LinearLayout
+          android:layout_width="match_parent"
+          android:layout_height="wrap_content"
+          android:orientation="horizontal"
+          android:layout_marginTop="12dp"
+          android:gravity="center_vertical">
+
+        <EditText
+            android:id="@+id/inputIp"
+            android:layout_width="0dp"
+            android:layout_height="48dp"
+            android:layout_weight="1"
+            android:background="@drawable/btn_input"
+            android:paddingStart="14dp"
+            android:paddingEnd="14dp"
+            android:hint="TV IP address (e.g. 192.168.1.104)"
+            android:textColorHint="@color/text_secondary"
+            android:textColor="@color/text_primary"
+            android:textSize="15sp"
+            android:singleLine="true"
+            android:inputType="textUri" />
+
+        <Button
+            android:id="@+id/btnConnect"
+            android:layout_width="wrap_content"
+            android:layout_height="48dp"
+            android:layout_marginStart="8dp"
+            android:background="@drawable/btn_accent"
+            android:text="CONNECT"
+            android:textColor="#FFFFFF"
+            android:textSize="13sp"
+            android:textAllCaps="true"
+            android:minWidth="0dp"
+            android:paddingStart="16dp"
+            android:paddingEnd="16dp" />
+      </LinearLayout>
+
+      <!-- utility row -->
+      <LinearLayout
+          android:layout_width="match_parent"
+          android:layout_height="wrap_content"
+          android:orientation="horizontal"
+          android:layout_marginTop="8dp">
+
+        <Button
+            android:id="@+id/btnScan"
+            style="@style/SmallUtilButton"
+            android:text="⟳ SCAN" />
+        <Button
+            android:id="@+id/btnPair"
+            style="@style/SmallUtilButton"
+            android:text="LINK TV" />
+        <Button
+            android:id="@+id/btnWol"
+            style="@style/SmallUtilButton"
+            android:text="WAKE-ON-LAN" />
+        <Button
+            android:id="@+id/btnForget"
+            style="@style/SmallUtilButton"
+            android:text="FORGET" />
+      </LinearLayout>
+
+      <LinearLayout
+          android:layout_width="match_parent"
+          android:layout_height="wrap_content"
+          android:orientation="horizontal"
+          android:layout_marginTop="8dp">
+
+        <Button
+            android:id="@+id/btnFindRemote"
+            style="@style/SmallUtilButton"
+            android:text="FIND MY TV (IR SETUP)" />
+        <Button
+            android:id="@+id/btnMode"
+            style="@style/SmallUtilButton"
+            android:text="MODE: IR" />
+        <Button
+            android:id="@+id/btnCheckUpdates"
+            style="@style/SmallUtilButton"
+            android:text="CHECK FOR UPDATES" />
+        <Button
+            android:id="@+id/btnDiagnostics"
+            style="@style/SmallUtilButton"
+            android:text="DIAGNOSTICS" />
+      </LinearLayout>
+    </LinearLayout>
+
+    <!-- ===== Remote card ===== -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:layout_marginTop="12dp"
+        android:background="@drawable/img_btn"
+        android:padding="14dp">
+
+      <!-- top function row -->
+      <LinearLayout
+          android:layout_width="match_parent"
+          android:layout_height="wrap_content"
+          android:orientation="horizontal">
+        <Button android:id="@+id/btnSource" style="@style/RemoteButton" android:text="SOURCE" android:layout_weight="1" android:layout_width="0dp" />
+        <Button android:id="@+id/btnEpg" style="@style/RemoteButton" android:text="EPG" android:layout_weight="1" android:layout_width="0dp" android:layout_marginStart="6dp" />
+        <Button android:id="@+id/btnInfo" style="@style/RemoteButton" android:text="INFO" android:layout_weight="1" android:layout_width="0dp" android:layout_marginStart="6dp" />
+        <Button android:id="@+id/btnSubtitle" style="@style/RemoteButton" android:text="SUBTITLES" android:layout_weight="1" android:layout_width="0dp" android:layout_marginStart="6dp" android:textSize="12sp" />
+      </LinearLayout>
+
+      <!-- Volume / D-pad / Channel row -->
+      <LinearLayout
+          android:layout_width="match_parent"
+          android:layout_height="wrap_content"
+          android:orientation="horizontal"
+          android:layout_marginTop="14dp"
+          android:gravity="center_vertical">
+
+        <!-- volume column -->
+        <LinearLayout
+            android:layout_width="72dp"
+            android:layout_height="wrap_content"
+            android:orientation="vertical">
+          <Button android:id="@+id/btnVolUp" style="@style/RemoteBigButton" android:text="+" />
+          <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_gravity="center" android:text="VOL" android:textColor="@color/text_secondary" android:textSize="11sp" android:layout_marginTop="4dp" android:layout_marginBottom="4dp" />
+          <Button android:id="@+id/btnVolDown" style="@style/RemoteBigButton" android:text="−" />
+          <Button android:id="@+id/btnMute" style="@style/RemoteSmallButton" android:text="MUTE" android:layout_marginTop="8dp" android:textSize="11sp" />
+        </LinearLayout>
+
+        <!-- dpad -->
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:orientation="vertical"
+            android:gravity="center">
+          <Button android:id="@+id/btnUp" style="@style/DpadButton" android:text="▲" />
+          <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical">
+            <Button android:id="@+id/btnLeft" style="@style/DpadButton" android:text="◀" />
+            <Button android:id="@+id/btnOk" style="@style/DpadOkButton" android:text="OK" android:layout_marginStart="6dp" android:layout_marginEnd="6dp" />
+            <Button android:id="@+id/btnRight" style="@style/DpadButton" android:text="▶" />
+          </LinearLayout>
+          <Button android:id="@+id/btnDown" style="@style/DpadButton" android:text="▼" />
+        </LinearLayout>
+
+        <!-- channel column -->
+        <LinearLayout
+            android:layout_width="72dp"
+            android:layout_height="wrap_content"
+            android:orientation="vertical">
+          <Button android:id="@+id/btnChUp" style="@style/RemoteBigButton" android:text="+" />
+          <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_gravity="center" android:text="CH" android:textColor="@color/text_secondary" android:textSize="11sp" android:layout_marginTop="4dp" android:layout_marginBottom="4dp" />
+          <Button android:id="@+id/btnChDown" style="@style/RemoteBigButton" android:text="−" />
+          <Button android:id="@+id/btnLastCh" style="@style/RemoteSmallButton" android:text="LAST" android:layout_marginTop="8dp" android:textSize="11sp" />
+        </LinearLayout>
+      </LinearLayout>
+
+      <!-- volume slider -->
+      <LinearLayout
+          android:layout_width="match_parent"
+          android:layout_height="wrap_content"
+          android:orientation="horizontal"
+          android:layout_marginTop="10dp"
+          android:gravity="center_vertical">
+        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="🔈" android:textSize="16sp" android:textColor="@color/text_secondary" />
+        <SeekBar
+            android:id="@+id/seekVolume"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:layout_marginStart="8dp"
+            android:layout_marginEnd="8dp"
+            android:max="100"
+            android:progress="30" />
+        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="🔊" android:textSize="16sp" android:textColor="@color/text_secondary" />
+      </LinearLayout>
+
+      <!-- nav row -->
+      <LinearLayout
+          android:layout_width="match_parent"
+          android:layout_height="wrap_content"
+          android:orientation="horizontal"
+          android:layout_marginTop="12dp">
+        <Button android:id="@+id/btnBack" style="@style/RemoteButton" android:text="◀ BACK" android:layout_weight="1" android:layout_width="0dp" />
+        <Button android:id="@+id/btnHome" style="@style/RemoteButton" android:text="⌂ HOME" android:layout_weight="1" android:layout_width="0dp" android:layout_marginStart="6dp" />
+        <Button android:id="@+id/btnMenu" style="@style/RemoteButton" android:text="MENU" android:layout_weight="1" android:layout_width="0dp" android:layout_marginStart="6dp" />
+        <Button android:id="@+id/btnExit" style="@style/RemoteButton" android:text="EXIT" android:layout_weight="1" android:layout_width="0dp" android:layout_marginStart="6dp" />
+      </LinearLayout>
+
+      <!-- number pad -->
+      <GridLayout
+          android:id="@+id/numberPad"
+          android:layout_width="match_parent"
+          android:layout_height="wrap_content"
+          android:layout_marginTop="12dp"
+          android:columnCount="3"
+          android:rowCount="4">
+        <Button android:id="@+id/btnNum1" style="@style/NumberButton" android:text="1" />
+        <Button android:id="@+id/btnNum2" style="@style/NumberButton" android:text="2" />
+        <Button android:id="@+id/btnNum3" style="@style/NumberButton" android:text="3" />
+        <Button android:id="@+id/btnNum4" style="@style/NumberButton" android:text="4" />
+        <Button android:id="@+id/btnNum5" style="@style/NumberButton" android:text="5" />
+        <Button android:id="@+id/btnNum6" style="@style/NumberButton" android:text="6" />
+        <Button android:id="@+id/btnNum7" style="@style/NumberButton" android:text="7" />
+        <Button android:id="@+id/btnNum8" style="@style/NumberButton" android:text="8" />
+        <Button android:id="@+id/btnNum9" style="@style/NumberButton" android:text="9" />
+        <Button android:id="@+id/btnSearch" style="@style/NumberButton" android:text="🔍" android:textSize="18sp" />
+        <Button android:id="@+id/btnNum0" style="@style/NumberButton" android:text="0" />
+        <Button android:id="@+id/btnSettings" style="@style/NumberButton" android:text="⚙" android:textSize="18sp" />
+      </GridLayout>
+
+      <!-- media row -->
+      <LinearLayout
+          android:layout_width="match_parent"
+          android:layout_height="wrap_content"
+          android:orientation="horizontal"
+          android:layout_marginTop="12dp">
+        <Button android:id="@+id/btnRewind" style="@style/RemoteMediaButton" android:text="⏮" />
+        <Button android:id="@+id/btnPlayPause" style="@style/RemoteMediaButton" android:text="⏯" android:layout_marginStart="6dp" />
+        <Button android:id="@+id/btnStop" style="@style/RemoteMediaButton" android:text="⏹" android:layout_marginStart="6dp" />
+        <Button android:id="@+id/btnFastForward" style="@style/RemoteMediaButton" android:text="⏭" android:layout_marginStart="6dp" />
+        <Button android:id="@+id/btnRecord" style="@style/RemoteMediaButton" android:text="⏺" android:textColor="@color/accent" android:layout_marginStart="6dp" />
+      </LinearLayout>
+
+      <!-- colour buttons -->
+      <LinearLayout
+          android:layout_width="match_parent"
+          android:layout_height="wrap_content"
+          android:orientation="horizontal"
+          android:layout_marginTop="12dp">
+        <Button android:id="@+id/btnRed" style="@style/ColourButton" android:text="RED" android:textColor="#FF6F66" />
+        <Button android:id="@+id/btnGreen" style="@style/ColourButton" android:text="GREEN" android:textColor="#51D88A" android:layout_marginStart="6dp" />
+        <Button android:id="@+id/btnYellow" style="@style/ColourButton" android:text="YELLOW" android:textColor="#F5C518" android:layout_marginStart="6dp" />
+        <Button android:id="@+id/btnBlue" style="@style/ColourButton" android:text="BLUE" android:textColor="#5AA2FF" android:layout_marginStart="6dp" />
+      </LinearLayout>
+
+      <!-- app shortcuts -->
+      <LinearLayout
+          android:layout_width="match_parent"
+          android:layout_height="wrap_content"
+          android:orientation="horizontal"
+          android:layout_marginTop="12dp">
+        <Button android:id="@+id/btnNetflix" style="@style/AppShortcutButton" android:text="NETFLIX" android:textColor="#FF5A4E" />
+        <Button android:id="@+id/btnYoutube" style="@style/AppShortcutButton" android:text="YOUTUBE" android:textColor="#FF6F66" android:layout_marginStart="6dp" />
+      </LinearLayout>
+
+      <!-- text input (Android TV) -->
+      <LinearLayout
+          android:layout_width="match_parent"
+          android:layout_height="wrap_content"
+          android:orientation="horizontal"
+          android:layout_marginTop="12dp"
+          android:gravity="center_vertical">
+        <EditText
+            android:id="@+id/inputText"
+            android:layout_width="0dp"
+            android:layout_height="46dp"
+            android:layout_weight="1"
+            android:background="@drawable/btn_input"
+            android:paddingStart="14dp"
+            android:paddingEnd="14dp"
+            android:hint="Type text for the TV…"
+            android:textColorHint="@color/text_secondary"
+            android:textColor="@color/text_primary"
+            android:textSize="15sp"
+            android:singleLine="true" />
+        <Button
+            android:id="@+id/btnSendText"
+            android:layout_width="wrap_content"
+            android:layout_height="46dp"
+            android:layout_marginStart="8dp"
+            android:background="@drawable/btn_accent"
+            android:text="SEND"
+            android:textColor="#FFFFFF"
+            android:textSize="13sp"
+            android:minWidth="0dp"
+            android:paddingStart="16dp"
+            android:paddingEnd="16dp" />
+      </LinearLayout>
+
+      <!-- status line -->
+      <TextView
+          android:id="@+id/statusText"
+          android:layout_width="match_parent"
+          android:layout_height="wrap_content"
+          android:layout_marginTop="10dp"
+          android:text="Not connected"
+          android:textColor="@color/text_secondary"
+          android:textSize="12sp"
+          android:gravity="center" />
+    </LinearLayout>
+  </LinearLayout>
+</ScrollView>
