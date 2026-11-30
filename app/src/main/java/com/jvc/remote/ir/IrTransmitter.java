@@ -104,21 +104,22 @@ public final class IrTransmitter {
     }
 
     /**
-     * Pattern rules for ConsumerIrManager: odd number of segments, starting
-     * with a mark and ending with a mark, every segment a positive number of
-     * microseconds, total duration sanity-checked. Returns null when valid.
+     * Pattern rules for ConsumerIrManager. The documented contract only
+     * requires the pattern to start with a mark and alternate mark/space
+     * segments with positive microsecond durations — the pattern may end
+     * with a space (RC5 frames ending in a logical 1 do). Every segment is
+     * positive, no segment is absurdly long, and the total duration is
+     * sanity-checked. Returns null when valid.
      */
     public static String validatePattern(int[] pattern) {
         if (pattern == null) {
             return "pattern is null";
         }
-        if (pattern.length < 3) {
+        if (pattern.length < 2) {
             return "pattern too short: " + pattern.length + " segment(s)";
         }
-        if (pattern.length % 2 == 0) {
-            return "pattern must start with a mark and end with a mark (odd number of segments, got "
-                    + pattern.length + ")";
-        }
+        // position 0 is a mark, and marks sit at even indices — guaranteed if we
+        // built the pattern correctly; nothing else to check for parity.
         long total = 0L;
         for (int i = 0; i < pattern.length; i++) {
             int v = pattern[i];

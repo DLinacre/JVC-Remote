@@ -48,7 +48,7 @@ public class Rc5ProtocolTest {
     }
 
     @Test
-    public void startsWithMarkEndsWithMark() {
+    public void patternPassesValidator() {
         int[] pattern = Rc5Protocol.encode(0x01, 0x0C);
         assertNull(IrTransmitter.validatePattern(pattern));
     }

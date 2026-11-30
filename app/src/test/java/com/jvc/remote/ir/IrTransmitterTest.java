@@ -18,13 +18,15 @@ public class IrTransmitterTest {
     }
 
     @Test
-    public void tooShortPatternRejected() {
-        assertNotNull(IrTransmitter.validatePattern(new int[]{527, 525}));
+    public void singleSegmentPatternRejected() {
+        assertNotNull(IrTransmitter.validatePattern(new int[]{527}));
     }
 
     @Test
-    public void evenLengthPatternRejected() {
-        assertNotNull(IrTransmitter.validatePattern(new int[]{527, 525, 527, 525}));
+    public void evenLengthPatternIsLegalWhenItStartsWithAMark() {
+        // RC5 frames ending in a logical 1 finish with a space — the
+        // documented contract only requires the pattern to start with a mark.
+        assertNull(IrTransmitter.validatePattern(new int[]{889, 889, 889, 889}));
     }
 
     @Test

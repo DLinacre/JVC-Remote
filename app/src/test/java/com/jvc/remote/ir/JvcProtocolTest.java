@@ -41,9 +41,9 @@ public class JvcProtocolTest {
 
     @Test
     public void commandByteIsLsbFirst() {
-        // 0x17 = 0b00010111 → 1,1,1,0,1,1,0,0
+        // 0x17 = 0b00010111 → LSB first: 1,1,1,0,1,0,0,0
         int[] frame = JvcProtocol.encodeFrame(0x00, 0x17);
-        boolean[] expected = {true, true, true, false, true, true, false, false};
+        boolean[] expected = {true, true, true, false, true, false, false, false};
         int offset = 2 + 16; // after header + address byte
         for (int i = 0; i < 8; i++) {
             assertEquals(527, frame[offset + i * 2]);
