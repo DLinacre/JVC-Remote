@@ -31,6 +31,19 @@ android {
     lint {
         abortOnError false
     }
+
+    packaging {
+        resources {
+            excludes += [
+                'META-INF/versions/9/OSGI-INF/MANIFEST.MF',
+                'META-INF/versions/**/OSGI-INF/MANIFEST.MF',
+                'META-INF/DEPENDENCIES',
+                'META-INF/INDEX.LIST',
+                'META-INF/AL2.0',
+                'META-INF/LGPL2.1',
+            ]
+        }
+    }
 }
 
 dependencies {
