@@ -49,6 +49,9 @@ android {
 
     lint {
         abortOnError false
+        // Release-vital lint crashes inside AndroidLintWorkAction on CI runners
+        // (lint 25.0.5.1 / AGP 8.7.3); sideload releases do not rely on it.
+        checkReleaseBuilds false
     }
 
     packaging {
