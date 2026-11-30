@@ -14,6 +14,7 @@ unverified family (code-search only).
 | JVC digital-era (16-bit, code 15) and legacy codes 1/2/4 | n/a | code search only | ⚠️ Unverified — present in JVC's document only; never captured |
 | Any TV over IR on a phone without an IR blaster | — | impossible | ❌ Phones without Consumer IR (`android.hardware.consumerir`) cannot transmit |
 | Non-JVC-branded "JVC" TVs (OEM rebadges, e.g. Vestel-derived sets) | Vestel DIAL path | may not answer JVC IR families | ❌ IR unsupported in practice; use WiFi |
+| JVC Roku TVs (US) | Roku ECP (:8060) | IR may work | ❌ NOT implemented — see docs/PLATFORMS.md for the researched protocol and why nothing ships |
 
 ### What would turn 🧪 into ✅
 
@@ -22,3 +23,12 @@ A named tester with (a) a POCO F7 (or any phone whose
 TVs, and (c) the DIAGNOSTICS screen open. The steps: FIND MY TV → save the
 responding profile → exercise every mapped key → record results in the
 issue tracker. Until that happens, no profile claims ✅.
+
+### v1.4.0 note
+
+Per-platform transport details, port variance (Vestel 56791/56792/56789),
+Android TV Remote v2 pairing requirements, and the full Roku ECP research
+(including why nothing Roku ships yet) are in [PLATFORMS.md](PLATFORMS.md).
+The signed-release-key decision and the permission model are in
+[SECURITY.md](SECURITY.md). Neither document upgrades any status above;
+statuses change only with on-hardware evidence.

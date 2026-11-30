@@ -26,6 +26,15 @@ import java.util.List;
  * System apps (Netflix, YouTube) are launched by POSTing to <appUrl><appName>.
  *
  * Discovery uses SSDP (DIAL, urn:dial-multiscreen-org:service:dial:1).
+ *
+ * Model variance (documented in docs/PLATFORMS.md): not every Vestel-made
+ * set answers on the same port — 56791/56792 (SmartCenter, common) and
+ * 56789 (older SmartCenter) are probed in that order. The XML body and the
+ * /apps/vr/remote path are the common SmartCenter contract; the Netflix/
+ * YouTube launch used here posts to <appUrl><AppName>, which is what Vestel's
+ * own DIAL description advertises. Key codes are the community-documented
+ * SmartCenter DIAL set (see Keys.vestelCode) and are not verified on every
+ * model year — hence 🧪, never ✅.
  */
 final class VestelClient {
 
@@ -157,9 +166,20 @@ final class VestelClient {
         }
     }
 
-    /** Probe a manually entered IP: prefer port 56791 (remote), fall back to 56792. */
+    /** XML body sent to /apps/vr/remote. Pure — unit-tested. */
+    static String buildRemoteXml(int keyCode) {
+        return "<?xml version=\"1.0\" ?><remote><key code=\"" + keyCode + "\"/></remote>";
+    }
+
+    /**
+     * Ports Vestel-made JVC sets listen on, in probe order.
+     * 56791 — SmartCenter HTTP (most sets) · 56792 — SmartCenter alt · 56789 — older SmartCenter
+     */
+    static final int[] REMOTE_PORTS = {56791, 56792, 56789};
+
+    /** Probe a manually entered IP against the documented ports, in order. */
     static String probeAppUrl(String host) {
-        for (int port : new int[]{56791, 56792}) {
+        for (int port : REMOTE_PORTS) {
             try (Socket s = new Socket()) {
                 s.connect(new InetSocketAddress(host, port), 1500);
                 return "http://" + host + ":" + port + "/apps/";
@@ -168,14 +188,13 @@ final class VestelClient {
             }
         }
         // nothing listening; still hand back the default so first command reports the error
-        return "http://" + host + ":56791/apps/";
+        return "http://" + host + ":" + REMOTE_PORTS[0] + "/apps/";
     }
 
     // ---------- commands ----------
 
     boolean sendKey(int keyCode) {
-        String xml = "<?xml version=\"1.0\" ?><remote><key code=\"" + keyCode + "\"/></remote>";
-        int code = post(appUrl + "vr/remote", xml, "application/x-www-form-urlencoded");
+        int code = post(appUrl + "vr/remote", buildRemoteXml(keyCode), "application/x-www-form-urlencoded");
         return code >= 200 && code < 400;
     }
 

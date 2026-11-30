@@ -55,15 +55,15 @@ footer a{color:var(--accent2)}
   <h1>The open <span class="ir">infrared</span> remote<br>for JVC&nbsp;TVs</h1>
   <p class="sub">No WiFi needed. No account, no cloud, no Play Store.<br>Works with the TV on, off, or on any network — as long as your phone has an IR blaster.</p>
   <div class="cta">
-    <a class="btn btn-primary" href="https://raw.githubusercontent.com/DLinacre/JVC-Remote/arena/392a4a00-jvc-remote/apk/JVC-Remote.apk">⬇ Download APK (v1.3.0)</a>
-    <a class="btn btn-ghost" href="https://github.com/DLinacre/JVC-Remote/releases/tag/v1.3.0">Release notes</a>
+    <a class="btn btn-primary" href="https://raw.githubusercontent.com/DLinacre/JVC-Remote/arena/392a4a00-jvc-remote/apk/JVC-Remote-release.apk">⬇ Download APK (v1.4.0, signed)</a>
+    <a class="btn btn-ghost" href="https://github.com/DLinacre/JVC-Remote/releases/tag/v1.4.0">Release notes</a>
     <a class="btn btn-ghost" href="https://github.com/DLinacre/JVC-Remote">GitHub</a>
   </div>
   <p class="tiny">Android 7+ · sideload · no ads · no tracking · MIT-style open source</p>
 </header>
 
 <section id="honesty">
-  <h2>Honest by design<span class="tag">V1.3.0</span></h2>
+  <h2>Honest by design<span class="tag">V1.4.0</span></h2>
   <p>Most remote apps claim every code “works”. We don’t. Every IR profile in this app carries its evidence and verification status, and <b>no profile claims physical-TV verification by this app</b> — because the build environment has no TV. Here’s the 4-status table:</p>
   <table>
     <thead><tr><th>Your TV</th><th>Path</th><th>Status</th></tr></thead>
@@ -74,6 +74,7 @@ footer a{color:var(--accent2)}
       <tr><td>JVC digital-era / legacy (codes 15, 1, 2, 4)</td><td>IR code search only</td><td><span class="pill t">⚠️ unverified — never a direct pick</span></td></tr>
       <tr><td>JVC Android TV / Google TV</td><td>WiFi — Android TV Remote v2</td><td><span class="pill w">🧪 implemented, CI-tested</span></td></tr>
       <tr><td>JVC Smart TV / Freeview Play (Vestel)</td><td>WiFi — HTTP DIAL</td><td><span class="pill w">🧪 implemented, CI-tested</span></td></tr>
+      <tr><td>JVC Roku TVs (US)</td><td>—</td><td><span class="pill no">❌ ECP researched — NOT implemented</span></td></tr>
       <tr><td>Phone without IR blaster</td><td>—</td><td><span class="pill no">❌ IR impossible — use WiFi</span></td></tr>
       <tr><td>OEM-rebadged “JVC” sets</td><td>WiFi only</td><td><span class="pill no">❌ JVC IR families don’t apply</span></td></tr>
     </tbody>
@@ -103,20 +104,34 @@ footer a{color:var(--accent2)}
   </ul>
 </section>
 
+<section id="new">
+  <h2>What’s new in v1.4.0</h2>
+  <ul>
+    <li><b>Saved TVs</b> — the app remembers the TVs you link; reconnect in one tap (max 8, most-recent-first).</li>
+    <li><b>Hold-to-repeat</b> on volume, channel and D-pad; accidental double-taps are debounced.</li>
+    <li><b>Signed release APK</b> + debug APK, both with SHA-256 checksums, built in CI.</li>
+    <li><b>Input picker</b> — long-press SOURCE (only the inputs your IR profile actually maps).</li>
+    <li><b>First-run network scan</b> — after IR setup, one once-only WiFi check for TVs. Never blocks IR.</li>
+    <li>Vestel probe order 56791 → 56792 → 56789; port variance documented, never assumed.</li>
+    <li>Roku ECP researched &amp; documented — honestly <b>not implemented</b> (no false promises).</li>
+  </ul>
+</section>
+
 <section id="install">
   <h2>Get it</h2>
   <div class="links">
-    <a href="https://raw.githubusercontent.com/DLinacre/JVC-Remote/arena/392a4a00-jvc-remote/apk/JVC-Remote.apk">⬇️ APK — direct download (always the latest CI build)</a>
-    <a href="https://github.com/DLinacre/JVC-Remote/releases/tag/v1.3.0">📦 v1.3.0 release notes &amp; verification policy</a>
+    <a href="https://raw.githubusercontent.com/DLinacre/JVC-Remote/arena/392a4a00-jvc-remote/apk/JVC-Remote-release.apk">⬇️ Release APK — signed, recommended (v1.4.0)</a>
+    <a href="https://raw.githubusercontent.com/DLinacre/JVC-Remote/arena/392a4a00-jvc-remote/apk/JVC-Remote.apk">⬇️ Debug APK — direct download (always the latest CI build)</a>
+    <a href="https://github.com/DLinacre/JVC-Remote/releases/tag/v1.4.0">📦 v1.4.0 release notes &amp; verification policy</a>
     <a href="https://github.com/DLinacre/JVC-Remote/releases/latest">🏷️ Latest release</a>
     <a href="https://github.com/DLinacre/JVC-Remote">💻 Source, README, docs &amp; test suite</a>
     <a href="https://github.com/DLinacre/JVC-Remote/blob/arena/392a4a00-jvc-remote/docs/COMPATIBILITY.md">📋 Full compatibility table &amp; 4-status key</a>
   </div>
-  <p class="tiny" style="margin-top:14px">Sideload: open the APK on your phone → allow “install unknown apps” → install. The app checks for updates itself from then on. 44 unit tests run in CI before every build.</p>
+  <p class="tiny" style="margin-top:14px">Sideload: open the APK on your phone → allow “install unknown apps” → install. Upgrading from v1.3.0? Uninstall the old (debug-signed) build first — v1.4.0 is release-signed and Android won’t cross them. SHA-256 checksums are committed next to both APKs. The app checks for updates itself from then on. 67 unit tests run in CI before every build.</p>
 </section>
 
 <footer>
-  v1.3.0 · open source · no account, no cloud, no ads<br>
+  v1.4.0 · open source · no account, no cloud, no ads<br>
   IR data: hardware captures (Flipper-IRDB, CC0) · WiFi: JVC/Vestel/Google TV documented protocols<br>
   <a href="https://github.com/DLinacre/JVC-Remote">github.com/DLinacre/JVC-Remote</a>
 </footer>

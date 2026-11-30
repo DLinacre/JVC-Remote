@@ -140,6 +140,10 @@
             style="@style/SmallUtilButton"
             android:text="⟳ SCAN" />
         <Button
+            android:id="@+id/btnMyTvs"
+            style="@style/SmallUtilButton"
+            android:text="MY TVs" />
+        <Button
             android:id="@+id/btnPair"
             style="@style/SmallUtilButton"
             android:text="LINK TV" />

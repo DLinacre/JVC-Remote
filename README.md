@@ -5,11 +5,21 @@ with the TV on or off, needs no WiFi and no internet, and is what the app does
 first on launch. WiFi control is a second, fully independent path you can use
 instead or at the same time.
 
-**Links:** [Download the APK (latest release)](https://github.com/DLinacre/JVC-Remote/releases/latest) ·
-[v1.3.0 release](https://github.com/DLinacre/JVC-Remote/releases/tag/v1.3.0) ·
-[Live site / web remote](https://jvc-remote.vercel.app) ·
-[Raw APK (always latest build)](https://raw.githubusercontent.com/DLinacre/JVC-Remote/arena/392a4a00-jvc-remote/apk/JVC-Remote.apk) ·
+**Downloads (v1.4.0):**
+[Release APK — signed, recommended](https://raw.githubusercontent.com/DLinacre/JVC-Remote/arena/392a4a00-jvc-remote/apk/JVC-Remote-release.apk) ·
+[Debug APK](https://raw.githubusercontent.com/DLinacre/JVC-Remote/arena/392a4a00-jvc-remote/apk/JVC-Remote.apk) ·
+[SHA-256 checksums](https://github.com/DLinacre/JVC-Remote/tree/arena/392a4a00-jvc-remote/apk) ·
+[v1.4.0 release](https://github.com/DLinacre/JVC-Remote/releases/tag/v1.4.0) ·
+[Latest release](https://github.com/DLinacre/JVC-Remote/releases/latest) ·
+[Live site](https://jvc-remote.vercel.app) ·
 [Source](https://github.com/DLinacre/JVC-Remote)
+
+> **Upgrading from v1.3.0?** v1.3.0 was debug-signed; v1.4.0 publishes a
+> properly **release-signed** APK. Android refuses to install a differently
+> signed APK over the old one — **uninstall v1.3.0 first**, then install the
+> v1.4.0 release APK. One-time, unavoidable, and the reason is simple: Android
+> update-trust is keyed on the signing certificate. If you want the
+> zero-friction path, the debug APK still sideload-updates exactly as before.
 
 ## Which path works for you?
 
@@ -22,6 +32,7 @@ instead or at the same time.
 | JVC LT-49HW97U (2016) | IR — `jvc_samsung32_49hw97u` profile | 🧪 protocol data hardware-captured; app behaviour unverified |
 | JVC digital-era / legacy 16-bit codes (15, 1, 2, 4) | IR — code search only | ⚠️ unverified family; never a direct pick |
 | Phone without an IR blaster | WiFi only | IR transmission impossible (hardware limit) |
+| JVC Roku TVs (US) | — | ❌ ECP researched & documented, **not implemented** (see docs/PLATFORMS.md) |
 | Non-JVC-branded JVC TVs (OEM rebadges) | WiFi above | ❌ IR: JVC IR families do not apply |
 
 **4-status legend** — ✅ physically verified on a real TV by a named tester ·
@@ -57,12 +68,25 @@ minutes and the DIAGNOSTICS screen tells you exactly what the phone detected.
 - **IR and WiFi are fully independent** — WiFi health never affects IR, and
   IR never needs WiFi. Use either, or both.
 - **MODE button** — cycles IR → WIFI → AUTO. IR is the default on first launch.
+- **Saved TVs** — every TV you link is remembered (name, host, kind, last
+  seen; max 8, most-recent-first). Tap **MY TVs** to reconnect in one tap;
+  forget them individually.
+- **Hold-to-repeat** — volume, channel and D-pad keys repeat while held
+  (450 ms arm delay, then every 150 ms); accidental double-taps on the same
+  key within 220 ms are debounced.
+- **Input picker** — long-press **SOURCE** to pick TV / HDMI / Video 1
+  directly (only the inputs your IR profile actually maps are enabled).
+- **First-run network scan** — after the IR first-run flow, the next launch
+  checks your WiFi for TVs once and offers to link them. Never blocks IR use.
+- **67 unit tests** run in CI before every build.
 
 ## Install (sideload)
 
-1. Download `JVC-Remote.apk` from the
-   [latest release](https://github.com/DLinacre/JVC-Remote/releases/latest),
-   the [live site](https://jvc-remote.vercel.app), or the raw APK link above.
+1. Download `JVC-Remote-release.apk` (signed) or `JVC-Remote.apk` (debug)
+   from the [latest release](https://github.com/DLinacre/JVC-Remote/releases/latest),
+   the [live site](https://jvc-remote.vercel.app), or the raw APK links above.
+   Verify with the `.sha256` checksum beside the APK in `apk/`
+   (`sha256sum -c JVC-Remote-release.apk.sha256`).
 2. Enable *Install unknown apps* for your browser/files app.
 3. Install and open **JVC Remote**. From the next launch the app checks for
    updates itself (via `apk/version.json`) and offers new builds — no Play
@@ -109,22 +133,24 @@ Honest limits you should know up front:
 ## Build & test
 
 ```bash
-gradle :app:testDebugUnitTest   # 44 unit tests (encoders, validator, DB invariants)
-gradle :app:assembleDebug       # APK at app/build/outputs/apk/debug/app-debug.apk
+gradle :app:testDebugUnitTest :app:testReleaseUnitTest   # 67 unit tests
+gradle :app:assembleDebug :app:assembleRelease           # APKs at app/build/outputs/apk/…
 ```
 
 CI (`.github/workflows/build.yml`) runs the unit tests on every push and only
-then builds and publishes the APK. Tests cover: protocol encoders (JVC 16-bit
-timing/LSB-order/double-frame, RC5 Manchester + bit layout, Samsung32 leader/
-
-inversion pairs), the pattern validator (documented ConsumerIrManager
-contract), and the IR database invariants (default profile is the
-hardware-captured one; no unverified direct picks; safe commands mapped for
-search; carrier/protocol match; every mapped command passes the validator).
+then builds **both** the debug and the signed release APK, computes SHA-256
+checksums for both, commits them to `apk/`, and uploads them as build
+artifacts. Tests cover: protocol encoders (JVC 16-bit timing/LSB-order/
+double-frame, RC5 Manchester + bit layout, Samsung32 leader/inversion pairs),
+the pattern validator (documented ConsumerIrManager contract), the IR database
+invariants, the Vestel remote-XML contract and probed port order, the update
+metadata parser and comparison, the Wake-on-LAN packet/MAC validation, the
+Android TV protobuf wire codec and frame splitter, and the saved-TV profile
+store (upsert/cap/remove/malformed-input handling).
 
 Requirements: JDK 17, Gradle 8.10.2, Android SDK (compileSdk 34, minSdk 24).
 No AndroidX. Dependency licences: Bouncy Castle (Apache-2.0-ish, Android
-permission), JUnit (EPL-1.0, test-only). No IR code data is copied from irdb
+permission), JUnit (EPL-1.0, test-only), org.json (JSON licence, test-only). No IR code data is copied from irdb
 (see docs/IR_PROTOCOLS.md); captures are Flipper-IRDB (CC0).
 
 ## Repository layout
@@ -140,6 +166,7 @@ app/src/main/java/com/jvc/remote/
   Keys.java                action → WiFi keycode maps (Vestel, Android TV)
   WakeOnLan.java           magic packets (auto-learned MAC)
   UpdateChecker.java       on-launch check of apk/version.json
+  TvProfiles.java          saved-TVs store (MRU-first, max 8, JSON in prefs)
   ir/                      IR engine (v1.3.0) — no Android dependencies outside IrTransmitter/IrCapabilities
     IrCapabilities.java    consumerir detection (feature/service/emitter/ranges)
     IrTransmitter.java     carrier + pattern validation, honest results
@@ -151,21 +178,35 @@ app/src/main/java/com/jvc/remote/
     IrProfile.java         profile model (protocol, address, map, status, source)
     IrProtocols.java       dispatcher
     IrCodeDatabase.java    built-in profiles with sources + verification status
-docs/                      IR audit, protocol specs, compatibility table, engineering report
+keystore/                  release signing key — committed deliberately, see docs/SECURITY.md
+docs/                      IR audit, protocol specs, compatibility table, engineering report,
+                           SECURITY.md (signing-key trade-off, permissions),
+                           PLATFORMS.md (per-platform status incl. Roku ECP research)
 app/src/test/java/...      unit tests (run in CI)
 ```
 
 ## Privacy & permissions
 
-Permissions: `INTERNET`, `ACCESS_NETWORK_STATE`, `ACCESS_WIFI_STATE`,
-`CHANGE_WIFI_MULTICAST_STATE` (for discovery) — nothing else. IR needs **no**
-permission on Android; the app declares `android.hardware.consumerir` as
-`required="false"`. No account, no cloud, no analytics, no tracking. The
+Permissions: `TRANSMIT_IR`, `INTERNET`, `ACCESS_NETWORK_STATE`,
+`ACCESS_WIFI_STATE`, `CHANGE_WIFI_MULTICAST_STATE` (for discovery) — nothing
+else. The consumer-IR `uses-feature` is `required="false"` so phones without a
+blaster can still install. See [docs/SECURITY.md](docs/SECURITY.md) for the
+release-signing trade-off and the full threat model. No account, no cloud, no analytics, no tracking. The
 only network calls are: TV on your LAN (WiFi path), the update check to this
 repo's raw GitHub content, and opening the release page if you tap Update.
 
 ## Version history
 
+- **v1.4.0** — Complete implementation pass: signed **release** APK published
+  with SHA-256 checksums alongside the debug build; saved-TVs store with
+  one-tap reconnect (MY TVs); hold-to-repeat on volume/channel/D-pad with
+  double-tap debounce; long-press SOURCE input picker (only mapped inputs
+  enabled); first-run network discovery as a second, once-only step; Vestel
+  probe order widened to 56791/56792/56789 with model-variance docs; Roku ECP
+  researched and documented (honestly **not implemented**); `TRANSMIT_IR`
+  permission actually declared (IR would not fire without it); Android TV
+  protobuf codec + Wake-on-LAN + update-checker now unit-tested (67 tests);
+  docs/SECURITY.md + docs/PLATFORMS.md added.
 - **v1.3.0** — IR control rebuilt: hardware-captured JVC 16-bit / RC5 /
   Samsung-32 encoders; IR is the default mode; first-run IR setup with
   explicit confirmation; DIAGNOSTICS screen; FIND MY TV search can no longer

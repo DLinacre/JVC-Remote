@@ -60,6 +60,30 @@ final class UpdateChecker {
         }
     }
 
+    // ---------- pure helpers (unit-tested, no network) ----------
+
+    /** Parse the version.json payload. Returns an Info or throws on malformed input. */
+    static Info parse(String json) throws org.json.JSONException {
+        JSONObject o = new JSONObject(json);
+        int remoteCode = o.optInt("version_code", 0);
+        if (remoteCode <= 0) {
+            throw new org.json.JSONException("version_code missing or not positive");
+        }
+        String download = o.optString("download_url", APK_FALLBACK_URL);
+        if (download.isEmpty()) {
+            download = APK_FALLBACK_URL;
+        }
+        return new Info(remoteCode,
+                o.optString("version_name", ""),
+                download,
+                o.optString("notes", ""));
+    }
+
+    /** What the comparison means — kept dumb on purpose so tests pin the semantics. */
+    static int decide(int remoteCode, int currentCode) {
+        return remoteCode > currentCode ? STATUS_AVAILABLE : STATUS_UP_TO_DATE;
+    }
+
     /**
      * Fetch release metadata on a background thread.
      *
@@ -84,18 +108,15 @@ final class UpdateChecker {
                     return;
                 }
                 byte[] body = readAll(conn.getInputStream());
-                JSONObject o = new JSONObject(new String(body, "UTF-8"));
-                int remoteCode = o.optInt("version_code", 0);
-                String remoteName = o.optString("version_name", "");
-                String download = o.optString("download_url", APK_FALLBACK_URL);
-                if (download.isEmpty()) {
-                    download = APK_FALLBACK_URL;
+                final Info info;
+                try {
+                    info = parse(new String(body, "UTF-8"));
+                } catch (org.json.JSONException e) {
+                    post(ui, callback, STATUS_ERROR, null);
+                    return;
                 }
-                String notes = o.optString("notes", "");
-
-                if (remoteCode > currentCode) {
-                    post(ui, callback, STATUS_AVAILABLE,
-                            new Info(remoteCode, remoteName, download, notes));
+                if (decide(info.versionCode, currentCode) == STATUS_AVAILABLE) {
+                    post(ui, callback, STATUS_AVAILABLE, info);
                 } else {
                     post(ui, callback, STATUS_UP_TO_DATE, null);
                 }

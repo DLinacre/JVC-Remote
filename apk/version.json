@@ -1,6 +1,6 @@
 {
-  "version_code": 4,
-  "version_name": "1.3.0",
-  "download_url": "https://raw.githubusercontent.com/DLinacre/JVC-Remote/arena/392a4a00-jvc-remote/apk/JVC-Remote.apk",
-  "notes": "• Infrared is now the primary path — the app defaults to IR on launch, no WiFi needed.\n• IR rebuilt from hardware captures (JVC 16-bit / Philips RC5 / Samsung 32-bit); OK code and frame timings fixed.\n• FIND MY TV code search now sends VOLUME + only — it can never power the TV off.\n• First-run IR setup with explicit confirmation; nothing saves without your say-so.\n• New DIAGNOSTICS screen: raw IR detection report, profile evidence, test burst.\n• Keys with no code for your IR profile are visibly disabled instead of faked.\n• 44 unit tests run in CI before every build."
+  "version_code": 5,
+  "version_name": "1.4.0",
+  "download_url": "https://raw.githubusercontent.com/DLinacre/JVC-Remote/arena/392a4a00-jvc-remote/apk/JVC-Remote-release.apk",
+  "notes": "• Signed RELEASE build is now published alongside the debug APK (see docs/SECURITY.md).\n• Saved TVs: the app remembers the TVs you connect to — tap MY TVs to reconnect instantly.\n• Hold-to-repeat on volume, channel and D-pad keys; accidental double-taps are debounced.\n• First-launch flow now also checks your WiFi for TVs (once, never blocks IR use).\n• Input picker on long-press of SOURCE (IR: only inputs your profile actually maps).\n• Vestel probe order now 56791, 56792, 56789 — port variance is documented, not assumed.\n• Roku ECP researched and documented (docs/PLATFORMS.md); honestly marked NOT implemented.\n• 5 new unit test classes; every release build ships debug+release APKs and SHA-256 checksums."
 }

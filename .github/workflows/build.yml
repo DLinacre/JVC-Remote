@@ -10,7 +10,7 @@ permissions:
 
 jobs:
   build:
-    name: Build debug APK
+    name: Build debug + release APKs
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
@@ -29,7 +29,7 @@ jobs:
         continue-on-error: true
         run: |
           set +e
-          gradle --no-daemon --console=plain :app:testDebugUnitTest > test.log 2>&1
+          gradle --no-daemon --console=plain :app:testDebugUnitTest :app:testReleaseUnitTest > test.log 2>&1
           echo "exit=$?" >> "$GITHUB_OUTPUT"
 
       - name: Surface test log as annotation
@@ -53,12 +53,12 @@ jobs:
           if-no-files-found: ignore
           retention-days: 90
 
-      - name: Build APK
+      - name: Build APKs
         id: build
         continue-on-error: true
         run: |
           set +e
-          gradle --no-daemon --console=plain :app:assembleDebug > build.log 2>&1
+          gradle --no-daemon --console=plain :app:assembleDebug :app:assembleRelease > build.log 2>&1
           echo "exit=$?" >> "$GITHUB_OUTPUT"
 
       - name: Surface build log as annotation
@@ -73,19 +73,28 @@ jobs:
           PY
           exit 1
 
-      - name: Stage APK
+      - name: Stage APKs and checksums
         if: steps.build.outputs.exit == '0'
         run: |
           mkdir -p dist
           cp app/build/outputs/apk/debug/app-debug.apk dist/JVC-Remote.apk
-          ls -lh dist/
+          cp app/build/outputs/apk/release/app-release.apk dist/JVC-Remote-release.apk
+          cd dist
+          sha256sum JVC-Remote.apk > JVC-Remote.apk.sha256
+          sha256sum JVC-Remote-release.apk > JVC-Remote-release.apk.sha256
+          cd ..
+          ls -lh dist/ && cat dist/*.sha256
 
-      - name: Upload APK artifact
+      - name: Upload APKs and checksums
         if: steps.build.outputs.exit == '0'
         uses: actions/upload-artifact@v4
         with:
-          name: JVC-Remote-apk
-          path: dist/JVC-Remote.apk
+          name: JVC-Remote-apks
+          path: |
+            dist/JVC-Remote.apk
+            dist/JVC-Remote-release.apk
+            dist/JVC-Remote.apk.sha256
+            dist/JVC-Remote-release.apk.sha256
           if-no-files-found: error
           retention-days: 90
 
@@ -96,10 +105,13 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           mkdir -p apk
           cp dist/JVC-Remote.apk apk/JVC-Remote.apk
-          git add apk/JVC-Remote.apk
+          cp dist/JVC-Remote-release.apk apk/JVC-Remote-release.apk
+          cp dist/JVC-Remote.apk.sha256 apk/JVC-Remote.apk.sha256
+          cp dist/JVC-Remote-release.apk.sha256 apk/JVC-Remote-release.apk.sha256
+          git add apk/JVC-Remote.apk apk/JVC-Remote-release.apk apk/JVC-Remote.apk.sha256 apk/JVC-Remote-release.apk.sha256
           if git diff --cached --quiet; then
-            echo "APK unchanged"
+            echo "APKs unchanged"
           else
-            git commit -m "[skip ci] Build JVC-Remote.apk"
+            git commit -m "[skip ci] Build JVC-Remote APKs"
             git push origin "${GITHUB_REF_NAME}"
           fi

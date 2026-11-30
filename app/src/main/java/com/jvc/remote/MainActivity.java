@@ -63,6 +63,8 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
     private static final String KEY_IR_PROFILE = "ir_profile";       // legacy (int index), migrated on first launch
     private static final String KEY_IR_PROFILE_ID = "ir_profile_id";
     private static final String KEY_FIRST_RUN_DONE = "first_run_done";
+    private static final String KEY_FIRST_RUN_NET_DONE = "first_run_net_done";
+    private static final String KEY_TV_PROFILES = "tv_profiles";
     private static final String KEY_UPDATE_DISMISSED = "update_dismissed";
     private static final String KEY_MODE = "mode";
 
@@ -126,6 +128,18 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
 
     private int lastVolume = 30;
 
+    private static final java.util.Set<String> HOLDABLE = new java.util.HashSet<>(java.util.Arrays.asList(
+            "vol_up", "vol_down", "ch_up", "ch_down", "up", "down", "left", "right"));
+    private final android.os.Handler repeatHandler = new android.os.Handler(android.os.Looper.getMainLooper());
+    private Runnable repeatTick;
+    private String repeatAction;
+    private String repeatActionLast;
+    private long repeatFiredAt = 0L;
+    private String lastTapAction;
+    private long lastTapAt = 0L;
+    private static final long TAP_DEBOUNCE_MS = 220L;
+    private static final long TAP_AFTER_HOLD_MS = 500L; // covers the 450ms arm delay
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -182,14 +196,32 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
             inputIp.setText(savedHost);
             connectTo(savedHost, prefs.getString(KEY_KIND, null), true);
         } else {
-            updateIdleHint();
+            // No known TV — if we have saved profiles, offer the most recent one.
+            List<TvProfiles.Profile> profiles = loadTvProfiles();
+            if (!profiles.isEmpty()) {
+                TvProfiles.Profile latest = profiles.get(0);
+                inputIp.setText(latest.host);
+                connectTo(latest.host, "atv".equals(latest.kind) ? "atv" : "vestel", true);
+            } else {
+                updateIdleHint();
+            }
         }
 
         // Sideload build — silently check for a newer release on every launch.
         checkForUpdates(false);
 
         // First run only: detect IR and offer a one-tap guided test (never auto-confirms).
-        ui.postDelayed(this::maybeShowFirstRunSetup, 350);
+        // Network discovery is intentionally chained to the *next* launch so the two
+        // first-run dialogs never stack in one session; SCAN is always available.
+        ui.postDelayed(this::firstRunEntry, 350);
+    }
+
+    private void firstRunEntry() {
+        if (!prefs.getBoolean(KEY_FIRST_RUN_DONE, false)) {
+            maybeShowFirstRunSetup();
+        } else {
+            maybeShowFirstRunDiscovery();
+        }
     }
 
     @Override
@@ -213,20 +245,101 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
         seekVolume = findViewById(R.id.seekVolume);
     }
 
+    /** Hold-to-repeat: send once, then after a short delay keep sending until release. */
+    private void startRepeat(String action) {
+        stopRepeat();
+        repeatAction = action;
+        repeatActionLast = action;
+        repeatFiredAt = System.currentTimeMillis();
+        sendAction(action, true);
+        repeatFiredAt = System.currentTimeMillis();
+        repeatTick = new Runnable() {
+            @Override
+            public void run() {
+                sendAction(action, true);
+                repeatFiredAt = System.currentTimeMillis();
+                repeatHandler.postDelayed(this, 150);
+            }
+        };
+        repeatHandler.postDelayed(repeatTick, 450);
+    }
+
+    private void stopRepeat() {
+        if (repeatTick != null) {
+            repeatHandler.removeCallbacks(repeatTick);
+        }
+        repeatTick = null;
+        repeatAction = null;
+    }
+
     private void wireRemoteButtons() {
         View.OnClickListener listener = v -> {
             Object tag = v.getTag();
             if (tag instanceof String) {
-                sendAction((String) tag);
+                String action = (String) tag;
+                long now = System.currentTimeMillis();
+                if (HOLDABLE.contains(action) && action.equals(repeatActionLast) && now - repeatFiredAt < TAP_AFTER_HOLD_MS) {
+                    return; // the touch stream already sent it
+                }
+                sendAction(action, false);
             }
         };
         for (int i = 0; i < REMOTE_BUTTON_IDS.length; i++) {
             View button = findViewById(REMOTE_BUTTON_IDS[i]);
             button.setTag(REMOTE_ACTIONS[i]);
             button.setOnClickListener(listener);
+            if (HOLDABLE.contains(REMOTE_ACTIONS[i])) {
+                button.setOnTouchListener((v, event) -> {
+                    String action = (String) v.getTag();
+                    if (event.getAction() == android.view.MotionEvent.ACTION_DOWN) {
+                        startRepeat(action);
+                        v.setPressed(true);
+                    } else if (event.getAction() == android.view.MotionEvent.ACTION_UP
+                            || event.getAction() == android.view.MotionEvent.ACTION_CANCEL) {
+                        stopRepeat();
+                        v.setPressed(false);
+                    }
+                    return false; // let the click listener fire for the tap
+                });
+                button.setLongClickable(true);
+            }
         }
 
         findViewById(R.id.btnSendText).setOnClickListener(v -> sendTypedText());
+        findViewById(R.id.btnSource).setOnLongClickListener(v -> {
+            showInputPicker();
+            return true;
+        });
+    }
+
+    /** Long-press SOURCE → explicit input picker (IR: only inputs the profile maps). */
+    private void showInputPicker() {
+        final IrProfile p = currentIrProfile();
+        final boolean irPath = irPathActive();
+        if (!irPath) {
+            // WiFi DIAL/Android TV have no per-input select — SOURCE cycles.
+            sendAction("source", false);
+            Toast.makeText(this, "WiFi source cycles inputs — tap until you reach it", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        final String[] labels = {"TV (Tuner)", "HDMI (Digital in)", "Video1 (AV)"};
+        final String[] actions = {"tv", "hdmi", "video"};
+        boolean[] enabled = new boolean[3];
+        for (int i = 0; i < 3; i++) {
+            enabled[i] = !irPath || p.supports(actions[i]);
+        }
+        new AlertDialog.Builder(this)
+                .setTitle("Choose input")
+                .setItems(labels, (d, which) -> {
+                    if (!enabled[which]) {
+                        Toast.makeText(this, "This IR profile has no code for that input", Toast.LENGTH_SHORT).show();
+                        return;
+                    }
+                    sendAction(actions[which], true);
+                })
+                .setNeutralButton("Just toggle source", (d, w) -> sendAction("source", false))
+                .setNegativeButton("Cancel", null)
+                .show();
     }
 
 
@@ -234,6 +347,7 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
         btnConnect.setOnClickListener(v -> connectTapped());
         // (button availability is refreshed from updateIdleHint / onConnected / onDisconnected)
         findViewById(R.id.btnScan).setOnClickListener(v -> scanTapped());
+        findViewById(R.id.btnMyTvs).setOnClickListener(v -> showSavedTvs());
         findViewById(R.id.btnPair).setOnClickListener(v -> linkTapped());
         findViewById(R.id.btnWol).setOnClickListener(v -> wolTapped());
         findViewById(R.id.btnForget).setOnClickListener(v -> forgetTapped());
@@ -273,6 +387,7 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
                 connectedKind = "vestel";
                 connectedHost = host;
                 persistDevice(host, "vestel", prefs.getString(KEY_NAME, null));
+                rememberTv(host, "vestel", prefs.getString(KEY_NAME, null), prefs.getString(KEY_MAC, null));
                 postStatus("Connected — JVC Smart TV (DIAL) at " + host, COLOR_OK, true,
                         () -> updateConnectedUi(host, "JVC Smart TV (DIAL)", host));
             } else { // atv
@@ -343,6 +458,23 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
     // ---------------- remote actions ----------------
 
     private void sendAction(String action) {
+        sendAction(action, false);
+    }
+
+    /**
+     * @param force true for programmatic sends (hold-to-repeat, seek volume);
+     *              false for UI taps, which are debounced so an accidental
+     *              double-tap can't fire e.g. POWER twice.
+     */
+    private void sendAction(String action, boolean force) {
+        if (!force) {
+            long now = System.currentTimeMillis();
+            if (action.equals(lastTapAction) && now - lastTapAt < TAP_DEBOUNCE_MS) {
+                return; // swallowed accidental double-tap
+            }
+            lastTapAction = action;
+            lastTapAt = now;
+        }
         worker.execute(() -> {
             String label = Keys.label(action);
             boolean isApp = "netflix".equals(action) || "youtube".equals(action);
@@ -446,7 +578,7 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
     private void sendRelativeVolume(String action, int steps) {
         worker.execute(() -> {
             for (int i = 0; i < steps; i++) {
-                sendAction(action);
+                sendAction(action, true);
             }
         });
     }
@@ -597,6 +729,10 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
         connectedKind = null;
         connectedHost = null;
         atvClient.disconnect();
+        String oldHost = prefs.getString(KEY_HOST, null);
+        if (oldHost != null) {
+            forgetSavedTv(oldHost);
+        }
         prefs.edit().remove(KEY_HOST).remove(KEY_KIND).remove(KEY_NAME).apply();
         deviceLine1.setText("No TV connected");
         deviceLine2.setText("Tap SCAN or enter your TV's IP");
@@ -665,6 +801,66 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
     private void saveIrProfile(String profileId) {
         prefs.edit().putString(KEY_IR_PROFILE_ID, profileId).apply();
         refreshIrKeyAvailability();
+    }
+
+    // ---------------- saved TV profiles ----------------
+
+    private List<TvProfiles.Profile> loadTvProfiles() {
+        return TvProfiles.parse(prefs.getString(KEY_TV_PROFILES, null));
+    }
+
+    private void rememberTv(String host, String kind, String name, String mac) {
+        List<TvProfiles.Profile> updated = TvProfiles.upsert(
+                loadTvProfiles(), host, kind, name, mac, System.currentTimeMillis());
+        prefs.edit().putString(KEY_TV_PROFILES, TvProfiles.serialize(updated)).apply();
+    }
+
+    private void forgetSavedTv(String host) {
+        List<TvProfiles.Profile> updated = TvProfiles.remove(loadTvProfiles(), host);
+        prefs.edit().putString(KEY_TV_PROFILES, TvProfiles.serialize(updated)).apply();
+    }
+
+    private void showSavedTvs() {
+        final List<TvProfiles.Profile> profiles = loadTvProfiles();
+        if (profiles.isEmpty()) {
+            new AlertDialog.Builder(this)
+                    .setTitle("No saved TVs yet")
+                    .setMessage("Connect to a TV once (SCAN or type its IP) and it will be remembered here — automatically.")
+                    .setPositiveButton("OK", null)
+                    .show();
+            return;
+        }
+        final String[] labels = new String[profiles.size()];
+        for (int i = 0; i < profiles.size(); i++) {
+            TvProfiles.Profile p = profiles.get(i);
+            labels[i] = p.displayName() + "  —  " + p.kindLabel() + "  (" + p.host + ")";
+        }
+        new AlertDialog.Builder(this)
+                .setTitle("Your saved TVs")
+                .setItems(labels, (d, which) -> {
+                    TvProfiles.Profile p = profiles.get(which);
+                    inputIp.setText(p.host);
+                    connectTo(p.host, "atv".equals(p.kind) ? "atv" : "vestel", false);
+                })
+                .setNeutralButton("Forget one…", (d, w) -> showForgetSavedTv(profiles))
+                .setNegativeButton("Close", null)
+                .show();
+    }
+
+    private void showForgetSavedTv(final List<TvProfiles.Profile> profiles) {
+        final String[] labels = new String[profiles.size()];
+        for (int i = 0; i < profiles.size(); i++) {
+            labels[i] = profiles.get(i).displayName() + "  (" + profiles.get(i).host + ")";
+        }
+        new AlertDialog.Builder(this)
+                .setTitle("Forget which TV?")
+                .setItems(labels, (d, which) -> {
+                    TvProfiles.Profile p = profiles.get(which);
+                    forgetSavedTv(p.host);
+                    Toast.makeText(this, "Forgot " + p.displayName(), Toast.LENGTH_SHORT).show();
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
     }
 
     /** Map the legacy int-index profile preference (pre-1.3) onto profile ids. */
@@ -874,6 +1070,33 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
         prefs.edit().putBoolean(KEY_FIRST_RUN_DONE, true).apply();
     }
 
+    /** Second first-run step: look for TVs on the network (once, silently). */
+    private void maybeShowFirstRunDiscovery() {
+        if (prefs.getBoolean(KEY_FIRST_RUN_NET_DONE, false) || isFinishing()) {
+            return;
+        }
+        prefs.edit().putBoolean(KEY_FIRST_RUN_NET_DONE, true).apply(); // once — SCAN is always available
+        new DiscoveryManager(this).discover(devices -> ui.post(() -> {
+            if (isFinishing()) {
+                return;
+            }
+            if (devices.isEmpty()) {
+                return; // nothing found — the manual IP field and SCAN remain on screen
+            }
+            StringBuilder sb = new StringBuilder();
+            for (DiscoveryManager.Device d : devices) {
+                sb.append("• ").append(d.displayName()).append(" — ").append(d.kindLabel())
+                        .append(" (").append(d.host).append(")\n");
+            }
+            new AlertDialog.Builder(this)
+                    .setTitle("Found " + devices.size() + " TV(s) on your WiFi")
+                    .setMessage(sb + "\nLink one for WiFi control? IR works without any of this.")
+                    .setPositiveButton("Choose a TV", (d, w) -> showDevicePicker(devices))
+                    .setNegativeButton("Not now", null)
+                    .show();
+        }));
+    }
+
     private void maybeShowFirstRunSetup() {
         if (prefs.getBoolean(KEY_FIRST_RUN_DONE, false) || isFinishing()) {
             return;
@@ -1011,6 +1234,7 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
             prefs.edit().putString(KEY_MAC, mac).apply();
         }
         String host = connectedHost != null ? connectedHost : prefs.getString(KEY_HOST, "?");
+        rememberTv(host, "atv", prefs.getString(KEY_NAME, null), prefs.getString(KEY_MAC, null));
         deviceLine1.setText("JVC Android TV");
         deviceLine2.setText(host + "  •  linked");
         statusText.setText("✓ Connected to Android TV");
@@ -1050,6 +1274,7 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
         persistDevice(host, "atv", null);
         connectedHost = host;
         connectedKind = "atv";
+        rememberTv(host, "atv", prefs.getString(KEY_NAME, null), prefs.getString(KEY_MAC, null));
         Toast.makeText(this, "TV linked! Connecting…", Toast.LENGTH_SHORT).show();
         statusText.setText("✓ TV linked — connecting…");
         atvClient.connect(host);
