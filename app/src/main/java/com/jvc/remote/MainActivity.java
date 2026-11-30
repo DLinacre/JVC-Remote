@@ -661,6 +661,12 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
         return currentIrProfile().label;
     }
 
+    /** Persist the selected IR profile id and refresh dependent UI. */
+    private void saveIrProfile(String profileId) {
+        prefs.edit().putString(KEY_IR_PROFILE_ID, profileId).apply();
+        refreshIrKeyAvailability();
+    }
+
     /** Map the legacy int-index profile preference (pre-1.3) onto profile ids. */
     private void migrateLegacyIrProfile() {
         if (prefs.getString(KEY_IR_PROFILE_ID, null) != null) {
