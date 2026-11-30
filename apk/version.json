@@ -1,6 +1,6 @@
 {
-  "version_code": 3,
-  "version_name": "1.2.0",
+  "version_code": 4,
+  "version_name": "1.3.0",
   "download_url": "https://raw.githubusercontent.com/DLinacre/JVC-Remote/arena/392a4a00-jvc-remote/apk/JVC-Remote.apk",
-  "notes": "• App checks for the IR blaster on startup and shows an IR chip on the main screen.\n• New MODE button: AUTO (WiFi when linked, IR otherwise) / IR only / WIFI only.\n• AUTO uses your IR blaster automatically when the TV is not on WiFi."
+  "notes": "• Infrared is now the primary path — the app defaults to IR on launch, no WiFi needed.\n• IR rebuilt from hardware captures (JVC 16-bit / Philips RC5 / Samsung 32-bit); OK code and frame timings fixed.\n• FIND MY TV code search now sends VOLUME + only — it can never power the TV off.\n• First-run IR setup with explicit confirmation; nothing saves without your say-so.\n• New DIAGNOSTICS screen: raw IR detection report, profile evidence, test burst.\n• Keys with no code for your IR profile are visibly disabled instead of faked.\n• 44 unit tests run in CI before every build."
 }
