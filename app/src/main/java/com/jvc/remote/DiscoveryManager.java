@@ -96,7 +96,7 @@ final class DiscoveryManager {
                         @Override
                         public void onServiceResolved(NsdServiceInfo s) {
                             android.net.nsd.NsdServiceInfo resolved = s;
-                            android.net.InetAddress addr = resolved.getHost();
+                            java.net.InetAddress addr = resolved.getHost();
                             if (addr != null) {
                                 String host = addr.getHostAddress();
                                 devices.put(host, new Device(host,
