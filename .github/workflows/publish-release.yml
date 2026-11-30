@@ -1,0 +1,46 @@
+name: Publish APK release asset
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing release tag to attach the APK to (for example, v1.4.0)
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  upload-apk:
+    name: Upload verified APK to GitHub Release
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout release tag
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag }}
+
+      - name: Verify release metadata and APK
+        env:
+          TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          test "v$(jq -r .version_name apk/version.json)" = "$TAG"
+          test "$(jq -r .download_url apk/version.json)" = "https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}/JVC-Remote.apk"
+          test -s apk/JVC-Remote.apk
+          unzip -t apk/JVC-Remote.apk
+          sha256sum apk/JVC-Remote.apk
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null
+
+      - name: Upload APK and verify release asset
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          gh release upload "$TAG" apk/JVC-Remote.apk --repo "$GITHUB_REPOSITORY" --clobber
+          asset_url="$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[] | select(.name == "JVC-Remote.apk") | .url')"
+          test -n "$asset_url"
+          echo "Published asset: $asset_url"
