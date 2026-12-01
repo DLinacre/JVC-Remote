@@ -16,8 +16,10 @@ import java.util.Map;
  * Network discovery for the television families U-Mote can actually control.
  *
  *  - Android TV / Google TV: mDNS _androidtvremote2._tcp (pairing, then TLS remote)
+ *  - Fire TV: mDNS _amzn-wplay._tcp + DIAL classification, controlled over the
+ *    Fire TV's own network ADB service (the owner must enable ADB debugging)
  *  - Roku: SSDP roku:ecp, verified through /query/device-info
- *  - JVC / Vestel Smart TVs: SSDP DIAL, controlled through the /vr/remote endpoint
+ *  - Vestel-built Smart TVs: SSDP DIAL, controlled through the /vr/remote endpoint
  *
  * Other manufacturers are deliberately not listed just because they answer
  * SSDP/DIAL: discovery must correspond to a control path that is implemented
@@ -33,7 +35,7 @@ final class DiscoveryManager {
     static final class Device {
         public final String host;
         public final String name;       // friendly name, may be null
-        public final String kind;       // androidtv | roku | vestel
+        public final String kind;       // androidtv | roku | vestel | firetv
         public final String mac;        // may be null
         public final String brand;      // may be null
         public final String model;      // may be null
@@ -72,7 +74,8 @@ final class DiscoveryManager {
             switch (kind) {
                 case "androidtv": return "Android TV / Google TV";
                 case "roku": return "Roku";
-                case "vestel": return "JVC / Vestel Smart TV";
+                case "vestel": return "Vestel-built Smart TV";
+                case "firetv": return "Amazon Fire TV";
                 default: return "TV";
             }
         }
@@ -104,60 +107,15 @@ final class DiscoveryManager {
         Map<String, Device> devices = Collections.synchronizedMap(new LinkedHashMap<>());
 
         NsdManager nsd = (NsdManager) context.getSystemService(Context.NSD_SERVICE);
-        NsdManager.DiscoveryListener[] listenerHolder = new NsdManager.DiscoveryListener[1];
+        NsdManager.DiscoveryListener[] listeners = new NsdManager.DiscoveryListener[2];
 
-        NsdManager.DiscoveryListener nsdListener = new NsdManager.DiscoveryListener() {
-            @Override
-            public void onDiscoveryStarted(String serviceType) { }
-
-            @Override
-            public void onStartDiscoveryFailed(String serviceType, int errorCode) {
-                stopQuietly(nsd, listenerHolder[0]);
-            }
-
-            @Override
-            public void onDiscoveryStopped(String serviceType) { }
-
-            @Override
-            public void onStopDiscoveryFailed(String serviceType, int errorCode) { }
-
-            @Override
-            public void onServiceFound(NsdServiceInfo service) {
-                if (nsd == null) return;
-                try {
-                    nsd.resolveService(service, new NsdManager.ResolveListener() {
-                        @Override
-                        public void onResolveFailed(NsdServiceInfo s, int errorCode) { }
-
-                        @Override
-                        public void onServiceResolved(NsdServiceInfo s) {
-                            java.net.InetAddress addr = s.getHost();
-                            if (addr == null) return;
-                            String host = addr.getHostAddress();
-                            String label = sanitizeName(s.getServiceName());
-                            devices.putIfAbsent(host, new Device(host, label, "androidtv",
-                                    null, null, null, "Wi-Fi remote (Android TV Remote v2)",
-                                    "Pairing code shown on the TV",
-                                    "mDNS _androidtvremote2._tcp answered", null));
-                        }
-                    });
-                } catch (Exception ignored) {
-                    // resolve races are common; the window will expire
-                }
-            }
-
-            @Override
-            public void onServiceLost(NsdServiceInfo service) { }
-        };
-        listenerHolder[0] = nsdListener;
-
-        if (nsd != null) {
-            try {
-                nsd.discoverServices(SERVICE_TYPE, NsdManager.PROTOCOL_DNS_SD, nsdListener);
-            } catch (Exception ignored) {
-                // proceed with SSDP only
-            }
-        }
+        listeners[0] = startMdns(nsd, "_androidtvremote2._tcp",
+                devices, "androidtv", "Wi-Fi remote (Android TV Remote v2)",
+                "Pairing code shown on the TV", "mDNS _androidtvremote2._tcp answered");
+        listeners[1] = startMdns(nsd, "_amzn-wplay._tcp",
+                devices, "firetv", "Wi-Fi remote (Fire TV network ADB)",
+                "Settings > My Fire TV > Developer Options > ADB debugging",
+                "mDNS _amzn-wplay._tcp answered");
 
         // Two independent SSDP sweeps, run in parallel so discovery stays quick.
         Thread ssdpThread = new Thread(() -> {
@@ -173,10 +131,18 @@ final class DiscoveryManager {
             }, "umote-discovery-roku");
             Thread vestelThread = new Thread(() -> {
                 for (VestelClient.DiscoveryResult r : VestelClient.discover(context, SSDP_WINDOW_MS)) {
-                    devices.putIfAbsent(r.host, new Device(r.host, r.name, "vestel", r.mac,
-                            "JVC / Vestel", null, "Wi-Fi remote (DIAL + vr/remote)",
-                            "TV must be on the same network",
-                            "SSDP DIAL description with Application-URL", r.appUrl));
+                    if ("firetv".equals(r.kind)) {
+                        devices.putIfAbsent(r.host, new Device(r.host, r.name, "firetv", r.mac,
+                                "Amazon", null, "Wi-Fi remote (Fire TV network ADB)",
+                                "Settings > My Fire TV > Developer Options > ADB debugging",
+                                "DIAL description identifies a Fire TV; ADB port 5555 is its control path",
+                                null));
+                    } else {
+                        devices.putIfAbsent(r.host, new Device(r.host, r.name, "vestel", r.mac,
+                                "Vestel", null, "Wi-Fi remote (DIAL + vr/remote)",
+                                "TV must be on the same network",
+                                "SSDP DIAL description with Application-URL", r.appUrl));
+                    }
                 }
             }, "umote-discovery-dial");
             rokuThread.start();
@@ -191,13 +157,75 @@ final class DiscoveryManager {
         ssdpThread.start();
 
         mainHandler.postDelayed(() -> {
-            stopQuietly(nsd, listenerHolder[0]);
+            stopQuietly(nsd, listeners[0]);
+            stopQuietly(nsd, listeners[1]);
             List<Device> out = new ArrayList<>();
             synchronized (devices) {
                 out.addAll(devices.values());
             }
             callback.onDevices(out);
         }, DISCOVERY_WINDOW_MS);
+    }
+
+    /**
+     * One mDNS browse. Android's NsdManager allows only one active discovery per
+     * listener, so each service type gets its own listener.
+     */
+    private static NsdManager.DiscoveryListener startMdns(
+            NsdManager nsd, String serviceType, Map<String, Device> devices,
+            String kind, String method, String requirement, String evidence) {
+        NsdManager.DiscoveryListener[] holder = new NsdManager.DiscoveryListener[1];
+        NsdManager.DiscoveryListener listener = new NsdManager.DiscoveryListener() {
+            @Override
+            public void onDiscoveryStarted(String type) { }
+
+            @Override
+            public void onStartDiscoveryFailed(String type, int errorCode) {
+                stopQuietly(nsd, holder[0]);
+            }
+
+            @Override
+            public void onDiscoveryStopped(String type) { }
+
+            @Override
+            public void onStopDiscoveryFailed(String type, int errorCode) { }
+
+            @Override
+            public void onServiceFound(NsdServiceInfo service) {
+                if (nsd == null) return;
+                try {
+                    nsd.resolveService(service, new NsdManager.ResolveListener() {
+                        @Override
+                        public void onResolveFailed(NsdServiceInfo s, int errorCode) { }
+
+                        @Override
+                        public void onServiceResolved(NsdServiceInfo s) {
+                            java.net.InetAddress addr = s.getHost();
+                            if (addr == null) return;
+                            String host = addr.getHostAddress();
+                            String label = sanitizeName(s.getServiceName());
+                            String brand = "firetv".equals(kind) ? "Amazon" : null;
+                            devices.putIfAbsent(host, new Device(host, label, kind, null,
+                                    brand, null, method, requirement, evidence, null));
+                        }
+                    });
+                } catch (Exception ignored) {
+                    // resolve races are common; the window will expire
+                }
+            }
+
+            @Override
+            public void onServiceLost(NsdServiceInfo service) { }
+        };
+        holder[0] = listener;
+        if (nsd != null) {
+            try {
+                nsd.discoverServices(serviceType, NsdManager.PROTOCOL_DNS_SD, listener);
+            } catch (Exception ignored) {
+                // proceed with SSDP and the other service type
+            }
+        }
+        return listener;
     }
 
     private static void stopQuietly(NsdManager nsd, NsdManager.DiscoveryListener listener) {

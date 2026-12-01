@@ -9,7 +9,8 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Source-backed JVC remote maps.
+ * Curated, source-backed infrared remote maps. JVC is one supported
+ * manufacturer among many; nothing here is selected implicitly.
  *
  * Every profile is an independent remote/code set. Command bytes from one
  * custom-code family are never copied into another. The RMT-JR01 capture proves
@@ -47,9 +48,24 @@ public final class IrCodeDatabase {
                     + "RM-C860 (JVC TV & VCR), RM-C795, PQ21953F / PQ21953A (VCR HR-A637E/EH) "
                     + "https://github.com/probonopd/lirc-remotes/tree/master/remotes/jvc";
 
+    public static final String NO_PROFILE_ID = "none";
+
     private static final List<IrProfile> PROFILES;
     private static volatile List<IrProfile> universal = Collections.emptyList();
     private static volatile int universalSkipped = 0;
+
+    private static final IrProfile NO_PROFILE = new IrProfile(
+            NO_PROFILE_ID,
+            "Choose your TV",
+            IrProfile.Protocol.NEC,
+            38_000,
+            0,
+            Collections.<String, Integer>emptyMap(),
+            null, null, null, null, null, null,
+            IrProfile.Status.UNSUPPORTED,
+            "No remote selected",
+            "Pick the manufacturer and model of the TV this phone should control.",
+            null);
 
     static {
         List<IrProfile> profiles = new ArrayList<>();
@@ -335,7 +351,7 @@ public final class IrCodeDatabase {
 
     private IrCodeDatabase() { }
 
-    /** The five curated JVC maps; universal maps are kept separate. */
+    /** The five curated capture-backed maps; universal maps are kept separate. */
     public static List<IrProfile> all() {
         return PROFILES;
     }
@@ -407,8 +423,16 @@ public final class IrCodeDatabase {
         return defaultProfile();
     }
 
-    /** Best evidence among profiles currently available; not a universal JVC default. */
+    /**
+     * The state before the owner has chosen a remote. It deliberately maps no
+     * keys, so the app cannot silently transmit another household's TV codes.
+     * The first-run and picker flows replace it with an explicit selection.
+     */
     public static IrProfile defaultProfile() {
-        return PROFILES.get(0);
+        return NO_PROFILE;
+    }
+
+    public static boolean isNoProfile(IrProfile profile) {
+        return profile == null || NO_PROFILE_ID.equals(profile.id);
     }
 }

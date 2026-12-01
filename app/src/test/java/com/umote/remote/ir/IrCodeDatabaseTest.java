@@ -18,14 +18,13 @@ import static org.junit.Assert.*;
 public class IrCodeDatabaseTest {
 
     @Test
-    public void defaultProfileIsCapturedAndImplementedButNotPhysicalTvVerified() {
+    public void defaultIsAnExplicitEmptyChoiceNotAnotherHouseholdsJvcTv() {
         IrProfile def = IrCodeDatabase.defaultProfile();
-        assertEquals("jvc_16bit_0x03", def.id);
-        assertEquals(IrProfile.Status.CAPTURED_IMPLEMENTED_TESTED, def.status);
-        assertEquals(IrProfile.Protocol.JVC_16BIT, def.protocol);
-        assertEquals(0x03, def.address);
-        assertEquals(37_900, def.carrier);
-        assertTrue(def.status.label().contains("TV not physically verified"));
+        assertEquals(IrCodeDatabase.NO_PROFILE_ID, def.id);
+        assertEquals(IrProfile.Status.UNSUPPORTED, def.status);
+        assertTrue(def.commands.isEmpty());
+        assertFalse(def.supports("vol_up"));
+        assertFalse(IrCodeDatabase.available().contains(def));
     }
 
     @Test
@@ -267,8 +266,9 @@ public class IrCodeDatabaseTest {
     }
 
     @Test
-    public void byIdFallsBackToDefaultForGarbage() {
-        assertEquals(IrCodeDatabase.defaultProfile().id, IrCodeDatabase.byId(null).id);
-        assertEquals(IrCodeDatabase.defaultProfile().id, IrCodeDatabase.byId("does-not-exist").id);
+    public void byIdFallsBackToAnEmptyChoiceForGarbage() {
+        assertEquals(IrCodeDatabase.NO_PROFILE_ID, IrCodeDatabase.byId(null).id);
+        assertEquals(IrCodeDatabase.NO_PROFILE_ID, IrCodeDatabase.byId("does-not-exist").id);
+        assertTrue(IrCodeDatabase.isNoProfile(IrCodeDatabase.byId("does-not-exist")));
     }
 }

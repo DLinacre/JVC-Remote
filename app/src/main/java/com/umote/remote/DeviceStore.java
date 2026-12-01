@@ -52,7 +52,8 @@ final class DeviceStore {
             switch (kind == null ? "" : kind) {
                 case "atv": return "Android TV / Google TV";
                 case "roku": return "Roku";
-                case "vestel": return "JVC / Vestel Smart TV";
+                case "vestel": return "Vestel-built Smart TV";
+                case "firetv": return "Amazon Fire TV";
                 default: return "TV";
             }
         }

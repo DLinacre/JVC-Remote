@@ -18,6 +18,7 @@ import android.widget.ArrayAdapter;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.ImageView;
+import android.widget.LinearLayout;
 import android.widget.ListView;
 import android.widget.SeekBar;
 import android.widget.TextView;
@@ -53,13 +54,13 @@ import java.util.concurrent.Executors;
  *  - Roku players via the External Control Protocol (ECP)
  *  - TVs with a compatible Vestel SmartCenter/DIAL implementation
  *  - Android TV / Google TV models via Android TV Remote v2
+ *  - Amazon Fire TV via its own network ADB service (ADB debugging enabled)
  *
  * IR offers a universal browser built from every TV map in Flipper-IRDB
- * (CC0-1.0), grouped by brand, plus five curated JVC maps with stronger
- * evidence labels. Automatic search is limited to the captured JVC maps with a
- * sourced Volume Up test; community maps are selectable but never auto-tested.
- * Only codes present in the selected map are emitted, and Android can never
- * confirm that the TV understood a command.
+ * (CC0-1.0), grouped by brand, plus curated maps with stronger evidence labels.
+ * No manufacturer is selected implicitly: until the owner chooses a TV, the IR
+ * keys are disabled. Only codes present in the selected map are emitted, and
+ * Android can never confirm that the TV understood a command.
  */
 public class MainActivity extends Activity implements AndroidTvClient.Listener {
 
@@ -71,7 +72,6 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
     private static final String KEY_NAME = "name";
     private static final String KEY_ACTIVE_DEVICE = "active_device_id";
     private static final String KEY_MAC = "mac";
-    private static final String KEY_VOL = "vol";
     private static final String KEY_IR_PROFILE = "ir_profile";       // legacy (int index), migrated on first launch
     private static final String KEY_IR_PROFILE_ID = "ir_profile_id";
     private static final String KEY_FIRST_RUN_DONE = "first_run_done";
@@ -109,10 +109,11 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
     private AndroidTvClient atvClient;
     private VestelClient vestelClient;
     private RokuClient rokuClient;
+    private FireTvClient fireTvClient;
     private DeviceStore deviceStore;
     private String activeDeviceId;
     private IrTransmitter irTx;
-    private volatile String connectedKind = null;   // null | "vestel" | "atv" | "roku"
+    private volatile String connectedKind = null;   // null | "vestel" | "atv" | "roku" | "firetv"
     private static final int REQUEST_LOCAL_NETWORK = 407;
     private Runnable pendingNetworkAction;
     private volatile String connectedHost = null;
@@ -129,7 +130,8 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
     private Button btnMode;
     private SeekBar seekVolume;
 
-    private int lastVolume = 30;
+    /** Centre of the relative volume slider; it is not a TV volume reading. */
+    private static final int VOLUME_NUDGE_CENTER = 10;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -137,7 +139,6 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
         setContentView(R.layout.activity_main);
 
         prefs = getSharedPreferences(PREFS, Context.MODE_PRIVATE);
-        lastVolume = prefs.getInt(KEY_VOL, 30);
 
         atvClient = new AndroidTvClient(this, this);
         irTx = new IrTransmitter(this);
@@ -153,7 +154,11 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
         updateModeButton();
         refreshIrKeyAvailability();
 
-        seekVolume.setProgress(lastVolume);
+        // A relative nudge, not a volume state: U-Mote cannot read TV volume over
+        // IR or CEC, so the thumb snaps back to the middle after each gesture.
+        seekVolume.setMax(VOLUME_NUDGE_CENTER * 2);
+        seekVolume.setProgress(VOLUME_NUDGE_CENTER);
+        seekVolume.setContentDescription("Volume nudge; drag right for louder, left for quieter");
         seekVolume.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             @Override
             public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) { }
@@ -163,15 +168,10 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
 
             @Override
             public void onStopTrackingTouch(SeekBar seekBar) {
-                int newValue = seekBar.getProgress();
-                int delta = newValue - lastVolume;
-                lastVolume = newValue;
-                prefs.edit().putInt(KEY_VOL, newValue).apply();
+                int delta = seekBar.getProgress() - VOLUME_NUDGE_CENTER;
+                seekBar.setProgress(VOLUME_NUDGE_CENTER);
                 if (delta != 0) {
-                    int steps = Math.min(Math.abs(delta) / 2, 12);
-                    if (steps == 0) {
-                        steps = 1;
-                    }
+                    int steps = Math.min(Math.abs(delta), 12);
                     sendRelativeVolume(delta > 0 ? "vol_up" : "vol_down", steps);
                 }
             }
@@ -280,6 +280,10 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
     private void connectTo(String host, String kindHint, boolean silent) {
         setStatus("Connecting to " + host + "…", COLOR_BUSY, true);
         worker.execute(() -> {
+            if (fireTvClient != null && !host.equals(connectedHost)) {
+                fireTvClient.disconnect();
+                fireTvClient = null;
+            }
             String kind = kindHint;
             if (kind == null) {
                 kind = detectKind(host);
@@ -295,9 +299,9 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
                 connectedKind = "vestel";
                 connectedHost = host;
                 persistDevice(host, "vestel", prefs.getString(KEY_NAME, null));
-                postStatus("Connected — JVC / Vestel Smart TV at " + host, COLOR_OK, true,
+                postStatus("Connected — Vestel-built Smart TV at " + host, COLOR_OK, true,
                         () -> {
-                            updateConnectedUi(host, "JVC / Vestel Smart TV", host);
+                            updateConnectedUi(host, "Vestel-built Smart TV", host);
                             tintDot(COLOR_OK);
                         });
             } else if ("roku".equals(resolvedKind)) {
@@ -319,6 +323,24 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
                     updateConnectedUi(host, title, host);
                     tintDot(COLOR_OK);
                 });
+            } else if ("firetv".equals(resolvedKind)) {
+                postStatus("Connecting to Fire TV… If the TV shows \"Allow USB debugging?\", "
+                        + "choose Always allow, then Allow.", COLOR_BUSY, true, null);
+                FireTvClient fire = new FireTvClient(this, host);
+                if (!fire.connect()) {
+                    postStatus(fire.failureHint(), COLOR_BAD, false, null);
+                    return;
+                }
+                fireTvClient = fire;
+                connectedKind = "firetv";
+                connectedHost = host;
+                String model = fire.model();
+                String title = model == null || model.isEmpty() ? "Fire TV" : "Fire TV (" + model + ")";
+                persistDevice(host, "firetv", title);
+                postStatus("Connected — " + title, COLOR_OK, true, () -> {
+                    updateConnectedUi(host, title, host);
+                    tintDot(COLOR_OK);
+                });
             } else { // atv
                 connectedHost = host;
                 connectedKind = "atv";
@@ -328,7 +350,7 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
         });
     }
 
-    /** Probe well-known ports; returns "atv", "vestel", "roku" or null. */
+    /** Probe well-known ports; returns "atv", "vestel", "roku", "firetv" or null. */
     private String detectKind(String host) {
         if (isPortOpen(host, 6466)) {
             return "atv"; // Android TV Remote v2 remote service
@@ -338,6 +360,9 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
         }
         if (isPortOpen(host, RokuClient.PORT)) {
             return "roku"; // Roku ECP; verified by connect() before being trusted
+        }
+        if (isPortOpen(host, FireTvClient.DEFAULT_PORT)) {
+            return "firetv"; // Fire OS network ADB; handshake proves it is really ADB
         }
         return null;
     }
@@ -472,6 +497,8 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
         } else if (useWifi && "roku".equals(connectedKind) && rokuClient != null
                 && rokuClient.isConnected()) {
             result = rokuClient.sendKey(action) ? SendResult.OK : SendResult.FAIL;
+        } else if (useWifi && "firetv".equals(connectedKind) && fireTvClient != null) {
+            result = fireTvClient.sendKey(action) ? SendResult.OK : SendResult.FAIL;
         } else {
             result = sendIr(action);
             viaIr = true;
@@ -505,6 +532,9 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
     private boolean sendApp(String app) {
         if ("roku".equals(connectedKind)) {
             return false; // app IDs vary by Roku model/region; never guess a channel
+        }
+        if ("firetv".equals(connectedKind)) {
+            return false; // Fire TV launcher intents vary by model; never guess a deep link
         }
         if ("vestel".equals(connectedKind) && vestelClient != null) {
             return vestelClient.launchApp("netflix".equals(app) ? "Netflix" : "YouTube");
@@ -564,6 +594,14 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
                         ok ? COLOR_OK : COLOR_BAD, false, null);
             });
             input.setText("");
+            return;
+        }
+        if ("firetv".equals(connectedKind) && fireTvClient != null) {
+            worker.execute(() -> {
+                boolean ok = fireTvClient.sendText(text);
+                postStatus(ok ? "\u2713 Text sent" : "Fire TV did not accept the text",
+                        ok ? COLOR_OK : COLOR_BAD, false, null);
+            });
             return;
         }
         if (!"atv".equals(connectedKind) || !atvClient.isConnected()) {
@@ -778,10 +816,12 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
                         + "code when it appears.\n\n"
                         + "3. Roku: Settings → System → Advanced → Control by mobile apps must "
                         + "allow network access.\n\n"
-                        + "4. JVC / Vestel: enable the TV's mobile-app / remote control setting.\n\n"
-                        + "5. Some routers block multicast discovery. Enter the TV's IP address "
+                        + "4. Vestel-built TV: enable the TV's mobile-app / remote control setting.\n\n"
+                        + "5. Fire TV: Settings > My Fire TV > Developer Options > ADB debugging "
+                        + "must be on. Choose Always allow when the TV asks.\n\n"
+                        + "6. Some routers block multicast discovery. Enter the TV's IP address "
                         + "manually instead — the address is in the TV's Network / About screen.\n\n"
-                        + "6. If the TV has no network control, use infrared on a phone with an "
+                        + "7. If the TV has no network control, use infrared on a phone with an "
                         + "IR blaster.")
                 .setPositiveButton("Try scan again", (d, w) -> scanTapped())
                 .setNegativeButton("Close", null)
@@ -800,26 +840,36 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
         ListView list = new ListView(this);
         list.setAdapter(new ArrayAdapter<>(this, android.R.layout.simple_list_item_1, labels));
 
-        final DiscoveryManager.Device[] chosen = {null};
         AlertDialog dialog = new AlertDialog.Builder(this)
                 .setTitle("Found " + devices.size() + " device(s)")
                 .setView(list)
                 .setNegativeButton("Cancel", null)
                 .show();
         list.setOnItemClickListener((parent, view, position, id) -> {
-            chosen[0] = devices.get(position);
-            DiscoveryManager.Device d = chosen[0];
-            if (d.mac != null) {
-                prefs.edit().putString(KEY_MAC, d.mac).apply();
-            }
-            if (d.name != null) {
-                prefs.edit().putString(KEY_NAME, d.name).apply();
-            }
-            String kind = "androidtv".equals(d.kind) ? "atv" : d.kind;
-            prefs.edit().putString(KEY_KIND, kind).apply();
-            inputIp.setText(d.host);
-            dialog.dismiss();
-            connectTo(d.host, kind, false);
+            DiscoveryManager.Device d = devices.get(position);
+            StringBuilder detail = new StringBuilder(d.kindLabel());
+            detail.append("\n").append(d.host);
+            if (d.method != null) detail.append("\n\nControl: ").append(d.method);
+            if (d.requirement != null) detail.append("\n\nBefore connecting: ").append(d.requirement);
+            if (d.evidence != null) detail.append("\n\nFound because: ").append(d.evidence);
+            new AlertDialog.Builder(this)
+                    .setTitle(d.displayName())
+                    .setMessage(detail.toString())
+                    .setPositiveButton("Connect", (cd, cw) -> {
+                        if (d.mac != null) {
+                            prefs.edit().putString(KEY_MAC, d.mac).apply();
+                        }
+                        if (d.name != null) {
+                            prefs.edit().putString(KEY_NAME, d.name).apply();
+                        }
+                        String kind = "androidtv".equals(d.kind) ? "atv" : d.kind;
+                        prefs.edit().putString(KEY_KIND, kind).apply();
+                        inputIp.setText(d.host);
+                        dialog.dismiss();
+                        connectTo(d.host, kind, false);
+                    })
+                    .setNegativeButton("Cancel", null)
+                    .show();
         });
     }
 
@@ -905,6 +955,8 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
         String oldHost = connectedHost;
         vestelClient = null;
         rokuClient = null;
+        if (fireTvClient != null) fireTvClient.disconnect();
+        fireTvClient = null;
         connectedKind = null;
         connectedHost = null;
         atvClient.disconnect();
@@ -981,6 +1033,9 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
         if ("roku".equals(connectedKind) && rokuClient != null && rokuClient.isConnected()) {
             return rokuClient.supports(action);
         }
+        if ("firetv".equals(connectedKind) && fireTvClient != null) {
+            return fireTvClient.supports(action);
+        }
         return false;
     }
 
@@ -991,6 +1046,9 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
         if ("roku".equals(connectedKind) && rokuClient != null) {
             return rokuClient.isConnected();
         }
+        if ("firetv".equals(connectedKind) && fireTvClient != null) {
+            return fireTvClient.isConnected();
+        }
         return "atv".equals(connectedKind) && atvClient.isConnected();
     }
 
@@ -998,7 +1056,7 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
         return irTx != null && irTx.isAvailable();
     }
 
-    /** Loads the packaged Flipper-IRDB maps; a failure leaves the curated JVC maps usable. */
+    /** Loads the packaged Flipper-IRDB maps; a failure leaves the curated maps usable. */
     private void loadUniversalDatabase() {
         try (InputStream input = getAssets().open(UniversalIrDatabase.ASSET)) {
             IrCodeDatabase.loadUniversal(input);
@@ -1052,12 +1110,15 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
             deviceLine2.setText("WiFi mode — tap SCAN to find your TV");
             statusText.setText("WiFi only — tap SCAN or enter your TV's IP");
         } else if (MODE_IR.equals(mode)) {
-            deviceLine2.setText(irAvailable()
-                    ? "IR mode — point at the TV · MORE KEYS for extras"
-                    : "IR mode — this phone has no IR blaster");
-            statusText.setText(irAvailable()
-                    ? "Infrared only — controlling via IR (" + irProfileLabel() + ")"
-                    : "IR mode forced — no IR hardware detected");
+            boolean chosen = !IrCodeDatabase.isNoProfile(currentIrProfile());
+            deviceLine2.setText(!irAvailable()
+                    ? "IR mode — this phone has no IR blaster"
+                    : (chosen ? "IR mode — point at the TV · MORE KEYS for extras"
+                              : "IR mode — tap FIND REMOTE to choose your TV"));
+            statusText.setText(!irAvailable()
+                    ? "IR mode — no IR transmitter on this phone"
+                    : (chosen ? "Infrared only — controlling via IR (" + irProfileLabel() + ")"
+                              : "No TV chosen — tap FIND REMOTE"));
         } else if (irAvailable()) {
             deviceLine2.setText("IR ready — point at the TV · REMOTES to change code set");
             statusText.setText("IR ready — controlling via infrared (" + irProfileLabel() + ")");
@@ -1112,108 +1173,15 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
         refreshIrKeyAvailability();
     }
 
-    // ---------------- IR setup wizard + diagnostics (never auto-confirms) ----------------
+    // ---------------- IR setup + diagnostics (never auto-confirms) ----------------
 
-    /** SAFE codes used by the code search: never POWER, never anything destructive. */
-    private void sendWizardVolume(IrProfile profile) {
-        if (profile == null || !profile.isSafeSearchCandidate()) return;
-        if (!"vol_up".equals(profile.safeSearchAction)) return; // search must never send power
-        if (!profile.supports(profile.safeSearchAction)) return;
-        try {
-            irTx.send(IrProtocols.carrierFor(profile, profile.safeSearchAction),
-                    IrProtocols.encode(profile, profile.safeSearchAction));
-        } catch (IllegalArgumentException ignored) {
-            // best effort — the user judges by the TV
-        }
-    }
-
+    /** The FIND REMOTE button opens the explicit brand browser; no brand is assumed. */
     private void findRemoteTapped() {
         if (!irAvailable()) {
-            new AlertDialog.Builder(this)
-                    .setTitle("No IR blaster detected")
-                    .setMessage("This phone can't emit infrared, so IR setup isn't possible.\n\n"
-                            + "What you can do instead:\n"
-                            + "• Tap SCAN — the app looks for compatible TVs on WiFi\n"
-                            + "• Or enter your TV's IP address manually\n\n"
-                            + "IR control needs a phone with a built-in IR blaster (many Xiaomi, "
-                            + "Huawei, TCL, Redmi and older Samsung/LG phones have one).")
-                    .setPositiveButton("OK", null)
-                    .show();
+            showNoIrDialog();
             return;
         }
-        startSafeCodeSearch();
-    }
-
-    /**
-     * Universal-remote style code search that can never switch the TV off:
-     * it sends VOLUME + only. A profile is saved ONLY when the user taps
-     * "TV responded" — nothing is ever auto-confirmed.
-     */
-    private void startSafeCodeSearch() {
-        final List<IrProfile> candidates = IrCodeDatabase.codeSearchOrder();
-        if (candidates.isEmpty()) {
-            Toast.makeText(this, "No IR profiles are available on this build", Toast.LENGTH_LONG).show();
-            return;
-        }
-        int startIndex = 0;
-        IrProfile current = currentIrProfile();
-        for (int i = 0; i < candidates.size(); i++) {
-            if (candidates.get(i).id.equals(current.id)) {
-                startIndex = i;
-                break;
-            }
-        }
-        final int[] index = {startIndex};
-        final AlertDialog dialog = new AlertDialog.Builder(this)
-                .setTitle("Find your TV's IR code")
-                .setMessage(codeSearchMessage(candidates, index[0]))
-                .setPositiveButton("\u2713 TV responded", null)
-                .setNegativeButton("\u2717 Try next code", null)
-                .setNeutralButton("\u21BB Send again", null)
-                .create();
-        dialog.setOnShowListener(d -> {
-            Button pos = dialog.getButton(AlertDialog.BUTTON_POSITIVE);
-            Button neg = dialog.getButton(AlertDialog.BUTTON_NEGATIVE);
-            Button neu = dialog.getButton(AlertDialog.BUTTON_NEUTRAL);
-            pos.setOnClickListener(v -> {
-                IrProfile saved = candidates.get(index[0]);
-                saveIrProfile(saved.id);
-                dialog.dismiss();
-                updateIdleHint();
-                Toast.makeText(this, "Saved: " + saved.label, Toast.LENGTH_LONG).show();
-            });
-            neg.setOnClickListener(v -> {
-                index[0] = (index[0] + 1) % candidates.size();
-                dialog.setMessage(codeSearchMessage(candidates, index[0]));
-                blastSearch(candidates.get(index[0]));
-            });
-            neu.setOnClickListener(v -> blastSearch(candidates.get(index[0])));
-        });
-        dialog.show();
-        blastSearch(candidates.get(index[0])); // safe: VOLUME + only
-    }
-
-    private void blastSearch(IrProfile profile) {
-        worker.execute(() -> {
-            try {
-                sendWizardVolume(profile);
-            } catch (Exception ignored) {
-                // best effort — the user judges by the TV
-            }
-        });
-    }
-
-    private String codeSearchMessage(List<IrProfile> candidates, int index) {
-        IrProfile p = candidates.get(index);
-        return "Point the top of the phone at the TV.\n\n"
-                + "This wizard sends VOLUME + only — it will never touch power or input.\n\n"
-                + "Code " + (index + 1) + " of " + candidates.size() + ":\n"
-                + p.label + "\n"
-                + "Evidence: " + p.status.label() + "\n\n"
-                + "Watch the on-screen volume bar:\n"
-                + "\u2713 TV responded — save this code\n"
-                + "\u2717 Try next code — test the next family\n"
-                + "\u21BB Send again — repeat the volume burst";
+        showRemotePicker();
     }
 
     // ---------------- first-run setup (detect → test → ask) ----------------
@@ -1270,8 +1238,8 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
                 .setTitle("No infrared transmitter")
                 .setMessage("Your phone doesn't have a built-in infrared transmitter, so it "
                         + "can't send IR. That's normal on most recent phones.\n\n"
-                        + "Wi-Fi control still works for Android TV / Google TV, Roku and "
-                        + "JVC / Vestel sets that are on the same network.")
+                        + "Wi-Fi control still works for Android TV / Google TV, Roku, Fire TV "
+                        + "and Vestel-built TVs that are on the same network.")
                 .setPositiveButton("Find my TV", (d, w) -> scanTapped())
                 .setNegativeButton("Not now", null)
                 .show();
@@ -1282,61 +1250,31 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
             showNoIrDialog();
             return;
         }
-        IrProfile p = currentIrProfile();
-        if (!p.supports("vol_up")) {
-            // A profile without a Volume Up key cannot be tested safely; fall back
-            // to the best captured map and report that map, not the selected one.
-            List<IrProfile> searchable = IrCodeDatabase.codeSearchOrder();
-            if (!searchable.isEmpty()) {
-                p = searchable.get(0);
-            }
-        }
-        final IrProfile testProfile = p;
-        new AlertDialog.Builder(this)
-                .setTitle("Set up infrared?")
+        IrProfile profile = currentIrProfile();
+        AlertDialog.Builder builder = new AlertDialog.Builder(this)
+                .setTitle(IrCodeDatabase.isNoProfile(profile) ? "Choose your TV" : "Infrared ready")
                 .setMessage("Your phone can send IR:\n\n"
                         + irTx.capabilities().report()
-                        + "\nU-Mote has 397 community maps across 117 brands, plus five curated JVC maps. "
-                        + "Choose your TV's brand and model first — every map shows its evidence before "
-                        + "you commit.\n\n"
-                        + "You can test the curated JVC classic map instead if your TV is a JVC.")
-                .setPositiveButton("Choose my TV", (d, w) -> {
-                    markFirstRunDone();
-                    showRemotePicker();
-                })
-                .setNeutralButton("Test JVC classic", (d, w) -> {
-                    markFirstRunDone();
-                    worker.execute(() -> {
-                        SendResult result = sendIrFor(testProfile, "vol_up");
-                        ui.post(() -> {
-                            if (result == SendResult.OK) {
-                                askFirstRunResult(testProfile);
+                        + "\n\nChoose your TV's brand and model. Every map shows where its codes "
+                        + "came from before you commit, and the app sends a Volume + test before "
+                        + "saving it.")
+                .setPositiveButton(IrCodeDatabase.isNoProfile(profile)
+                                ? "Choose my TV" : "Send VOLUME + test",
+                        (d, w) -> {
+                            markFirstRunDone();
+                            if (IrCodeDatabase.isNoProfile(profile)) {
+                                showRemotePicker();
                             } else {
-                                postStatus("\u2717 Setup test not sent ("
-                                                + result + ") — open DIAGNOSTICS",
-                                        COLOR_BAD, false, null);
+                                testVolumeFor(profile);
                             }
-                        });
-                    });
-                })
-                .setNegativeButton("Skip for now", (d, w) -> markFirstRunDone())
-                .setOnCancelListener(d -> { /* flag left unset — ask again next launch */ })
-                .show();
-    }
-
-    private void askFirstRunResult(IrProfile p) {
-        new AlertDialog.Builder(this)
-                .setTitle("Did the TV respond?")
-                .setMessage("A VOLUME + burst was sent using:\n" + p.label
-                        + "\n\nCheck the TV's on-screen volume bar.")
-                .setPositiveButton("Yes — save this code", (d, w) -> {
-                    saveIrProfile(p.id);
-                    updateIdleHint();
-                    Toast.makeText(this, "Saved: " + p.label, Toast.LENGTH_LONG).show();
-                })
-                .setNegativeButton("No — try other codes", (d, w) -> startSafeCodeSearch())
-                .setNeutralButton("Not now", (d, w) -> { /* nothing saved */ })
-                .show();
+                        })
+                .setNegativeButton(IrCodeDatabase.isNoProfile(profile) ? "Skip for now" : "Choose another TV",
+                        (d, w) -> {
+                            markFirstRunDone();
+                            if (!IrCodeDatabase.isNoProfile(profile)) showRemotePicker();
+                        })
+                .setOnCancelListener(d -> { /* flag left unset — ask again next launch */ });
+        builder.show();
     }
 
     // ---------------- remote picker / extra keys / about ----------------
@@ -1357,30 +1295,64 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
 
         final List<String> brands = new ArrayList<>();
         final List<List<IrProfile>> brandProfiles = new ArrayList<>();
-        // JVC's curated, evidence-labelled maps lead; everyone else is alphabetical.
-        if (groups.containsKey("JVC")) {
-            brands.add("JVC");
-            brandProfiles.add(groups.remove("JVC"));
-        }
+        // Alphabetical; no brand is preselected or promoted.
         for (Map.Entry<String, List<IrProfile>> entry : groups.entrySet()) {
             brands.add(entry.getKey());
             brandProfiles.add(entry.getValue());
         }
 
-        List<String> titles = new ArrayList<>();
-        List<String> subtitles = new ArrayList<>();
-        for (int i = 0; i < brands.size(); i++) {
-            titles.add(brands.get(i));
-            int count = brandProfiles.get(i).size();
-            subtitles.add(count + (count == 1 ? " remote map" : " remote maps"));
-        }
-        new AlertDialog.Builder(this)
+        final List<String> titles = new ArrayList<>();
+        final List<String> subtitles = new ArrayList<>();
+        final List<String> visibleBrands = new ArrayList<>();
+        final List<List<IrProfile>> visibleProfiles = new ArrayList<>();
+
+        LinearLayout layout = new LinearLayout(this);
+        layout.setOrientation(LinearLayout.VERTICAL);
+        EditText search = new EditText(this);
+        search.setHint("Search brands (e.g. Samsung, LG, Sony)");
+        search.setSingleLine(true);
+        search.setInputType(android.text.InputType.TYPE_CLASS_TEXT);
+        layout.addView(search);
+        ListView list = new ListView(this);
+        layout.addView(list, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
+        final TwoLineAdapter adapter = new TwoLineAdapter(titles, subtitles);
+        list.setAdapter(adapter);
+
+        Runnable refill = () -> {
+            String query = search.getText().toString().trim().toLowerCase(Locale.US);
+            titles.clear();
+            subtitles.clear();
+            visibleBrands.clear();
+            visibleProfiles.clear();
+            for (int i = 0; i < brands.size(); i++) {
+                String brand = brands.get(i);
+                if (!query.isEmpty() && !brand.toLowerCase(Locale.US).contains(query)) continue;
+                int count = brandProfiles.get(i).size();
+                titles.add(brand);
+                subtitles.add(count + (count == 1 ? " remote map" : " remote maps"));
+                visibleBrands.add(brand);
+                visibleProfiles.add(brandProfiles.get(i));
+            }
+            adapter.notifyDataSetChanged();
+        };
+        refill.run();
+        search.addTextChangedListener(new android.text.TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int a, int b, int c) { }
+            @Override public void onTextChanged(CharSequence s, int a, int b, int c) { refill.run(); }
+            @Override public void afterTextChanged(android.text.Editable s) { }
+        });
+
+        AlertDialog brandsDialog = new AlertDialog.Builder(this)
                 .setTitle("Choose your TV brand")
-                .setAdapter(new TwoLineAdapter(titles, subtitles), (dialog, which) ->
-                        showRemotePickerForBrand(brands.get(which), brandProfiles.get(which)))
-                .setNeutralButton("Find by testing", (dialog, which) -> findRemoteTapped())
+                .setView(layout)
                 .setNegativeButton("Cancel", null)
-                .show();
+                .create();
+        list.setOnItemClickListener((parent, view, position, id) -> {
+            brandsDialog.dismiss();
+            showRemotePickerForBrand(visibleBrands.get(position), visibleProfiles.get(position));
+        });
+        brandsDialog.show();
     }
 
     private void showRemotePickerForBrand(String brand, final List<IrProfile> profiles) {
@@ -1416,9 +1388,8 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
                 .show();
     }
 
-    /** Source folder is the brand in Flipper-IRDB; curated JVC profiles are grouped explicitly. */
+    /** Source folder is the brand in Flipper-IRDB; no brand receives special treatment. */
     private static String brandOf(IrProfile profile) {
-        if (profile.id.startsWith("jvc_")) return "JVC";
         String source = profile.source == null ? "" : profile.source;
         int start = source.indexOf("TVs/");
         if (start >= 0) {
@@ -1432,9 +1403,12 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
         return space > 0 ? profile.label.substring(0, space) : "Other";
     }
 
+    /**
+     * Shows the map's evidence before anything is saved. A map with Volume Up is
+     * tested first and saved only after the owner confirms the TV responded; a
+     * map without Volume Up offers an explicit "save without testing" choice.
+     */
     private void chooseProfile(IrProfile profile) {
-        saveIrProfile(profile.id);
-        updateIdleHint();
         String message = profile.label + "\n\n"
                 + profile.status.label() + "\n"
                 + profile.commands.size() + " keys mapped"
@@ -1442,17 +1416,60 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
                         ? " across " + profile.distinctAddressCount() + " address values." : ".")
                 + "\n\n" + profile.notes;
         AlertDialog.Builder builder = new AlertDialog.Builder(this)
-                .setTitle("Remote selected")
+                .setTitle("Use this remote?")
                 .setMessage(message);
         boolean canTest = irAvailable() && profile.supports("vol_up");
         if (canTest) {
-            builder.setPositiveButton("Send VOLUME + test", (dialog, which) -> testVolumeFor(profile))
-                    .setNegativeButton("Done", null);
+            builder.setPositiveButton("Send VOLUME + test",
+                            (dialog, which) -> testVolumeThenConfirm(profile))
+                    .setNegativeButton("Save without testing",
+                            (dialog, which) -> saveChosenProfile(profile));
         } else {
-            builder.setPositiveButton("Done", null);
+            builder.setPositiveButton("Use this remote",
+                            (dialog, which) -> saveChosenProfile(profile))
+                    .setNegativeButton("Cancel", null);
         }
         builder.show();
+    }
+
+    private void saveChosenProfile(IrProfile profile) {
+        saveIrProfile(profile.id);
+        updateIdleHint();
         Toast.makeText(this, "Using " + profile.label, Toast.LENGTH_SHORT).show();
+    }
+
+    /**
+     * One harmless Volume Up burst, then an explicit confirmation. Nothing is
+     * saved unless the owner says the TV responded.
+     */
+    private void testVolumeThenConfirm(IrProfile profile) {
+        postStatus("Sending VOLUME + test (" + profile.label + ")…", COLOR_BUSY, true, null);
+        worker.execute(() -> {
+            SendResult result = sendIrFor(profile, "vol_up");
+            ui.post(() -> {
+                if (result != SendResult.OK) {
+                    postStatus("✗ Test not sent (" + result + ") — see DIAGNOSTICS",
+                            COLOR_BAD, false, null);
+                    new AlertDialog.Builder(this)
+                            .setTitle("Test could not be sent")
+                            .setMessage("The IR transmitter did not accept the pattern. Check "
+                                    + "DIAGNOSTICS, then choose another remote.")
+                            .setPositiveButton("Choose another", (d, w) -> showRemotePicker())
+                            .setNegativeButton("Cancel", null)
+                            .show();
+                    return;
+                }
+                new AlertDialog.Builder(this)
+                        .setTitle("Did the TV respond?")
+                        .setMessage("A VOLUME + burst was sent using:\n" + profile.label
+                                + "\n\nCheck the TV's on-screen volume bar. U-Mote never saves "
+                                + "a code only because it transmitted one.")
+                        .setPositiveButton("Yes — save this remote", (d, w) -> saveChosenProfile(profile))
+                        .setNegativeButton("No — choose another", (d, w) -> showRemotePicker())
+                        .setNeutralButton("Not now", null)
+                        .show();
+            });
+        });
     }
 
     private void testCurrentVolume() {
@@ -1463,6 +1480,16 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
                     .setMessage("This phone cannot emit infrared, so there is nothing to test. "
                             + "Use SCAN or LINK TV for the Wi-Fi paths instead.")
                     .setPositiveButton("OK", null)
+                    .show();
+            return;
+        }
+        if (IrCodeDatabase.isNoProfile(profile)) {
+            new AlertDialog.Builder(this)
+                    .setTitle("Choose your TV first")
+                    .setMessage("No remote is selected yet, so there is no code to test. Pick your "
+                            + "TV's brand and model and U-Mote will offer a Volume + test.")
+                    .setPositiveButton("Choose my TV", (d, w) -> showRemotePicker())
+                    .setNegativeButton("Cancel", null)
                     .show();
             return;
         }
@@ -1499,6 +1526,16 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
 
     /** Profile-driven sheet for keys that do not have a dedicated button. */
     private void showMoreKeys() {
+        if (IrCodeDatabase.isNoProfile(currentIrProfile())) {
+            new AlertDialog.Builder(this)
+                    .setTitle("Choose your TV first")
+                    .setMessage("These extra keys come from the selected remote. Choose your TV's "
+                            + "brand and model first; U-Mote will not send another TV's codes.")
+                    .setPositiveButton("Choose my TV", (d, w) -> showRemotePicker())
+                    .setNegativeButton("Cancel", null)
+                    .show();
+            return;
+        }
         if (!irAvailable()) {
             new AlertDialog.Builder(this)
                     .setTitle("No IR blaster detected")
@@ -1553,13 +1590,13 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
         int universal = IrCodeDatabase.universal().size();
         String message = "U-Mote v" + BuildConfig.VERSION_NAME + "\n\n"
                 + "One remote for every TV. Infrared is the primary path: no Wi-Fi, account or "
-                + "pairing is needed. Android TV Remote v2 and Vestel DIAL remain optional Wi-Fi paths.\n\n"
-                + captured + " curated JVC capture-based, " + sourced + " curated database-sourced, and "
-                + universal + " Flipper-IRDB community remote maps. "
-                + "Volume Up is the only key sent by automatic setup; Power is never used for search.\n\n"
+                + "pairing is needed. Android TV, Fire TV, Roku and Vestel-built TVs also work over Wi-Fi.\n\n"
+                + captured + " curated capture-based, " + sourced + " curated database-sourced, and "
+                + universal + " Flipper-IRDB community remote maps. No brand is selected for you. "
+                + "The setup test sends Volume Up only; Power is never used for setup.\n\n"
                 + "IR is one-way. A successful send only proves Android accepted the pattern; "
                 + "the TV is the final judge. No physical TV verification is claimed.\n\n"
-                + "Sources: JVC RemoteCodes.pdf protocol specification, Flipper-IRDB (CC0-1.0), "
+                + "Sources: named manufacturer protocol documents, Flipper-IRDB (CC0-1.0), "
                 + "and the LIRC remotes database. Details are in docs/REMOTES.md.";
         new AlertDialog.Builder(this)
                 .setTitle("About U-Mote")

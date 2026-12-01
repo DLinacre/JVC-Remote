@@ -29,12 +29,14 @@ final class VestelClient {
         public final String appUrl;   // e.g. http://192.168.1.104:56791/apps/
         public final String name;     // friendly name from dd.xml if available
         public final String mac;      // from SSDP WAKEUP header if available
+        public final String kind;     // "vestel" or "firetv"; other DIAL devices are ignored
 
-        DiscoveryResult(String host, String appUrl, String name, String mac) {
+        DiscoveryResult(String host, String appUrl, String name, String mac, String kind) {
             this.host = host;
             this.appUrl = appUrl;
             this.name = name;
             this.mac = mac;
+            this.kind = kind;
         }
     }
 
@@ -122,27 +124,49 @@ final class VestelClient {
         return results;
     }
 
-    /** Fetch the DIAL device description to obtain the Application-URL and name. */
+    /**
+     * Fetch the DIAL description and identify the platform. DIAL alone is not a
+     * control protocol: Samsung, LG, Fire TV and many others answer it too, so a
+     * device is only returned when its own description matches a control path
+     * U-Mote implements (Vestel vr/remote or Fire TV ADB).
+     */
     private static DiscoveryResult probeDescription(String host, String location, String mac) {
         if (location == null || location.isEmpty()) {
-            return new DiscoveryResult(host, "http://" + host + ":56791/apps/", null, mac);
+            return null;
         }
         try {
             LanHttp.Response response = LanHttp.get(location);
+            if (response.code != 200) return null;
+            String xml = response.bodyText();
             String appUrl = response.header("Application-URL");
-            String name = null;
-            if (response.code == 200) {
-                String xml = response.bodyText();
-                name = extractXmlTag(xml, "friendlyName");
-                if (name == null) name = extractXmlTag(xml, "modelName");
+            String name = extractXmlTag(xml, "friendlyName");
+            if (name == null) name = extractXmlTag(xml, "modelName");
+            String manufacturer = valueOrEmpty(extractXmlTag(xml, "manufacturer"));
+            String model = valueOrEmpty(extractXmlTag(xml, "modelName"));
+            String identity = (manufacturer + " " + model + " " + valueOrEmpty(name)).toLowerCase();
+
+            if (identity.contains("amazon") || identity.contains("fire tv")
+                    || identity.contains("firetv")) {
+                return new DiscoveryResult(host, null, name, mac, "firetv");
             }
-            if (appUrl == null || appUrl.isEmpty()) {
-                appUrl = "http://" + host + ":56791/apps/";
+            boolean vestelService = appUrl != null
+                    && (appUrl.contains(":56791") || appUrl.contains(":56792"));
+            if (identity.contains("vestel") || identity.contains("jvc")
+                    || identity.contains("toshiba") || identity.contains("hitachi")
+                    || vestelService) {
+                if (appUrl == null || appUrl.isEmpty()) {
+                    appUrl = "http://" + host + ":56791/apps/";
+                }
+                return new DiscoveryResult(host, appUrl, name, mac, "vestel");
             }
-            return new DiscoveryResult(host, appUrl, name, mac);
+            return null;
         } catch (Exception e) {
-            return new DiscoveryResult(host, "http://" + host + ":56791/apps/", null, mac);
+            return null;
         }
+    }
+
+    private static String valueOrEmpty(String value) {
+        return value == null ? "" : value;
     }
 
     /** Probe a manually entered IP: prefer port 56791 (remote), fall back to 56792. */
