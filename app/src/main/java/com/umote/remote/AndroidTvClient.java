@@ -9,6 +9,7 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.io.IOException;
 import java.math.BigInteger;
+import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.security.MessageDigest;
 import java.security.cert.X509Certificate;
@@ -110,11 +111,15 @@ final class AndroidTvClient {
     private void doConnect() {
         closeRemoteSocket();
         try {
+            InetAddress address = LocalNetwork.resolveLocal(host);
+            if (!LocalNetwork.isAllowedPort(API_PORT, address)) {
+                throw new IOException("Port " + API_PORT + " is not an allowed local TV port");
+            }
             SSLSocketFactory factory = certStore.createSslContext(host, API_PORT, CertStore.PinMode.REQUIRE_PIN).getSocketFactory();
             SSLSocket s = (SSLSocket) factory.createSocket();
             s.setEnabledProtocols(new String[]{"TLSv1.2", "TLSv1.3"});
             s.setEnabledCipherSuites(s.getSupportedCipherSuites());
-            s.connect(new InetSocketAddress(host, API_PORT), 5000);
+            s.connect(new InetSocketAddress(address, API_PORT), 5000);
             s.startHandshake();
 
             SSLSession session = s.getSession();
@@ -382,51 +387,70 @@ final class AndroidTvClient {
     }
 
     void sendText(String text) {
-        io.execute(() -> {
-            if (text == null || text.isEmpty()) {
-                return;
-            }
-            ByteArrayOutputStream imeObject = new ByteArrayOutputStream();
-            Protobuf.writeVarintField(imeObject, 1, text.length()); // start
-            Protobuf.writeVarintField(imeObject, 2, text.length()); // end
-            Protobuf.writeStringField(imeObject, 3, text);          // value
+        io.execute(() -> sendTextNow(text));
+    }
 
-            ByteArrayOutputStream editInfo = new ByteArrayOutputStream();
-            Protobuf.writeVarintField(editInfo, 1, 1);                    // insert
-            Protobuf.writeMessageField(editInfo, 2, imeObject.toByteArray()); // text_field_status
+    /**
+     * Sends text over the active Android TV Remote v2 TLS session and returns
+     * true only when the session is connected, permission is granted, and the
+     * protobuf IME frame was flushed to the socket without error.
+     */
+    boolean sendTextNow(String text) {
+        if (!LocalNetwork.hasPermission()) {
+            return false;
+        }
+        TextInputValidator.ValidationResult check = TextInputValidator.validate("atv", text);
+        if (!check.valid || !isSocketUsable()) {
+            return false;
+        }
+        ByteArrayOutputStream imeObject = new ByteArrayOutputStream();
+        Protobuf.writeVarintField(imeObject, 1, text.length()); // start
+        Protobuf.writeVarintField(imeObject, 2, text.length()); // end
+        Protobuf.writeStringField(imeObject, 3, text);          // value
 
-            ByteArrayOutputStream batchEdit = new ByteArrayOutputStream();
-            Protobuf.writeVarintField(batchEdit, 1, imeCounter);       // ime_counter
-            Protobuf.writeVarintField(batchEdit, 2, imeFieldCounter);  // field_counter
-            Protobuf.writeMessageField(batchEdit, 3, editInfo.toByteArray());
+        ByteArrayOutputStream editInfo = new ByteArrayOutputStream();
+        Protobuf.writeVarintField(editInfo, 1, 1);                    // insert
+        Protobuf.writeMessageField(editInfo, 2, imeObject.toByteArray()); // text_field_status
 
-            ByteArrayOutputStream msg = new ByteArrayOutputStream();
-            Protobuf.writeMessageField(msg, 21, batchEdit.toByteArray()); // remote_ime_batch_edit
-            writeFrame(msg.toByteArray());
-        });
+        ByteArrayOutputStream batchEdit = new ByteArrayOutputStream();
+        Protobuf.writeVarintField(batchEdit, 1, imeCounter);       // ime_counter
+        Protobuf.writeVarintField(batchEdit, 2, imeFieldCounter);  // field_counter
+        Protobuf.writeMessageField(batchEdit, 3, editInfo.toByteArray());
+
+        ByteArrayOutputStream msg = new ByteArrayOutputStream();
+        Protobuf.writeMessageField(msg, 21, batchEdit.toByteArray()); // remote_ime_batch_edit
+        return writeFrame(msg.toByteArray());
     }
 
     void launchApp(String appLink) {
-        io.execute(() -> {
-            ByteArrayOutputStream launch = new ByteArrayOutputStream();
-            Protobuf.writeStringField(launch, 1, appLink); // app_link
+        io.execute(() -> launchAppNow(appLink));
+    }
 
-            ByteArrayOutputStream msg = new ByteArrayOutputStream();
-            Protobuf.writeMessageField(msg, 90, launch.toByteArray()); // remote_app_link_launch_request
-            writeFrame(msg.toByteArray());
-        });
+    boolean launchAppNow(String appLink) {
+        if (!LocalNetwork.hasPermission() || appLink == null || appLink.isEmpty() || !isSocketUsable()) {
+            return false;
+        }
+        ByteArrayOutputStream launch = new ByteArrayOutputStream();
+        Protobuf.writeStringField(launch, 1, appLink); // app_link
+
+        ByteArrayOutputStream msg = new ByteArrayOutputStream();
+        Protobuf.writeMessageField(msg, 90, launch.toByteArray()); // remote_app_link_launch_request
+        return writeFrame(msg.toByteArray());
     }
 
     private boolean isSocketUsable() {
         SSLSocket s = socket;
-        return s != null && !s.isClosed() && s.isConnected() && output != null;
+        return connected && s != null && !s.isClosed() && s.isConnected() && output != null;
     }
 
-    private void writeFrame(byte[] message) {
+    private boolean writeFrame(byte[] message) {
+        if (!LocalNetwork.hasPermission()) {
+            return false;
+        }
         SSLSocket s = socket;
         OutputStream out = output;
-        if (s == null || out == null) {
-            return;
+        if (s == null || out == null || !connected) {
+            return false;
         }
         try {
             byte[] frame = Protobuf.frame(message);
@@ -434,9 +458,11 @@ final class AndroidTvClient {
                 out.write(frame);
                 out.flush();
             }
+            return true;
         } catch (IOException e) {
             closeRemoteSocket();
             notifyDisconnected("Connection to TV lost");
+            return false;
         }
     }
 
@@ -470,10 +496,14 @@ final class AndroidTvClient {
         closePairingSocket();
         pairingInProgress = false;
         try {
+            InetAddress address = LocalNetwork.resolveLocal(host);
+            if (!LocalNetwork.isAllowedPort(PAIR_PORT, address)) {
+                throw new IOException("Port " + PAIR_PORT + " is not an allowed local TV port");
+            }
             SSLSocketFactory factory = certStore.createSslContext(host, PAIR_PORT, CertStore.PinMode.PAIRING).getSocketFactory();
             SSLSocket s = (SSLSocket) factory.createSocket();
             s.setEnabledProtocols(new String[]{"TLSv1.2", "TLSv1.3"});
-            s.connect(new InetSocketAddress(host, PAIR_PORT), 5000);
+            s.connect(new InetSocketAddress(address, PAIR_PORT), 5000);
             s.startHandshake();
 
             SSLSession session = s.getSession();

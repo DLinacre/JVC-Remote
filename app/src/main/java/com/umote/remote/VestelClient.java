@@ -62,6 +62,9 @@ final class VestelClient {
 
     static List<DiscoveryResult> discover(Context context, int timeoutMillis) {
         List<DiscoveryResult> results = new ArrayList<>();
+        if (!LocalNetwork.hasPermission()) {
+            return results;
+        }
         WifiManager.MulticastLock lock = null;
         try {
             WifiManager wifi = (WifiManager) context.getApplicationContext()
@@ -163,6 +166,22 @@ final class VestelClient {
                     || identity.contains("firetv")) {
                 return new DiscoveryResult(host, null, name, mac, "firetv");
             }
+            if (identity.contains("samsung")) {
+                try {
+                    SamsungTizenClient.DeviceInfo info = SamsungTizenClient.fetchDeviceInfo(host, 8001);
+                    return new DiscoveryResult(host, null, info.name,
+                            !info.wifiMac.isEmpty() ? info.wifiMac : mac, "samsung");
+                } catch (Exception ignored) {
+                    // Only report Samsung sets that answer Tizen /api/v2/
+                }
+            }
+            if (identity.contains("lg electronics") || identity.contains("webos")
+                    || xml.contains("lge-com")) {
+                return new DiscoveryResult(host, null, name, mac, "lg");
+            }
+            if (identity.contains("sony") || xml.contains("schemas-sony-com:service:IRCC")) {
+                return new DiscoveryResult(host, null, name, mac, "sony");
+            }
             boolean vestelService = appUrl != null
                     && (appUrl.contains(":56791") || appUrl.contains(":56792"));
             if (identity.contains("vestel") || identity.contains("jvc")
@@ -185,10 +204,15 @@ final class VestelClient {
 
     /** Probe a manually entered IP: prefer port 56791 (remote), fall back to 56792. */
     static String probeAppUrl(String host) {
-        if (!LocalNetwork.isLocalHost(host)) return null;
+        InetAddress address;
+        try {
+            address = LocalNetwork.resolveLocal(host);
+        } catch (Exception e) {
+            return null;
+        }
         for (int port : new int[]{56791, 56792}) {
             try (Socket s = new Socket()) {
-                s.connect(new InetSocketAddress(host, port), 1500);
+                s.connect(new InetSocketAddress(address, port), 1500);
                 return "http://" + host + ":" + port + "/apps/";
             } catch (Exception ignored) {
                 // try next port

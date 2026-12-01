@@ -1,9 +1,12 @@
 package com.umote.remote.adb;
 
+import com.umote.remote.LocalNetwork;
+
 import java.io.Closeable;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.Socket;
 import java.nio.charset.StandardCharsets;
@@ -45,10 +48,15 @@ public final class AdbConnection implements Closeable {
     }
 
     public synchronized void connect() throws IOException {
+        LocalNetwork.requirePermission();
         if (connected) return;
+        InetAddress address = LocalNetwork.resolveLocal(host);
+        if (!LocalNetwork.isAllowedPort(port, address)) {
+            throw new IOException("Port " + port + " is not an allowed local TV port");
+        }
         Socket candidate = new Socket();
         try {
-            candidate.connect(new InetSocketAddress(host, port), CONNECT_TIMEOUT_MS);
+            candidate.connect(new InetSocketAddress(address, port), CONNECT_TIMEOUT_MS);
             candidate.setSoTimeout(READ_TIMEOUT_MS);
             candidate.setTcpNoDelay(true);
             socket = candidate;
@@ -123,6 +131,7 @@ public final class AdbConnection implements Closeable {
      * limited to short-lived commands; it is not a general shell.
      */
     public synchronized String shell(String command) throws IOException {
+        LocalNetwork.requirePermission();
         if (!connected) connect();
         int localId = nextLocalId.getAndIncrement();
         byte[] service = ("shell:" + command + "\0").getBytes(StandardCharsets.UTF_8);
