@@ -69,7 +69,10 @@ jobs:
           TAG: ${{ inputs.tag }}
         run: |
           set -euo pipefail
-          gh release upload "$TAG" apk/U-Mote.apk --repo "$GITHUB_REPOSITORY" --clobber
+          gh release upload "$TAG" apk/U-Mote.apk apk/U-Mote.apk.sha256 --repo "$GITHUB_REPOSITORY" --clobber
           asset_url="$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[] | select(.name == "U-Mote.apk") | .url')"
           test -n "$asset_url"
+          checksum_url="$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[] | select(.name == "U-Mote.apk.sha256") | .url')"
+          test -n "$checksum_url"
           echo "Published asset: $asset_url"
+          echo "Published checksum: $checksum_url"
