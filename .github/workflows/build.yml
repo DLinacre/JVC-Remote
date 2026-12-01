@@ -4,6 +4,12 @@ on:
   push:
     branches: ["arena/**", "main"]
   workflow_dispatch:
+    inputs:
+      handoff_unsigned:
+        description: Commit the unsigned release APK so the release owner can sign it
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -133,6 +139,22 @@ jobs:
           path: dist/U-Mote*
           if-no-files-found: error
           retention-days: 90
+
+      - name: Hand unsigned release APK back through Git
+        if: startsWith(github.ref, 'refs/heads/arena/') && inputs.handoff_unsigned == true
+        run: |
+          set -euo pipefail
+          test -s dist/U-Mote-release-unsigned.apk
+          cp dist/U-Mote-release-unsigned.apk apk/U-Mote-release-unsigned.apk
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add apk/U-Mote-release-unsigned.apk
+          if git diff --cached --quiet; then
+            echo "Unsigned APK unchanged"
+            exit 0
+          fi
+          git commit -m "[skip ci] Unsigned U-Mote APK for owner signing"
+          git push origin "${GITHUB_REF_NAME}"
 
       - name: Commit signed build to the current Arena work branch
         if: startsWith(github.ref, 'refs/heads/arena/')

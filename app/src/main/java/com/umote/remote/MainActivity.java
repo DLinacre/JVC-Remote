@@ -1314,8 +1314,9 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
         search.setInputType(android.text.InputType.TYPE_CLASS_TEXT);
         layout.addView(search);
         ListView list = new ListView(this);
+        int listHeight = (int) (360 * getResources().getDisplayMetrics().density);
         layout.addView(list, new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
+                LinearLayout.LayoutParams.MATCH_PARENT, listHeight));
         final TwoLineAdapter adapter = new TwoLineAdapter(titles, subtitles);
         list.setAdapter(adapter);
 

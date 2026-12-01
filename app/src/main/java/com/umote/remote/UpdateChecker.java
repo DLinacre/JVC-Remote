@@ -14,10 +14,11 @@ import java.net.URL;
  * Sideload update checker.
  *
  * The app is not distributed through the Play Store, so there is no store to
- * notify users about new builds. Instead, on every launch we fetch a tiny
- * {@code version.json} from the public repository (hosted on GitHub's raw
- * CDN, reachable without services on the phone) and compare its
- * {@code version_code} against this build's {@code BuildConfig.VERSION_CODE}.
+ * notify users about new builds. Instead, on every launch we fetch the tiny
+ * {@code version.json} attached to the repository's latest GitHub release and
+ * compare its {@code version_code} against this build's
+ * {@code BuildConfig.VERSION_CODE}. Using the latest-release asset means the
+ * check does not depend on the state of the main branch.
  *
  * The check is fire-and-forget: it never blocks the UI, fails silently when
  * the phone is offline, and never nags twice about the same version.
@@ -28,14 +29,14 @@ final class UpdateChecker {
 
     /** Where the phone looks for "is there a newer build?". */
     static final String VERSION_URL =
-            "https://raw.githubusercontent.com/DLinacre/JVC-Remote/main/apk/version.json";
+            "https://github.com/DLinacre/JVC-Remote/releases/latest/download/version.json";
 
     /** Public install page (big button, shows changelog). */
     static final String PAGE_URL = "https://u-mote.vercel.app";
 
     /** Fallback direct APK link if the JSON doesn't carry one. */
     static final String APK_FALLBACK_URL =
-            "https://raw.githubusercontent.com/DLinacre/JVC-Remote/main/apk/U-Mote.apk";
+            "https://github.com/DLinacre/JVC-Remote/releases/latest/download/U-Mote.apk";
 
     static final int STATUS_AVAILABLE = 1;
     static final int STATUS_UP_TO_DATE = 2;
