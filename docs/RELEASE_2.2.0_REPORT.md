@@ -92,10 +92,9 @@ Independent `python3 tools/audit_universal_db.py`: **397 remotes, 117 brands,
   magic rejection, oversized payload rejection, Android `adb_keys` layout,
   RSA token-signature structure, and an authenticated mock Fire TV
   `OPEN/WRTE/CLSE` shell round-trip.
-- GitHub Actions runs `46676960793` (pre-rename canonical URL change) and the
-  final rename build: **success** — catalogue audit, JVM tests, Android lint,
-  debug and release assembly. The final run produced the unsigned release APK
-  used for the shipped signature.
+- GitHub Actions run `46677603726` on the final source: **success** —
+  catalogue audit, JVM tests, Android lint, debug and release assembly. This run
+  produced the unsigned release APK used for the shipped signature.
 
 ## 7. Skips and limits
 
@@ -118,8 +117,8 @@ Independent `python3 tools/audit_universal_db.py`: **397 remotes, 117 brands,
 ## 8. APK
 
 - File: `apk/U-Mote.apk`
-- Size: 3,661,818 bytes
-- SHA-256: `db9be17902a2c254bf7a2946204e468e87233d83ff48cf6de5be2a975e0b78e3`
+- Size: 3,661,831 bytes
+- SHA-256: `45e33b9d726c4745342f50a1925424d9965a2e22fee92e91bd65aad292f44ab0`
 - Package: `com.umote.remote`, versionCode **9**, versionName **2.2.0**
 - minSdk 24, targetSdk 34
 - Signed v1+v2+v3; not debug-signed
