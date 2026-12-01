@@ -53,8 +53,9 @@ jobs:
               echo "Refusing to publish a debug-signed APK"
               exit 1
             fi
-            if ! echo "$CERTS" | grep -q "F3:70:0B:D8:BB:0E:0A:9B:EA:5F:2D:4F:DB:D3:76:12:4C:1A:A2:53:88:F3:89:67:35:D5:3C:FD:EF:62:0A:B7"; then
-              echo "Refusing to publish: signing certificate fingerprint is not U-Mote Release"
+            FINGERPRINT="$(printf '%s\n' "$CERTS" | sed -n 's/.*certificate SHA-256 digest: //p' | head -1 | tr -d ':' | tr '[:lower:]' '[:upper:]')"
+            if [ "$FINGERPRINT" != "F3700BD8BB0E0A9BEA5F2D4FDBD376124C1AA25388F3896735D53CFDEF620AB7" ]; then
+              echo "Refusing to publish: signing certificate fingerprint is not U-Mote Release ($FINGERPRINT)"
               exit 1
             fi
             if ! echo "$CERTS" | grep -q "CN=U-Mote Release"; then
