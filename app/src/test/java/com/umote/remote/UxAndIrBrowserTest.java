@@ -185,6 +185,20 @@ public class UxAndIrBrowserTest {
         assertTrue(waveform.contains("37900 Hz"));
         assertTrue(waveform.contains("Address / Custom Code: 0x03"));
         assertTrue(waveform.contains("Pulse Timings (µs): ["));
+
+        // Verify Samsung UE40J5... search and featured sorting
+        List<IrProfile> ue40j5 = IrBrowserFilter.filter(
+                all, "UE40J5", IrBrowserFilter.ControlFilter.ALL, IrBrowserFilter.ProtocolFamilyFilter.ALL);
+        assertFalse("Searching UE40J5 must return Samsung J-Series universal maps", ue40j5.isEmpty());
+        List<IrProfile> sortedSamsung = IrBrowserFilter.sortForBrand(ue40j5);
+        assertTrue(IrBrowserFilter.displayTitle(sortedSamsung.get(0)).contains("UE40J5"));
+
+        // Verify Amazon Fire TV model code translation and complete key coverage
+        assertEquals("Amazon Fire TV Cube (3rd Gen)", FireTvClient.friendlyModelName("AFTGAZL"));
+        assertTrue(FireTvClient.keycodes().containsKey("exit"));
+        assertTrue(FireTvClient.keycodes().containsKey("vol_up"));
+        assertTrue(FireTvClient.keycodes().containsKey("source"));
+        assertTrue(FireTvClient.keycodes().containsKey("ch_up"));
     }
 
     @Test

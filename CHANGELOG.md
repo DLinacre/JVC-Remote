@@ -1,5 +1,38 @@
 # Changelog
 
+## 2.3.4 — version code 15
+
+### Fixed & Improved
+
+- **Wi-Fi Connection Mode & Button Availability Fix (`MainActivity`).**
+  Fixed the bug where connecting to a Wi-Fi device (such as an Amazon Fire TV
+  Cube over ADB or a Smart TV) left `KEY_MODE` stuck on `MODE_IR`, causing
+  `refreshIrKeyAvailability()` to disable and grey out (`0.42f` alpha) every
+  button on the remote when no IR profile or IR blaster was active. Connecting
+  to any Wi-Fi TV now automatically activates `MODE_AUTO` and routes all remote
+  keys and the volume slider over the active Wi-Fi connection.
+- **Friendly Amazon Fire TV Model Names & Full Key Coverage (`FireTvClient`,
+  `DiscoveryManager`, `ManufacturerSupport`).** Translates cryptic Amazon
+  hardware model codes (such as `AFTGAZL` → `Amazon Fire TV Cube (3rd Gen)`,
+  `AFTR` → `Amazon Fire TV Cube (2nd Gen)`, `AFTKRT` → `Amazon Fire TV Stick 4K Max`,
+  etc.), adds `EXIT`, `EPG`, `HDMI`, `AUDIO`, `SLEEP`, and `NETFLIX` / `YOUTUBE`
+  app launching on Fire OS, and automatically reconnects the ADB socket once if
+  Fire OS drops an idle connection.
+- **Parallel `/24` Local Subnet Sweep & Dynamic UPnP Discovery (`DiscoveryManager`,
+  `VestelClient`, `LanHttp`, `SamsungTizenClient`).** Added a fast 48-thread
+  unicast TCP `/24` subnet sweep across Samsung (`8001`, `8002`, `55000`),
+  JVC/Vestel/Bush/Hitachi/Toshiba/Logik (`56791`, `56789`), Roku (`8060`),
+  LG webOS (`3000`, `3001`), Android TV (`6466`), and Fire TV (`5555`) alongside
+  expanded SSDP and dynamic UPnP description ports (`>= 1024`), plus Samsung
+  Legacy TCP port `55000` support for 2010–2015 Samsung Smart TVs (`J/H/F/E/D/C`
+  series), so upstairs and band-isolated TVs are reliably discovered.
+- **Samsung `UE40J5` / J-Series & Featured Universal Brand Sorting
+  (`IrBrowserFilter`, `MainActivity`).** Pinned `★ Samsung Universal & J-Series
+  (UE40J5 / JU6 / All UE·UN·QN TVs)` and `★ Samsung BN59-01199F (UE40J5000 /
+  J5100 / J5200 / J5500 / H / F Series)` at the very top of the Samsung brand
+  picker, added a live search box inside every brand screen, and sorted full-keypad
+  universal maps first across all 117 brands.
+
 ## 2.3.3 — version code 14
 
 ### Added & Improved

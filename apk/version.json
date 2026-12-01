@@ -1,6 +1,6 @@
 {
-  "version_code": 14,
-  "version_name": "2.3.3",
-  "download_url": "https://github.com/DLinacre/u-mote/releases/download/v2.3.3/U-Mote.apk",
-  "notes": "U-Mote 2.3.3 introduces a Guided Startup Setup Wizard that automatically checks your phone's IR blaster and Wi-Fi capabilities on launch, walks you through 1-tap Wi-Fi Smart TV discovery, direct Manual IP entry (with pre-filled local subnet prefix and TV brand selector), or 1-tap Infrared brand selection with quick-pick brand chips and harmless Volume + verification. Keeps all remote keys crisp at 100% opacity with smooth hardware ripple feedback, upgrades MORE KEYS and DEVICES modals to dark obsidian cards, and builds the release APK via Gradle 9.6.0 + Android SDK 37."
+  "version_code": 15,
+  "version_name": "2.3.4",
+  "download_url": "https://github.com/DLinacre/u-mote/releases/download/v2.3.4/U-Mote.apk",
+  "notes": "U-Mote 2.3.4 fixes the issue where connecting to a Wi-Fi device (such as Amazon Fire TV Cube / ADB) left the remote in IR-only mode and disabled all buttons, translates Amazon hardware codes like AFTGAZL into friendly names (Amazon Fire TV Cube 3rd Gen) with full key & app coverage and automatic ADB socket reconnect, adds a parallel /24 local subnet TCP sweep + dynamic UPnP port support + Samsung Legacy TCP 55000 support to find upstairs and older Smart TVs, and pins Samsung Universal & J-Series (UE40J5 / J5000 / J5100 / J5200 / J5500) maps with a live model filter at the top of the brand picker."
 }

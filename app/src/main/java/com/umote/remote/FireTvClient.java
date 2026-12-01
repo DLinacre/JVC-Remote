@@ -29,11 +29,13 @@ public final class FireTvClient {
     public static final int DEFAULT_PORT = 5555;
 
     private static final Map<String, Integer> KEYCODES = buildKeycodes();
+    private static final Map<String, String> AMAZON_MODELS = buildModelNames();
 
     private final Context context;
     private final String host;
     private final int port;
     private AdbConnection connection;
+    private volatile boolean everConnected = false;
     private String model = "";
 
     public FireTvClient(Context context, String host) {
@@ -58,8 +60,27 @@ public final class FireTvClient {
         return model;
     }
 
+    /** Human-friendly title for this Fire TV device (translates AFT* hardware codes). */
+    public String displayTitle() {
+        return friendlyModelName(model);
+    }
+
+    /** Translates cryptic Amazon hardware codes (e.g. AFTGAZL) into human-friendly names. */
+    public static String friendlyModelName(String rawModel) {
+        if (rawModel == null) return "Amazon Fire TV";
+        String trimmed = rawModel.trim();
+        if (trimmed.isEmpty()) return "Amazon Fire TV";
+        String upper = trimmed.toUpperCase(java.util.Locale.ROOT);
+        String mapped = AMAZON_MODELS.get(upper);
+        if (mapped != null) return mapped;
+        if (upper.startsWith("AMAZON ") || upper.startsWith("FIRE TV")) {
+            return trimmed;
+        }
+        return "Fire TV (" + trimmed + ")";
+    }
+
     public boolean isConnected() {
-        return connection != null && connection.isConnected();
+        return (connection != null && connection.isConnected()) || everConnected;
     }
 
     /** True when the last connect attempt may have shown the TV's allow dialog. */
@@ -70,15 +91,20 @@ public final class FireTvClient {
     public synchronized boolean connect() {
         if (!LocalNetwork.hasPermission()) {
             disconnect();
+            everConnected = false;
             return false;
         }
-        if (isConnected()) return true;
+        if (connection != null && connection.isConnected()) return true;
         try {
             AdbKey key = AdbKey.loadOrCreate(new File(context.getFilesDir(), "adb"));
             connection = new AdbConnection(host, port, key);
             connection.connect();
+            everConnected = true;
             try {
-                model = connection.shell("getprop ro.product.model").trim();
+                String raw = connection.shell("getprop ro.product.model").trim();
+                if (!raw.isEmpty()) {
+                    model = raw;
+                }
             } catch (IOException ignored) {
                 // The shell call is optional; the handshake already succeeded.
             }
@@ -111,20 +137,29 @@ public final class FireTvClient {
     }
 
     /**
-     * Send one remote action as an Android key event. Returns false when the
-     * action has no honest mapping or the command did not reach the TV.
+     * Send one remote action as an Android key event. Retries once on a fresh
+     * ADB socket if Fire OS closed an idle connection.
      */
     public synchronized boolean sendKey(String action) {
         Integer keycode = KEYCODES.get(action);
         if (keycode == null) return false;
-        if (!connect()) return false;
-        try {
-            connection.shell("input keyevent " + keycode);
-            return true;
-        } catch (IOException e) {
-            disconnect();
+        return runShellWithRetry("input keyevent " + keycode);
+    }
+
+    /** Launch a streaming app on Fire OS via package monkey / view intent. */
+    public synchronized boolean launchApp(String app) {
+        if (!LocalNetwork.hasPermission() || app == null) return false;
+        String clean = app.trim().toLowerCase(java.util.Locale.ROOT);
+        String cmd;
+        if ("netflix".equals(clean)) {
+            cmd = "monkey -p com.netflix.ninja -c android.intent.category.LAUNCHER 1";
+        } else if ("youtube".equals(clean)) {
+            cmd = "monkey -p com.amazon.firetv.youtube -c android.intent.category.LAUNCHER 1 "
+                    + "|| monkey -p com.google.android.youtube.tv -c android.intent.category.LAUNCHER 1";
+        } else {
             return false;
         }
+        return runShellWithRetry(cmd);
     }
 
     /** Send literal text to the focused Fire TV field. */
@@ -132,28 +167,58 @@ public final class FireTvClient {
         if (!LocalNetwork.hasPermission()) return false;
         TextInputValidator.ValidationResult check = TextInputValidator.validate("firetv", text);
         if (!check.valid) return false;
-        if (!connect()) return false;
         // `input text` uses %s for a space and runs through the device shell, so
         // keep the payload inside single quotes and escape embedded apostrophes.
         String safe = text.replace(" ", "%s").replace("'", "'\\''");
-        try {
-            connection.shell("input text '" + safe + "'");
-            return true;
-        } catch (IOException e) {
-            disconnect();
-            return false;
+        return runShellWithRetry("input text '" + safe + "'");
+    }
+
+    private synchronized boolean runShellWithRetry(String shellCommand) {
+        for (int attempt = 0; attempt < 2; attempt++) {
+            if (!connect()) return false;
+            try {
+                connection.shell(shellCommand);
+                return true;
+            } catch (IOException e) {
+                disconnect();
+            }
         }
+        return false;
+    }
+
+    private static Map<String, String> buildModelNames() {
+        Map<String, String> m = new LinkedHashMap<>();
+        m.put("AFTGAZL", "Amazon Fire TV Cube (3rd Gen)");
+        m.put("AFTR", "Amazon Fire TV Cube (2nd Gen)");
+        m.put("AFTN", "Amazon Fire TV (3rd Gen / Cube 1st Gen)");
+        m.put("AFTKRT", "Amazon Fire TV Stick 4K Max (2nd Gen)");
+        m.put("AFTKA", "Amazon Fire TV Stick 4K Max");
+        m.put("AFTKM", "Amazon Fire TV Stick 4K (2nd Gen)");
+        m.put("AFTMM", "Amazon Fire TV Stick 4K");
+        m.put("AFTSSS", "Amazon Fire TV Stick (3rd Gen)");
+        m.put("AFTSS", "Amazon Fire TV Stick Lite");
+        m.put("AFTT", "Amazon Fire TV Stick (2nd Gen)");
+        m.put("AFTM", "Amazon Fire TV Stick (1st Gen)");
+        m.put("AFTS", "Amazon Fire TV (2nd Gen)");
+        m.put("AFTB", "Amazon Fire TV (1st Gen)");
+        m.put("AFTJMST12", "Amazon Fire TV Omni Series");
+        m.put("AFTWMST22", "Amazon Fire TV Omni QLED");
+        m.put("AFTDEC012", "Amazon Fire TV 4-Series");
+        return Collections.unmodifiableMap(m);
     }
 
     private static Map<String, Integer> buildKeycodes() {
         Map<String, Integer> keys = new LinkedHashMap<>();
-        keys.put("power", 26);          // KEYCODE_POWER; sleeps the Fire TV where supported
+        keys.put("power", 26);          // KEYCODE_POWER; sleeps the Fire TV / CEC TV
+        keys.put("sleep", 223);         // KEYCODE_SLEEP
         keys.put("up", 19);
         keys.put("down", 20);
         keys.put("left", 21);
         keys.put("right", 22);
         keys.put("ok", 23);
+        keys.put("enter", 66);
         keys.put("back", 4);
+        keys.put("exit", 4);            // KEYCODE_BACK exits current overlay/screen on Fire OS
         keys.put("home", 3);
         keys.put("menu", 82);
         keys.put("vol_up", 24);
@@ -170,10 +235,14 @@ public final class FireTvClient {
         keys.put("search", 84);
         keys.put("info", 165);
         keys.put("guide", 172);          // KEYCODE_GUIDE / live TV guide
+        keys.put("epg", 172);            // KEYCODE_GUIDE
         keys.put("settings", 176);
         keys.put("source", 178);         // KEYCODE_TV_INPUT
+        keys.put("hdmi", 178);           // KEYCODE_TV_INPUT
         keys.put("last_channel", 229);
+        keys.put("last_ch", 229);
         keys.put("subtitle", 175);
+        keys.put("audio", 222);          // KEYCODE_MEDIA_AUDIO_TRACK
         keys.put("red", 183);
         keys.put("green", 184);
         keys.put("yellow", 185);

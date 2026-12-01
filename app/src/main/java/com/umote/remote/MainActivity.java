@@ -552,23 +552,26 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
                 fireTvClient = fire;
                 connectedKind = "firetv";
                 connectedHost = host;
-                String model = fire.model();
-                String title = model == null || model.isEmpty() ? "Fire TV" : "Fire TV (" + model + ")";
+                String title = fire.displayTitle();
                 persistDevice(host, "firetv", title);
                 postStatus("Connected — " + title, COLOR_OK, true, () -> {
                     updateConnectedUi(host, title, host);
                     tintDot(COLOR_OK);
                 });
             } else if ("samsung".equals(resolvedKind)) {
-                postStatus("Connecting to Samsung Tizen TV… Accept 'U-Mote' on the TV if prompted.",
+                postStatus("Connecting to Samsung TV… Accept 'U-Mote' on the TV if prompted.",
                         COLOR_BUSY, true, null);
                 samsungClient.configure(host, SamsungTizenClient.PORT_WSS, true);
                 if (!samsungClient.connectOrPair(true)) {
                     // Fallback to plain WS 8001 on older Tizen models
                     samsungClient.configure(host, SamsungTizenClient.PORT_WS, false);
                     if (!samsungClient.connectOrPair(true)) {
-                        postStatus(samsungClient.lastError(), COLOR_BAD, false, null);
-                        return;
+                        // Fallback to Samsung Legacy TCP 55000 (2010–2015 J/H/F/E/D/C series)
+                        samsungClient.configure(host, SamsungTizenClient.PORT_LEGACY, false);
+                        if (!samsungClient.connectOrPair(true)) {
+                            postStatus(samsungClient.lastError(), COLOR_BAD, false, null);
+                            return;
+                        }
                     }
                 }
                 connectedKind = "samsung";
@@ -647,11 +650,9 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
             return "atv"; // Android TV Remote v2 remote/pairing service
         }
         if (isPortOpen(host, SamsungTizenClient.PORT_WSS)
-                || isPortOpen(host, SamsungTizenClient.PORT_WS)) {
-            try {
-                SamsungTizenClient.fetchDeviceInfo(host, SamsungTizenClient.PORT_WS);
-                return "samsung";
-            } catch (IOException ignored) { }
+                || isPortOpen(host, SamsungTizenClient.PORT_WS)
+                || isPortOpen(host, SamsungTizenClient.PORT_LEGACY)) {
+            return "samsung";
         }
         if (isPortOpen(host, LgWebOsClient.PORT_WSS)
                 || isPortOpen(host, LgWebOsClient.PORT_WS)) {
@@ -713,13 +714,20 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
         if (name != null) {
             editor.putString(KEY_NAME, name);
         }
+        if (MODE_IR.equals(prefs.getString(KEY_MODE, MODE_AUTO))) {
+            editor.putString(KEY_MODE, MODE_AUTO);
+        }
         DeviceStore.Entry entry = deviceStore.upsert(host, kind, name, null);
         activeDeviceId = entry.id;
-        editor.putString(KEY_ACTIVE_DEVICE, entry.id).apply();
+        editor.putString(KEY_ACTIVE_DEVICE, entry.id);
         editor.apply();
     }
 
     private void updateConnectedUi(String host, String title, String subtitle) {
+        if (MODE_IR.equals(currentMode())) {
+            prefs.edit().putString(KEY_MODE, MODE_AUTO).apply();
+        }
+        updateModeButton();
         deviceLine1.setText(title);
         deviceLine2.setText(subtitle + "  \u00B7  ready");
         btnConnect.setText("RECONNECT");
@@ -806,6 +814,7 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
         String label = RemoteActions.label(currentIrProfile(), action);
         boolean isApp = "netflix".equals(action) || "youtube".equals(action);
         boolean wifiAvailable = isWifiActive();
+        boolean hasIrProfile = irAvailable() && !IrCodeDatabase.isNoProfile(currentIrProfile());
         String mode = currentMode();
         boolean useWifi;
         if (forceIr) {
@@ -813,9 +822,11 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
         } else if (MODE_WIFI.equals(mode)) {
             useWifi = true;
         } else if (MODE_IR.equals(mode)) {
-            useWifi = false;
+            // Only force IR if the phone actually has IR hardware and an active IR profile;
+            // otherwise if a Wi-Fi TV is connected, route over Wi-Fi so keys always work.
+            useWifi = !hasIrProfile && wifiAvailable;
         } else {
-            useWifi = wifiAvailable; // AUTO: WiFi when linked, IR otherwise
+            useWifi = wifiAvailable && (isApp ? wifiSupportsApp(action) : (wifiSupports(action) || !hasIrProfile));
         }
 
         if (useWifi && !hasLocalNetworkAccess()) {
@@ -948,8 +959,8 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
             // Only channels the Roku itself listed are launched, by their real id.
             return rokuClient.launchApp(app);
         }
-        if ("firetv".equals(connectedKind)) {
-            return false; // Fire TV launcher intents vary by model; never guess a deep link
+        if ("firetv".equals(connectedKind) && fireTvClient != null) {
+            return fireTvClient.launchApp(app);
         }
         if ("vestel".equals(connectedKind) && vestelClient != null) {
             return vestelClient.launchApp("netflix".equals(app) ? "Netflix" : "YouTube");
@@ -1706,9 +1717,10 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
         IrProfile profile = currentIrProfile();
         String mode = currentMode();
         boolean wifiUp = isWifiActive();
-        boolean unconfigured = !wifiUp && IrCodeDatabase.isNoProfile(profile);
-        boolean wifiModeWithoutLink = MODE_WIFI.equals(mode) && !wifiUp;
-        boolean irRoute = MODE_IR.equals(mode) || (MODE_AUTO.equals(mode) && !wifiUp);
+        boolean hasIrProfile = irAvailable() && !IrCodeDatabase.isNoProfile(profile);
+        boolean unconfigured = !wifiUp && !hasIrProfile;
+        boolean wifiModeWithoutLink = MODE_WIFI.equals(mode) && !wifiUp && !hasIrProfile;
+        boolean irRoute = hasIrProfile && (MODE_IR.equals(mode) || (MODE_AUTO.equals(mode) && !wifiUp));
         for (int i = 0; i < REMOTE_BUTTON_IDS.length; i++) {
             View button = findViewById(REMOTE_BUTTON_IDS[i]);
             if (button == null) {
@@ -1728,17 +1740,19 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
                 // launch support offer app buttons.
                 supported = wifiUp && wifiSupportsApp(action);
             } else if (irRoute) {
-                supported = irAvailable() && profile.supports(action);
+                supported = hasIrProfile && profile.supports(action);
             } else {
-                supported = wifiSupports(action);
+                supported = (wifiUp && wifiSupports(action))
+                        || (MODE_AUTO.equals(mode) && hasIrProfile && profile.supports(action));
             }
             button.setEnabled(supported);
             button.setAlpha(supported ? 1.0f : 0.42f);
         }
         if (seekVolume != null) {
-            boolean volumeAvailable = !wifiModeWithoutLink
-                    && (irRoute ? (irAvailable() && profile.supports("vol_up"))
-                                : wifiSupports("vol_up"));
+            boolean volumeAvailable = unconfigured || (!wifiModeWithoutLink
+                    && (irRoute ? (hasIrProfile && profile.supports("vol_up"))
+                                : ((wifiUp && wifiSupports("vol_up"))
+                                    || (MODE_AUTO.equals(mode) && hasIrProfile && profile.supports("vol_up")))));
             seekVolume.setEnabled(volumeAvailable);
             seekVolume.setAlpha(volumeAvailable ? 1.0f : 0.35f);
         }
@@ -1765,6 +1779,7 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
     private boolean wifiSupportsApp(String action) {
         if ("atv".equals(connectedKind) && atvClient.isConnected()) return true;
         if ("vestel".equals(connectedKind) && vestelClient != null) return true;
+        if ("firetv".equals(connectedKind) && fireTvClient != null) return true;
         if ("roku".equals(connectedKind) && rokuClient != null && rokuClient.isConnected()) {
             return rokuClient.supports(action);
         }
@@ -2266,8 +2281,8 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
     }
 
     private String currentMode() {
-        String m = prefs.getString(KEY_MODE, MODE_IR); // IR is the default; WiFi is optional
-        return MODE_IR.equals(m) || MODE_WIFI.equals(m) || MODE_AUTO.equals(m) ? m : MODE_IR;
+        String m = prefs.getString(KEY_MODE, MODE_AUTO); // AUTO uses WiFi when connected, IR otherwise
+        return MODE_IR.equals(m) || MODE_WIFI.equals(m) || MODE_AUTO.equals(m) ? m : MODE_AUTO;
     }
 
     private void updateIrChip() {
@@ -2864,6 +2879,7 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
 
     private void showRemotePickerForBrand(String brand, final List<IrProfile> profiles) {
         final float dp = getResources().getDisplayMetrics().density;
+        final List<IrProfile> sortedProfiles = IrBrowserFilter.sortForBrand(profiles);
         LinearLayout layout = new LinearLayout(this);
         layout.setOrientation(LinearLayout.VERTICAL);
         layout.setBackgroundColor(0xFF10141B);
@@ -2886,45 +2902,103 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
         layout.addView(headerTitle);
 
         TextView headerSub = new TextView(this);
-        headerSub.setText(profiles.size() + (profiles.size() == 1 ? " remote map" : " remote maps")
-                + " \u00B7 tap a map to inspect & test Volume +");
+        headerSub.setText(sortedProfiles.size() + (sortedProfiles.size() == 1 ? " remote map" : " remote maps")
+                + " \u00B7 \u2605 starred maps at top work across most " + brand + " TV models");
         headerSub.setTextColor(0xFF9AA6B5);
         headerSub.setTextSize(12.5f);
-        headerSub.setPadding(0, (int) (2 * dp), 0, (int) (10 * dp));
+        headerSub.setPadding(0, (int) (2 * dp), 0, (int) (8 * dp));
         layout.addView(headerSub);
 
-        List<String> titles = new ArrayList<>();
-        List<String> subtitles = new ArrayList<>();
-        String currentId = currentIrProfile().id;
-        for (IrProfile p : profiles) {
-            titles.add((p.id.equals(currentId) ? "\u25CF  " : "") + p.label);
-            StringBuilder line = new StringBuilder();
-            line.append(IrBrowserFilter.protocolSummaryBadge(p)).append(" \u00B7 ");
-            line.append(p.commands.size()).append(" keys \u00B7 ");
-            if (p.status == IrProfile.Status.PHYSICALLY_VERIFIED) {
-                line.append("physically verified");
-            } else if (p.status == IrProfile.Status.CAPTURED_IMPLEMENTED_TESTED) {
-                line.append("capture-backed");
-            } else if (p.status == IrProfile.Status.SOURCED_IMPLEMENTED_TESTED) {
-                line.append("Flipper-IRDB / LIRC");
-            } else {
-                line.append("unverified");
-            }
-            if (IrBrowserFilter.isMixedProtocol(p)) {
-                line.append(" \u00B7 mixed codes");
-            }
-            if (!p.supports("vol_up")) {
-                line.append(" \u00B7 no volume key");
-            }
-            subtitles.add(line.toString());
+        if ("Samsung".equalsIgnoreCase(brand)) {
+            LinearLayout tipCard = new LinearLayout(this);
+            tipCard.setOrientation(LinearLayout.VERTICAL);
+            tipCard.setBackgroundResource(R.drawable.bg_pill_blue);
+            tipCard.setPadding((int) (12 * dp), (int) (8 * dp), (int) (12 * dp), (int) (8 * dp));
+            LinearLayout.LayoutParams tipLp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            tipLp.bottomMargin = (int) (8 * dp);
+            tipCard.setLayoutParams(tipLp);
+            TextView tipTitle = new TextView(this);
+            tipTitle.setText("Have a Samsung UE40J5 / J-Series / K / TU / QLED TV?");
+            tipTitle.setTextColor(0xFF79B8FF);
+            tipTitle.setTextSize(11.5f);
+            tipTitle.setTypeface(null, android.graphics.Typeface.BOLD);
+            tipCard.addView(tipTitle);
+            TextView tipBody = new TextView(this);
+            tipBody.setText("Almost all Samsung TVs share the universal Samsung32 (0x07) IR code set. Pick the top \u2605 Universal & J-Series map below!");
+            tipBody.setTextColor(0xFF9AA6B5);
+            tipBody.setTextSize(10.5f);
+            tipCard.addView(tipBody);
+            layout.addView(tipCard);
         }
+
+        final EditText brandSearch = new EditText(this);
+        brandSearch.setHint("\uD83D\uDD0D  Filter " + brand + " models (e.g. UE40J5, BN59, QLED)…");
+        brandSearch.setHintTextColor(0xFF9AA6B5);
+        brandSearch.setTextColor(0xFFF2F4F8);
+        brandSearch.setTextSize(13f);
+        brandSearch.setSingleLine(true);
+        brandSearch.setBackgroundResource(R.drawable.bg_status_card);
+        brandSearch.setPadding((int) (12 * dp), (int) (9 * dp), (int) (12 * dp), (int) (9 * dp));
+        LinearLayout.LayoutParams bsLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        bsLp.bottomMargin = (int) (8 * dp);
+        brandSearch.setLayoutParams(bsLp);
+        layout.addView(brandSearch);
+
+        final List<String> titles = new ArrayList<>();
+        final List<String> subtitles = new ArrayList<>();
+        final List<IrProfile> shownProfiles = new ArrayList<>();
+        final String currentId = currentIrProfile().id;
 
         ListView list = new ListView(this);
         list.setDivider(null);
         list.setDividerHeight((int) (6 * dp));
-        list.setAdapter(new TwoLineAdapter(titles, subtitles));
+        final TwoLineAdapter adapter = new TwoLineAdapter(titles, subtitles);
+        list.setAdapter(adapter);
         layout.addView(list, new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, (int) (420 * dp)));
+                LinearLayout.LayoutParams.MATCH_PARENT, (int) (360 * dp)));
+
+        final Runnable refillBrand = () -> {
+            String q = brandSearch.getText().toString().trim().toLowerCase(Locale.ROOT);
+            titles.clear();
+            subtitles.clear();
+            shownProfiles.clear();
+            for (IrProfile p : sortedProfiles) {
+                if (!q.isEmpty() && !IrBrowserFilter.matchesQuery(p, q)) continue;
+                shownProfiles.add(p);
+                titles.add((p.id.equals(currentId) ? "\u25CF  " : "") + IrBrowserFilter.displayTitle(p));
+                StringBuilder line = new StringBuilder();
+                line.append(IrBrowserFilter.protocolSummaryBadge(p)).append(" \u00B7 ");
+                line.append(p.commands.size()).append(" keys \u00B7 ");
+                if (IrBrowserFilter.isFeaturedMap(p)) {
+                    line.append("recommended universal map");
+                } else if (p.status == IrProfile.Status.PHYSICALLY_VERIFIED) {
+                    line.append("physically verified");
+                } else if (p.status == IrProfile.Status.CAPTURED_IMPLEMENTED_TESTED) {
+                    line.append("capture-backed");
+                } else if (p.status == IrProfile.Status.SOURCED_IMPLEMENTED_TESTED) {
+                    line.append("Flipper-IRDB / LIRC");
+                } else {
+                    line.append("unverified");
+                }
+                if (IrBrowserFilter.isMixedProtocol(p)) {
+                    line.append(" \u00B7 mixed codes");
+                }
+                if (!p.supports("vol_up")) {
+                    line.append(" \u00B7 no volume key");
+                }
+                subtitles.add(line.toString());
+            }
+            adapter.notifyDataSetChanged();
+        };
+        refillBrand.run();
+
+        brandSearch.addTextChangedListener(new android.text.TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int a, int b, int c) { }
+            @Override public void onTextChanged(CharSequence s, int a, int b, int c) { refillBrand.run(); }
+            @Override public void afterTextChanged(android.text.Editable s) { }
+        });
 
         final AlertDialog dialog = new AlertDialog.Builder(this)
                 .setView(layout)
@@ -2934,8 +3008,10 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
             showRemotePicker();
         });
         list.setOnItemClickListener((parent, view, position, id) -> {
-            dialog.dismiss();
-            chooseProfile(profiles.get(position));
+            if (position >= 0 && position < shownProfiles.size()) {
+                dialog.dismiss();
+                chooseProfile(shownProfiles.get(position));
+            }
         });
         styleDarkDialog(dialog);
         dialog.show();
@@ -3622,11 +3698,19 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
         if (mac != null) {
             prefs.edit().putString(KEY_MAC, mac).apply();
         }
+        if (MODE_IR.equals(currentMode())) {
+            prefs.edit().putString(KEY_MODE, MODE_AUTO).apply();
+        }
+        updateModeButton();
         String host = connectedHost != null ? connectedHost : prefs.getString(KEY_HOST, "?");
         deviceLine1.setText("Android TV");
         deviceLine2.setText(host + "  •  linked");
         statusText.setText("✓ Connected to Android TV");
         btnConnect.setText("RECONNECT");
+        if (btnScan != null) {
+            btnScan.setText("PAIRED");
+        }
+        updateReadyBadge("READY", COLOR_OK);
         tintDot(COLOR_OK);
         deviceLine1.setTag("atv");
         refreshIrKeyAvailability();
