@@ -1,12 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">U-Mote</string>
-    <string name="welcome_title">One remote. More control.</string>
-    <string name="welcome_tagline">U-Mote controls your TV directly from your phone.</string>
-    <string name="welcome_body">No account, no sign-in, no API keys, and no cloud service. Compatible TVs can be discovered automatically on your Wi-Fi. If your phone has an infrared blaster, you can control a TV without any network at all.</string>
-    <string name="welcome_find_tv">FIND MY TV</string>
-    <string name="welcome_find_tv_hint">Searches your Wi-Fi for Android TV / Google TV, Amazon Fire TV, Roku and Vestel-built TVs.</string>
-    <string name="welcome_use_ir">USE INFRARED</string>
-    <string name="welcome_ir_hint">Works without Wi-Fi. Needs a phone with a built-in infrared transmitter.</string>
-    <string name="welcome_skip">Explore on my own</string>
+    <string name="welcome_title">Let\'s set up your TV</string>
+    <string name="welcome_tagline">One universal remote for Infrared and Wi-Fi Smart TVs — no account, no cloud.</string>
+    <string name="welcome_body">Choose how you want to control your TV below. You can switch between Infrared and Wi-Fi or add more TVs at any time.</string>
+    <string name="welcome_find_tv">SCAN WI-FI FOR MY TV</string>
+    <string name="welcome_find_tv_hint">Finds Android TV / Google TV, Samsung, LG webOS, Sony Bravia, Fire TV, Roku &amp; JVC / Vestel TVs on your Wi-Fi.</string>
+    <string name="welcome_use_ir">CHOOSE TV BRAND (INFRARED)</string>
+    <string name="welcome_ir_hint">397 IR maps across 117 brands. Tests Volume + safely before saving.</string>
+    <string name="welcome_skip">Skip setup for now — open remote</string>
 </resources>

@@ -1,6 +1,6 @@
 {
-  "version_code": 13,
-  "version_name": "2.3.2",
-  "download_url": "https://github.com/DLinacre/u-mote/releases/download/v2.3.2/U-Mote.apk",
-  "notes": "U-Mote 2.3.2 fixes a startup layout inflation crash (StatusPillButton missing android:layout_width) and builds the release APK via the full Gradle 9.6.0 + Android SDK 37 pipeline. Aligns the main remote screen and dialogs 1:1 with the website screenshots (top brand bar with U-MOTE remote badge, IR pill and gear button; hero status card with READY pill and inline red POWER + blue FIND TV buttons; circular D-pad ring with white OK button; vertical VOL/CH capsule rockers; 3x4 number pad; and REMOTES / MORE KEYS / DEVICES bottom dock). Includes TRANSMIT_IR permission + ±4 kHz / 38 kHz carrier fallback, Vestel/JVC/TiVo :56789/apps/SmartCenter + :56791/apps/vr/remote fallback with HTTP 403 Virtual Remote guidance, Roku HTTP 403 guidance, Samsung WS :8001 fallback, and Android TV automatic pairing fallback."
+  "version_code": 14,
+  "version_name": "2.3.3",
+  "download_url": "https://github.com/DLinacre/u-mote/releases/download/v2.3.3/U-Mote.apk",
+  "notes": "U-Mote 2.3.3 introduces a Guided Startup Setup Wizard that automatically checks your phone's IR blaster and Wi-Fi capabilities on launch, walks you through 1-tap Wi-Fi Smart TV discovery, direct Manual IP entry (with pre-filled local subnet prefix and TV brand selector), or 1-tap Infrared brand selection with quick-pick brand chips and harmless Volume + verification. Keeps all remote keys crisp at 100% opacity with smooth hardware ripple feedback, upgrades MORE KEYS and DEVICES modals to dark obsidian cards, and builds the release APK via Gradle 9.6.0 + Android SDK 37."
 }
