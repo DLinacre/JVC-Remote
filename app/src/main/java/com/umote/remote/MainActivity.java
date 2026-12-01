@@ -78,6 +78,8 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
     private static final String KEY_FIRST_RUN_DONE = "first_run_done";
     private static final String KEY_UPDATE_DISMISSED = "update_dismissed";
     private static final String KEY_MODE = "mode";
+    private static final String KEY_LAYOUT_MODE = "layout_mode";
+    private static final String KEY_THEME = "theme_id";
 
     private static final String MODE_AUTO = "auto";
     private static final String MODE_IR = "ir";
@@ -113,15 +115,25 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
     private boolean suppressNextClick;
 
     private SharedPreferences prefs;
+    private CertStore certStore;
+    private SecureTokenStore tokenStore;
     private AndroidTvClient atvClient;
     private VestelClient vestelClient;
     private RokuClient rokuClient;
     private FireTvClient fireTvClient;
+    private SamsungTizenClient samsungClient;
+    private LgWebOsClient lgClient;
+    private SonyBraviaClient sonyClient;
     private DeviceStore deviceStore;
+    private MacroStore macroStore;
+    private RecentActionsStore recentActionsStore;
+    private RemoteLayoutMode currentLayoutMode = RemoteLayoutMode.STANDARD;
+    private ThemeManager.Theme currentTheme = ThemeManager.Theme.OBSIDIAN;
     private String activeDeviceId;
     private IrTransmitter irTx;
-    private volatile String connectedKind = null;   // null | "vestel" | "atv" | "roku" | "firetv"
+    private volatile String connectedKind = null;   // null | "vestel" | "atv" | "roku" | "firetv" | "samsung" | "lg" | "sony"
     private static final int REQUEST_LOCAL_NETWORK = 407;
+    private static final int REQUEST_VOICE_RECOGNITION = 408;
     private Runnable pendingNetworkAction;
     private volatile String connectedHost = null;
     private String pendingPairingHost = null;
@@ -129,13 +141,22 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
 
     private ImageView statusDot;
     private TextView irChip;
+    private TextView readyBadge;
     private TextView deviceLine1;
     private TextView deviceLine2;
     private TextView statusText;
+    private TextView textInputHint;
     private EditText inputIp;
     private Button btnConnect;
+    private Button btnScan;
     private Button btnMode;
+    private Button btnLayoutMode;
+    private Button btnToggleToolsPill;
+    private View panelConnectionTools;
     private SeekBar seekVolume;
+    private float lastTouchX;
+    private float lastTouchY;
+    private boolean touchMoved;
 
     /** Centre of the relative volume slider; it is not a TV volume reading. */
     private static final int VOLUME_NUDGE_CENTER = 10;
@@ -146,19 +167,37 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
         setContentView(R.layout.activity_main);
 
         prefs = getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        LocalNetwork.setPermissionChecker(this::hasLocalNetworkAccess);
 
+        certStore = new CertStore(this);
+        tokenStore = new SecureTokenStore(this);
         atvClient = new AndroidTvClient(this, this);
+        samsungClient = new SamsungTizenClient(certStore, tokenStore);
+        lgClient = new LgWebOsClient(certStore, tokenStore);
+        sonyClient = new SonyBraviaClient(tokenStore);
         irTx = new IrTransmitter(this);
         deviceStore = new DeviceStore(this);
+        macroStore = new MacroStore(this);
+        recentActionsStore = new RecentActionsStore(this);
         activeDeviceId = prefs.getString(KEY_ACTIVE_DEVICE, null);
+        currentTheme = ThemeManager.Theme.fromId(prefs.getString(KEY_THEME, null));
+        try {
+            currentLayoutMode = RemoteLayoutMode.valueOf(
+                    prefs.getString(KEY_LAYOUT_MODE, RemoteLayoutMode.STANDARD.name()));
+        } catch (IllegalArgumentException ignored) {
+            currentLayoutMode = RemoteLayoutMode.STANDARD;
+        }
         loadUniversalDatabase();
         migrateLegacyIrProfile();
 
         bindViews();
         wireRemoteButtons();
         wireUtilityButtons();
+        wireTouchpadSurface();
+        applyTheme(currentTheme);
         updateIrChip();
         updateModeButton();
+        applyLayoutMode(currentLayoutMode);
         refreshIrKeyAvailability();
 
         // A relative nudge, not a volume state: U-Mote cannot read TV volume over
@@ -207,9 +246,7 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
 
         // Sideload build — silently check for a newer release on every launch.
         checkForUpdates(false);
-
-        // First run only: detect IR and offer a one-tap guided test (never auto-confirms).
-        ui.postDelayed(this::maybeShowFirstRunSetup, 350);
+        markFirstRunDone();
     }
 
     @Override
@@ -222,6 +259,9 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
     protected void onDestroy() {
         stopRepeat();
         atvClient.shutdown();
+        if (samsungClient != null) samsungClient.close();
+        if (lgClient != null) lgClient.close();
+        if (fireTvClient != null) fireTvClient.disconnect();
         worker.shutdownNow();
         super.onDestroy();
     }
@@ -231,12 +271,18 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
     private void bindViews() {
         statusDot = findViewById(R.id.statusDot);
         irChip = findViewById(R.id.irChip);
+        readyBadge = findViewById(R.id.readyBadge);
         deviceLine1 = findViewById(R.id.deviceLine1);
         deviceLine2 = findViewById(R.id.deviceLine2);
         statusText = findViewById(R.id.statusText);
+        textInputHint = findViewById(R.id.textInputHint);
         inputIp = findViewById(R.id.inputIp);
         btnConnect = findViewById(R.id.btnConnect);
+        btnScan = findViewById(R.id.btnScan);
         btnMode = findViewById(R.id.btnMode);
+        btnLayoutMode = findViewById(R.id.btnLayoutMode);
+        btnToggleToolsPill = findViewById(R.id.btnToggleToolsPill);
+        panelConnectionTools = findViewById(R.id.panelConnectionTools);
         seekVolume = findViewById(R.id.seekVolume);
     }
 
@@ -328,6 +374,80 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
         findViewById(R.id.btnDevices).setOnClickListener(v -> showDevices());
         btnMode.setOnClickListener(v -> cycleModeTapped());
         findViewById(R.id.btnDiagnostics).setOnClickListener(v -> showDiagnostics());
+        if (btnLayoutMode != null) {
+            btnLayoutMode.setOnClickListener(v -> showLayoutModeDialog());
+        }
+        View btnMacros = findViewById(R.id.btnMacros);
+        if (btnMacros != null) {
+            btnMacros.setOnClickListener(v -> showMacrosDialog());
+        }
+        View btnVoice = findViewById(R.id.btnVoice);
+        if (btnVoice != null) {
+            btnVoice.setOnClickListener(v -> startVoiceInput());
+        }
+        View btnTheme = findViewById(R.id.btnTheme);
+        if (btnTheme != null) {
+            btnTheme.setOnClickListener(v -> showThemeDialog());
+        }
+        View btnToggleTools = findViewById(R.id.btnToggleTools);
+        if (btnToggleTools != null) {
+            btnToggleTools.setOnClickListener(v -> toggleToolsDrawer(null));
+        }
+        if (btnToggleToolsPill != null) {
+            btnToggleToolsPill.setOnClickListener(v -> toggleToolsDrawer(null));
+        }
+    }
+
+    private void toggleToolsDrawer(Boolean forceOpen) {
+        if (panelConnectionTools == null) return;
+        boolean show = forceOpen != null
+                ? forceOpen
+                : panelConnectionTools.getVisibility() != View.VISIBLE;
+        panelConnectionTools.setVisibility(show ? View.VISIBLE : View.GONE);
+        if (btnToggleToolsPill != null) {
+            btnToggleToolsPill.setText(show ? "HIDE \u25B4" : "TOOLS \u25BE");
+        }
+        applyLayoutMode(currentLayoutMode);
+    }
+
+    private void wireTouchpadSurface() {
+        View surface = findViewById(R.id.touchpadSurface);
+        if (surface == null) return;
+        surface.setOnTouchListener((v, event) -> {
+            if (!hasLocalNetworkAccess()) {
+                withLocalNetworkAccess(() -> { });
+                return true;
+            }
+            if (!"lg".equals(connectedKind) || lgClient == null || !lgClient.isPointerSocketReady()) {
+                return false;
+            }
+            switch (event.getActionMasked()) {
+                case MotionEvent.ACTION_DOWN:
+                    lastTouchX = event.getX();
+                    lastTouchY = event.getY();
+                    touchMoved = false;
+                    return true;
+                case MotionEvent.ACTION_MOVE: {
+                    int dx = Math.round(event.getX() - lastTouchX);
+                    int dy = Math.round(event.getY() - lastTouchY);
+                    if (Math.abs(dx) >= 2 || Math.abs(dy) >= 2) {
+                        touchMoved = true;
+                        lastTouchX = event.getX();
+                        lastTouchY = event.getY();
+                        worker.execute(() -> lgClient.movePointer(dx, dy));
+                    }
+                    return true;
+                }
+                case MotionEvent.ACTION_UP:
+                    if (!touchMoved) {
+                        tapFeedback(v);
+                        worker.execute(() -> lgClient.clickPointer());
+                    }
+                    return true;
+                default:
+                    return false;
+            }
+        });
     }
 
     private static void tapFeedback(View view) {
@@ -426,28 +546,125 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
                     updateConnectedUi(host, title, host);
                     tintDot(COLOR_OK);
                 });
+            } else if ("samsung".equals(resolvedKind)) {
+                postStatus("Connecting to Samsung Tizen TV… Accept 'U-Mote' on the TV if prompted.",
+                        COLOR_BUSY, true, null);
+                samsungClient.configure(host, SamsungTizenClient.PORT_WSS, true);
+                if (!samsungClient.connectOrPair(true)) {
+                    // Fallback to plain WS 8001 on older Tizen models
+                    samsungClient.configure(host, SamsungTizenClient.PORT_WS, false);
+                    if (!samsungClient.connectOrPair(true)) {
+                        postStatus(samsungClient.lastError(), COLOR_BAD, false, null);
+                        return;
+                    }
+                }
+                connectedKind = "samsung";
+                connectedHost = host;
+                if (!samsungClient.getMacAddress().isEmpty()) {
+                    prefs.edit().putString(KEY_MAC, samsungClient.getMacAddress()).apply();
+                }
+                String model = samsungClient.getModelName();
+                String title = model == null || model.isEmpty()
+                        ? "Samsung Smart TV" : "Samsung TV (" + model + ")";
+                persistDevice(host, "samsung", title);
+                postStatus("Connected — " + title, COLOR_OK, true, () -> {
+                    updateConnectedUi(host, title, host);
+                    tintDot(COLOR_OK);
+                });
+            } else if ("lg".equals(resolvedKind)) {
+                postStatus("Connecting to LG webOS TV… Accept the pairing prompt on the TV if shown.",
+                        COLOR_BUSY, true, null);
+                lgClient.configure(host, LgWebOsClient.PORT_WSS, true);
+                if (!lgClient.connectOrPair(true)) {
+                    // Fallback to plain WS 3000 on older webOS firmware
+                    lgClient.configure(host, LgWebOsClient.PORT_WS, false);
+                    if (!lgClient.connectOrPair(true)) {
+                        postStatus(lgClient.lastError(), COLOR_BAD, false, null);
+                        return;
+                    }
+                }
+                connectedKind = "lg";
+                connectedHost = host;
+                String title = "LG webOS TV";
+                persistDevice(host, "lg", title);
+                postStatus("Connected — " + title, COLOR_OK, true, () -> {
+                    updateConnectedUi(host, title, host);
+                    tintDot(COLOR_OK);
+                });
+            } else if ("sony".equals(resolvedKind)) {
+                sonyClient.configure(host, SonyBraviaClient.DEFAULT_PORT);
+                connectedKind = "sony";
+                connectedHost = host;
+                try {
+                    SonyBraviaClient.SystemInfo info = sonyClient.fetchSystemInformation();
+                    if (!info.macAddr.isEmpty()) {
+                        prefs.edit().putString(KEY_MAC, info.macAddr).apply();
+                    }
+                    sonyClient.refreshRemoteControllerInfo();
+                    String title = info.model.isEmpty() ? "Sony BRAVIA" : "Sony BRAVIA (" + info.model + ")";
+                    persistDevice(host, "sony", title);
+                    postStatus("Connected — " + title, COLOR_OK, true, () -> {
+                        updateConnectedUi(host, title, host);
+                        tintDot(COLOR_OK);
+                        if (!sonyClient.hasPsk()) {
+                            showSonyPskDialog(host);
+                        }
+                    });
+                } catch (IOException e) {
+                    persistDevice(host, "sony", "Sony BRAVIA");
+                    postStatus(sonyClient.lastError().isEmpty() ? e.getMessage() : sonyClient.lastError(),
+                            COLOR_BUSY, false, () -> {
+                                updateConnectedUi(host, "Sony BRAVIA (PSK required)", host);
+                                showSonyPskDialog(host);
+                            });
+                }
             } else { // atv
                 connectedHost = host;
+                pendingPairingHost = host;
                 connectedKind = "atv";
                 persistDevice(host, "atv", prefs.getString(KEY_NAME, null));
-                atvClient.connect(host); // callbacks update the UI
+                atvClient.connect(host); // callbacks update the UI (or auto-start pairing if unpaired)
             }
         });
     }
 
-    /** Probe well-known ports; returns "atv", "vestel", "roku", "firetv" or null. */
+    /** Probe well-known ports; returns "atv", "samsung", "lg", "sony", "vestel", "roku", "firetv" or null. */
     private String detectKind(String host) {
-        if (isPortOpen(host, 6466)) {
-            return "atv"; // Android TV Remote v2 remote service
+        if (isPortOpen(host, 6466) || isPortOpen(host, 6467)) {
+            return "atv"; // Android TV Remote v2 remote/pairing service
         }
-        if (isPortOpen(host, 56791) || isPortOpen(host, 56792)) {
-            return "vestel"; // Vestel SmartCenter remote service
+        if (isPortOpen(host, SamsungTizenClient.PORT_WSS)
+                || isPortOpen(host, SamsungTizenClient.PORT_WS)) {
+            try {
+                SamsungTizenClient.fetchDeviceInfo(host, SamsungTizenClient.PORT_WS);
+                return "samsung";
+            } catch (IOException ignored) { }
+        }
+        if (isPortOpen(host, LgWebOsClient.PORT_WSS)
+                || isPortOpen(host, LgWebOsClient.PORT_WS)) {
+            return "lg"; // LG webOS SSAP
+        }
+        if (isPortOpen(host, 56791) || isPortOpen(host, 56789)
+                || isPortOpen(host, 56792) || isPortOpen(host, 56790)) {
+            return "vestel"; // Vestel / JVC / TiVo OS SmartCenter remote service
         }
         if (isPortOpen(host, RokuClient.PORT)) {
             return "roku"; // Roku ECP; verified by connect() before being trusted
         }
         if (isPortOpen(host, FireTvClient.DEFAULT_PORT)) {
             return "firetv"; // Fire OS network ADB; handshake proves it is really ADB
+        }
+        if (isPortOpen(host, SonyBraviaClient.DEFAULT_PORT)) {
+            try {
+                SonyBraviaClient probe = new SonyBraviaClient(tokenStore);
+                probe.configure(host, SonyBraviaClient.DEFAULT_PORT);
+                probe.fetchSystemInformation();
+                return "sony";
+            } catch (IOException e) {
+                if (e.getMessage() != null && e.getMessage().contains("Sony")) {
+                    return "sony";
+                }
+            }
         }
         return null;
     }
@@ -491,15 +708,32 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
 
     private void updateConnectedUi(String host, String title, String subtitle) {
         deviceLine1.setText(title);
-        deviceLine2.setText(subtitle + "  •  ready");
+        deviceLine2.setText(subtitle + "  \u00B7  ready");
         btnConnect.setText("RECONNECT");
+        if (btnScan != null) {
+            btnScan.setText("PAIRED");
+        }
+        updateReadyBadge("READY", COLOR_OK);
         refreshIrKeyAvailability();
+    }
+
+    private void updateReadyBadge(String text, int textColor) {
+        if (readyBadge == null) return;
+        readyBadge.setText(text);
+        readyBadge.setTextColor(textColor);
     }
 
     private void setStatus(String message, int dotColor, boolean busy) {
         deviceLine2.setText(message);
         tintDot(dotColor);
         statusText.setText(message);
+        if (busy) {
+            updateReadyBadge("BUSY", COLOR_BUSY);
+        } else if (dotColor == COLOR_OK) {
+            updateReadyBadge("READY", COLOR_OK);
+        } else if (dotColor == COLOR_BAD) {
+            updateReadyBadge("CHECK", COLOR_BAD);
+        }
     }
 
     private void postStatus(String message, int dotColor, boolean busy, Runnable extra) {
@@ -607,9 +841,31 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
             result = rokuClient.sendKey(action) ? SendResult.OK : SendResult.FAIL;
         } else if (useWifi && "firetv".equals(connectedKind) && fireTvClient != null) {
             result = fireTvClient.sendKey(action) ? SendResult.OK : SendResult.FAIL;
+        } else if (useWifi && "samsung".equals(connectedKind) && samsungClient != null) {
+            if (!samsungClient.supportsAction(action)) {
+                result = SendResult.UNSUPPORTED;
+            } else {
+                result = samsungClient.sendAction(action) ? SendResult.OK : SendResult.FAIL;
+            }
+        } else if (useWifi && "lg".equals(connectedKind) && lgClient != null) {
+            if (!lgClient.supportsAction(action)) {
+                result = SendResult.UNSUPPORTED;
+            } else {
+                result = lgClient.sendAction(action) ? SendResult.OK : SendResult.FAIL;
+            }
+        } else if (useWifi && "sony".equals(connectedKind) && sonyClient != null) {
+            if (!sonyClient.supportsAction(action)) {
+                result = SendResult.UNSUPPORTED;
+            } else {
+                result = sonyClient.sendAction(action) ? SendResult.OK : SendResult.FAIL;
+            }
         } else {
             result = sendIr(action);
             viaIr = true;
+        }
+
+        if (result == SendResult.OK && recentActionsStore != null) {
+            recentActionsStore.recordAction(action);
         }
 
         if (announce) {
@@ -629,7 +885,10 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
                     color = COLOR_BAD;
                     break;
                 default:
-                    message = "\u2717 " + label + " — not sent" + (viaIr ? " (IR)" : "");
+                    String detail = lastSendFailureDetail(viaIr);
+                    message = "\u2717 " + label + " — " + (detail != null && !detail.isEmpty()
+                            ? detail
+                            : ("not sent" + (viaIr ? " (IR)" : "")));
                     color = COLOR_BAD;
             }
             postStatus(message, color, false, null);
@@ -637,7 +896,35 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
         return result;
     }
 
+    private String lastSendFailureDetail(boolean viaIr) {
+        if (viaIr) {
+            return irTx != null ? irTx.lastDetail() : null;
+        }
+        if ("vestel".equals(connectedKind) && vestelClient != null) {
+            return vestelClient.lastError();
+        }
+        if ("roku".equals(connectedKind) && rokuClient != null) {
+            return rokuClient.lastError();
+        }
+        if ("samsung".equals(connectedKind) && samsungClient != null) {
+            return samsungClient.lastError();
+        }
+        if ("lg".equals(connectedKind) && lgClient != null) {
+            return lgClient.lastError();
+        }
+        if ("sony".equals(connectedKind) && sonyClient != null) {
+            return sonyClient.lastError();
+        }
+        if ("firetv".equals(connectedKind) && fireTvClient != null) {
+            return fireTvClient.failureHint();
+        }
+        return null;
+    }
+
     private boolean sendApp(String app) {
+        if (!hasLocalNetworkAccess()) {
+            return false;
+        }
         if ("roku".equals(connectedKind) && rokuClient != null) {
             // Only channels the Roku itself listed are launched, by their real id.
             return rokuClient.launchApp(app);
@@ -652,8 +939,16 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
             String link = "netflix".equals(app)
                     ? "market://launch?id=com.netflix.ninja"
                     : "market://launch?id=com.google.android.youtube.tv";
-            atvClient.launchApp(link);
-            return true;
+            return atvClient.launchAppNow(link);
+        }
+        if ("samsung".equals(connectedKind) && samsungClient != null) {
+            return samsungClient.launchApp(app);
+        }
+        if ("lg".equals(connectedKind) && lgClient != null) {
+            return lgClient.launchApp(app);
+        }
+        if ("sony".equals(connectedKind) && sonyClient != null) {
+            return sonyClient.launchApp(app);
         }
         return false; // IR can't launch apps
     }
@@ -691,35 +986,74 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
     }
 
     private void sendTypedText() {
-        EditText input = findViewById(R.id.inputText);
-        String text = input.getText().toString();
+        final EditText input = findViewById(R.id.inputText);
+        final String text = input.getText().toString();
         if (text.isEmpty()) {
             return;
         }
-        if ("roku".equals(connectedKind) && rokuClient != null && rokuClient.isConnected()) {
-            worker.execute(() -> {
-                boolean ok = rokuClient.sendLiteral(text);
-                postStatus(ok ? "✓ Text sent to Roku" : "Text was not accepted by the Roku",
-                        ok ? COLOR_OK : COLOR_BAD, false, null);
+        if (!hasLocalNetworkAccess()) {
+            postStatus("Local network permission is required to send text over WiFi",
+                    COLOR_BAD, false, null);
+            withLocalNetworkAccess(this::sendTypedText);
+            return;
+        }
+        if (!isWifiActive() || connectedKind == null) {
+            setStatus("Connect to a WiFi TV that supports text entry first", COLOR_BAD, false);
+            return;
+        }
+        TextInputValidator.ValidationResult validation =
+                TextInputValidator.validate(connectedKind, text);
+        if (!validation.valid) {
+            // Do NOT clear input.getText() when validation fails!
+            setStatus(validation.message, COLOR_BAD, false);
+            Toast.makeText(this, validation.message, Toast.LENGTH_LONG).show();
+            return;
+        }
+        final String kind = connectedKind;
+        worker.execute(() -> {
+            boolean ok;
+            String failDetail;
+            switch (kind) {
+                case "atv":
+                    ok = atvClient.sendTextNow(text);
+                    failDetail = "Android TV did not accept the text (session disconnected)";
+                    break;
+                case "roku":
+                    ok = rokuClient != null && rokuClient.isConnected() && rokuClient.sendLiteral(text);
+                    failDetail = "Text was not accepted by the Roku";
+                    break;
+                case "firetv":
+                    ok = fireTvClient != null && fireTvClient.sendText(text);
+                    failDetail = "Fire TV did not accept the text";
+                    break;
+                case "samsung":
+                    ok = samsungClient != null && samsungClient.sendText(text);
+                    failDetail = samsungClient != null && !samsungClient.lastError().isEmpty()
+                            ? samsungClient.lastError() : "Samsung TV did not accept the text";
+                    break;
+                case "lg":
+                    ok = lgClient != null && lgClient.sendText(text);
+                    failDetail = lgClient != null && !lgClient.lastError().isEmpty()
+                            ? lgClient.lastError() : "LG webOS TV did not accept the text";
+                    break;
+                case "sony":
+                    ok = sonyClient != null && sonyClient.sendText(text);
+                    failDetail = sonyClient != null && !sonyClient.lastError().isEmpty()
+                            ? sonyClient.lastError() : "Sony BRAVIA did not accept the text";
+                    break;
+                default:
+                    ok = false;
+                    failDetail = "Text entry is not supported for this TV";
+                    break;
+            }
+            final boolean sentOk = ok;
+            final String finalMsg = sentOk ? "\u2713 Text sent to TV" : "\u2717 " + failDetail;
+            postStatus(finalMsg, sentOk ? COLOR_OK : COLOR_BAD, false, () -> {
+                if (sentOk) {
+                    input.setText("");
+                }
             });
-            input.setText("");
-            return;
-        }
-        if ("firetv".equals(connectedKind) && fireTvClient != null) {
-            worker.execute(() -> {
-                boolean ok = fireTvClient.sendText(text);
-                postStatus(ok ? "\u2713 Text sent" : "Fire TV did not accept the text",
-                        ok ? COLOR_OK : COLOR_BAD, false, null);
-            });
-            return;
-        }
-        if (!"atv".equals(connectedKind) || !atvClient.isConnected()) {
-            Toast.makeText(this, "Text input works on Android TV and Roku", Toast.LENGTH_SHORT).show();
-            return;
-        }
-        atvClient.sendText(text);
-        input.setText("");
-        statusText.setText("✓ Text sent to TV");
+        });
     }
 
     // ---------------- scan / pair / wol / forget ----------------
@@ -733,10 +1067,12 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
     }
 
     /**
-     * Android 17 (API 37) makes local-network access a runtime permission. The
-     * app targets API 34 today, so this is a no-op on every current release, but
-     * asking at the moment of use keeps discovery working if the target is
-     * raised. There is no prompt on older Android versions.
+     * Android 17 (API 37) enforces {@code android.permission.ACCESS_LOCAL_NETWORK}
+     * as a runtime permission. U-Mote targets API 37 and gates every local-network
+     * operation (discovery, connect, pairing, button presses, volume, app launch,
+     * text entry, touchpad, and Wake-on-LAN) through this check and
+     * {@link LocalNetwork#requirePermission()}. Infrared remains completely
+     * independent of network permission.
      */
     private boolean hasLocalNetworkAccess() {
         if (Build.VERSION.SDK_INT < 37) return true;
@@ -840,21 +1176,29 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
     }
 
     private void showDeviceActions(AlertDialog parent, DeviceStore.Entry entry) {
-        String[] actions = {"Rename TV", "Set room", "Forget this TV"};
+        String favLabel = entry.favourite ? "Remove from Favourites (\u2605)" : "Mark as Favourite (\u2606)";
+        String[] actions = {favLabel, "Rename TV", "Set room", "Forget this TV"};
         new AlertDialog.Builder(this)
                 .setTitle(entry.title())
                 .setItems(actions, (d, which) -> {
-                    if (which == 0 || which == 1) {
+                    if (which == 0) {
+                        deviceStore.toggleFavourite(entry.id);
+                        parent.dismiss();
+                        showDevices();
+                        return;
+                    }
+                    if (which == 1 || which == 2) {
+                        final boolean isRename = which == 1;
                         EditText input = new EditText(this);
                         input.setSingleLine(true);
-                        input.setText(which == 0 ? entry.name : entry.room);
-                        input.setHint(which == 0 ? "e.g. Living room TV" : "e.g. Lounge");
+                        input.setText(isRename ? entry.name : entry.room);
+                        input.setHint(isRename ? "e.g. Living room TV" : "e.g. Lounge");
                         new AlertDialog.Builder(this)
-                                .setTitle(which == 0 ? "Rename TV" : "Room")
+                                .setTitle(isRename ? "Rename TV" : "Room")
                                 .setView(input)
                                 .setPositiveButton("Save", (bd, bw) -> {
                                     String value = input.getText().toString().trim();
-                                    if (which == 0) deviceStore.rename(entry.id, value);
+                                    if (isRename) deviceStore.rename(entry.id, value);
                                     else deviceStore.setRoom(entry.id, value);
                                     parent.dismiss();
                                     showDevices();
@@ -865,11 +1209,16 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
                     }
                     new AlertDialog.Builder(this)
                             .setTitle("Forget " + entry.title() + "?")
-                            .setMessage("This removes the saved TV and its pinned certificate. "
+                            .setMessage("This removes the saved TV and its pinned certificate/token. "
                                     + "The TV itself is not changed. You can pair it again later.")
                             .setPositiveButton("Forget", (fd, fw) -> {
                                 deviceStore.remove(entry.id);
                                 atvClient.clearPin(entry.host);
+                                if (tokenStore != null) {
+                                    tokenStore.clearSecret(SamsungTizenClient.SECRET_KIND, entry.host);
+                                    tokenStore.clearSecret(LgWebOsClient.SECRET_KIND, entry.host);
+                                    tokenStore.clearSecret(SonyBraviaClient.SECRET_KIND, entry.host);
+                                }
                                 if (entry.id.equals(activeDeviceId)) {
                                     forgetTapped();
                                 }
@@ -885,107 +1234,208 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
 
     /** Friendly fallback that always offers a next step instead of a dead end. */
     private void showNotFoundDialog() {
-        String[] choices = {
-                "Scan again",
-                "Use infrared instead",
-                "Enter my TV's IP address",
-                "Troubleshooting"
-        };
-        new AlertDialog.Builder(this)
-                .setTitle("We couldn't find your TV.")
-                .setMessage("This doesn't mean your TV is unsupported. Make sure it is switched "
-                        + "on and joined to the same Wi-Fi network as this phone (guest networks "
-                        + "and isolated Wi-Fi often block discovery).")
-                .setItems(choices, (d, which) -> {
-                    switch (which) {
-                        case 0:
-                            scanTapped();
-                            break;
-                        case 1:
-                            prefs.edit().putString(KEY_MODE, MODE_IR).apply();
-                            updateModeButton();
-                            if (irAvailable()) {
-                                maybeShowIrSetup();
-                            } else {
-                                showNoIrDialog();
-                            }
-                            break;
-                        case 2:
-                            inputIp.requestFocus();
-                            Toast.makeText(this, "Find the address in the TV's Network settings",
-                                    Toast.LENGTH_LONG).show();
-                            break;
-                        default:
-                            showTroubleshootingDialog();
-                    }
-                })
-                .setNegativeButton("Close", null)
-                .show();
-    }
-
-    private void showTroubleshootingDialog() {
-        new AlertDialog.Builder(this)
-                .setTitle("Troubleshooting")
-                .setMessage("1. Put the phone and TV on the same normal Wi-Fi network.\n\n"
-                        + "2. Android TV / Google TV: keep the TV awake and accept the pairing "
-                        + "code when it appears.\n\n"
-                        + "3. Roku: Settings → System → Advanced → Control by mobile apps must "
-                        + "allow network access.\n\n"
-                        + "4. Vestel-built TV: enable the TV's mobile-app / remote control setting.\n\n"
-                        + "5. Fire TV: Settings > My Fire TV > Developer Options > ADB debugging "
-                        + "must be on. Choose Always allow when the TV asks.\n\n"
-                        + "6. Some routers block multicast discovery. Enter the TV's IP address "
-                        + "manually instead — the address is in the TV's Network / About screen.\n\n"
-                        + "7. If the TV has no network control, use infrared on a phone with an "
-                        + "IR blaster.")
-                .setPositiveButton("Try scan again", (d, w) -> scanTapped())
-                .setNegativeButton("Close", null)
-                .show();
+        showFindTvDialog(new ArrayList<>());
     }
 
     private void showDevicePicker(List<DiscoveryManager.Device> devices) {
-        if (devices.isEmpty()) {
-            showNotFoundDialog();
-            return;
-        }
-        List<String> labels = new ArrayList<>();
-        for (DiscoveryManager.Device d : devices) {
-            labels.add(d.detailLine());
-        }
-        ListView list = new ListView(this);
-        list.setAdapter(new ArrayAdapter<>(this, android.R.layout.simple_list_item_1, labels));
+        showFindTvDialog(devices);
+    }
 
-        AlertDialog dialog = new AlertDialog.Builder(this)
-                .setTitle("Found " + devices.size() + " device(s)")
-                .setView(list)
-                .setNegativeButton("Cancel", null)
-                .show();
-        list.setOnItemClickListener((parent, view, position, id) -> {
-            DiscoveryManager.Device d = devices.get(position);
-            StringBuilder detail = new StringBuilder(d.kindLabel());
-            detail.append("\n").append(d.host);
-            if (d.method != null) detail.append("\n\nControl: ").append(d.method);
-            if (d.requirement != null) detail.append("\n\nBefore connecting: ").append(d.requirement);
-            if (d.evidence != null) detail.append("\n\nFound because: ").append(d.evidence);
-            new AlertDialog.Builder(this)
-                    .setTitle(d.displayName())
-                    .setMessage(detail.toString())
-                    .setPositiveButton("Connect", (cd, cw) -> {
-                        if (d.mac != null) {
-                            prefs.edit().putString(KEY_MAC, d.mac).apply();
-                        }
-                        if (d.name != null) {
-                            prefs.edit().putString(KEY_NAME, d.name).apply();
-                        }
-                        String kind = "androidtv".equals(d.kind) ? "atv" : d.kind;
-                        prefs.edit().putString(KEY_KIND, kind).apply();
-                        inputIp.setText(d.host);
-                        dialog.dismiss();
-                        withLocalNetworkAccess(() -> connectTo(d.host, kind, false));
-                    })
-                    .setNegativeButton("Cancel", null)
-                    .show();
+    /**
+     * Styled dark-card "Find my TV" dialog matching docs/screenshots/find-tv.svg.
+     */
+    private void showFindTvDialog(final List<DiscoveryManager.Device> devices) {
+        final float dp = getResources().getDisplayMetrics().density;
+        android.widget.ScrollView scroll = new android.widget.ScrollView(this);
+        scroll.setBackgroundColor(0xFF10141B);
+
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        int pad = (int) (18 * dp);
+        root.setPadding(pad, pad, pad, pad);
+        scroll.addView(root);
+
+        TextView backBtn = new TextView(this);
+        backBtn.setText("\u2039  BACK");
+        backBtn.setTextColor(0xFF2F81F7);
+        backBtn.setTextSize(12f);
+        backBtn.setTypeface(null, android.graphics.Typeface.BOLD);
+        root.addView(backBtn);
+
+        TextView title = new TextView(this);
+        title.setText("Find my TV");
+        title.setTextColor(0xFFF2F4F8);
+        title.setTextSize(24f);
+        title.setTypeface(null, android.graphics.Typeface.BOLD);
+        title.setPadding(0, (int) (6 * dp), 0, 0);
+        root.addView(title);
+
+        TextView subtitle = new TextView(this);
+        subtitle.setText("Same Wi-Fi \u00B7 no account \u00B7 no cloud");
+        subtitle.setTextColor(0xFF9AA6B5);
+        subtitle.setTextSize(13f);
+        subtitle.setPadding(0, (int) (2 * dp), 0, (int) (12 * dp));
+        root.addView(subtitle);
+
+        // Status banner card
+        LinearLayout statusCard = new LinearLayout(this);
+        statusCard.setOrientation(LinearLayout.VERTICAL);
+        statusCard.setBackgroundResource(R.drawable.bg_status_card);
+        int cardPad = (int) (14 * dp);
+        statusCard.setPadding(cardPad, (int) (10 * dp), cardPad, (int) (10 * dp));
+        TextView sTitle = new TextView(this);
+        sTitle.setText(devices.isEmpty()
+                ? "No TV responded to the broadcast scan"
+                : ("Found " + devices.size() + (devices.size() == 1 ? " television on your Wi-Fi" : " televisions on your Wi-Fi")));
+        sTitle.setTextColor(0xFFF2F4F8);
+        sTitle.setTextSize(13f);
+        sTitle.setTypeface(null, android.graphics.Typeface.BOLD);
+        statusCard.addView(sTitle);
+        TextView sSub = new TextView(this);
+        sSub.setText(devices.isEmpty()
+                ? "mDNS + SSDP \u00B7 Make sure the TV is awake and on the same Wi-Fi network"
+                : "mDNS + SSDP \u00B7 read-only probes \u00B7 tap your TV to connect");
+        sSub.setTextColor(0xFF9AA6B5);
+        sSub.setTextSize(11f);
+        statusCard.addView(sSub);
+        root.addView(statusCard);
+
+        final AlertDialog dialog = new AlertDialog.Builder(this)
+                .setView(scroll)
+                .create();
+        backBtn.setOnClickListener(v -> dialog.dismiss());
+
+        for (final DiscoveryManager.Device d : devices) {
+            LinearLayout card = new LinearLayout(this);
+            card.setOrientation(LinearLayout.VERTICAL);
+            card.setBackgroundResource(R.drawable.bg_status_card);
+            card.setPadding(cardPad, (int) (12 * dp), cardPad, (int) (12 * dp));
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            lp.topMargin = (int) (10 * dp);
+            card.setLayoutParams(lp);
+
+            TextView dName = new TextView(this);
+            dName.setText(d.displayName());
+            dName.setTextColor(0xFFF2F4F8);
+            dName.setTextSize(15f);
+            dName.setTypeface(null, android.graphics.Typeface.BOLD);
+            card.addView(dName);
+
+            TextView dKind = new TextView(this);
+            dKind.setText(d.kindLabel().toUpperCase(Locale.US));
+            int badgeColor = "roku".equals(d.kind) || "lg".equals(d.kind) ? 0xFFC9A7FF
+                    : ("firetv".equals(d.kind) ? 0xFFF5C518
+                    : ("vestel".equals(d.kind) || "sony".equals(d.kind) ? 0xFF35D07F : 0xFF79B8FF));
+            dKind.setTextColor(badgeColor);
+            dKind.setTextSize(10f);
+            dKind.setTypeface(null, android.graphics.Typeface.BOLD);
+            dKind.setPadding(0, (int) (2 * dp), 0, 0);
+            card.addView(dKind);
+
+            TextView dHost = new TextView(this);
+            dHost.setText(d.host);
+            dHost.setTextColor(0xFF9AA6B5);
+            dHost.setTextSize(11.5f);
+            dHost.setPadding(0, (int) (2 * dp), 0, 0);
+            card.addView(dHost);
+
+            if (d.requirement != null && !d.requirement.isEmpty()) {
+                TextView dReq = new TextView(this);
+                dReq.setText(d.requirement);
+                dReq.setTextColor(0xFF73839A);
+                dReq.setTextSize(10.5f);
+                dReq.setPadding(0, (int) (2 * dp), 0, 0);
+                card.addView(dReq);
+            }
+
+            card.setOnClickListener(v -> {
+                if (d.mac != null) {
+                    prefs.edit().putString(KEY_MAC, d.mac).apply();
+                }
+                if (d.name != null) {
+                    prefs.edit().putString(KEY_NAME, d.name).apply();
+                }
+                String kind = "androidtv".equals(d.kind) ? "atv" : d.kind;
+                prefs.edit().putString(KEY_KIND, kind).apply();
+                inputIp.setText(d.host);
+                dialog.dismiss();
+                withLocalNetworkAccess(() -> connectTo(d.host, kind, false));
+            });
+            root.addView(card);
+        }
+
+        // Primary CTA: USE INFRARED INSTEAD (matches find-tv.svg)
+        Button useIrBtn = new Button(this);
+        useIrBtn.setBackgroundResource(R.drawable.btn_accent);
+        useIrBtn.setText("USE INFRARED INSTEAD\nNo Wi-Fi, pairing or TV network setting");
+        useIrBtn.setAllCaps(false);
+        useIrBtn.setTextColor(0xFFFFFFFF);
+        useIrBtn.setTextSize(12.5f);
+        useIrBtn.setTypeface(null, android.graphics.Typeface.BOLD);
+        useIrBtn.setPadding(cardPad, (int) (12 * dp), cardPad, (int) (12 * dp));
+        LinearLayout.LayoutParams irLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        irLp.topMargin = (int) (16 * dp);
+        useIrBtn.setLayoutParams(irLp);
+        useIrBtn.setOnClickListener(v -> {
+            dialog.dismiss();
+            prefs.edit().putString(KEY_MODE, MODE_IR).apply();
+            updateModeButton();
+            if (irAvailable()) {
+                showRemotePicker();
+            } else {
+                showNoIrDialog();
+            }
         });
+        root.addView(useIrBtn);
+
+        // Secondary action row: Scan Again & Enter IP Address
+        LinearLayout bottomRow = new LinearLayout(this);
+        bottomRow.setOrientation(LinearLayout.HORIZONTAL);
+        LinearLayout.LayoutParams rowLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        rowLp.topMargin = (int) (10 * dp);
+        bottomRow.setLayoutParams(rowLp);
+
+        Button btnRescan = new Button(this);
+        btnRescan.setBackgroundResource(R.drawable.btn_round);
+        btnRescan.setText("SCAN AGAIN");
+        btnRescan.setTextColor(0xFFF2F4F8);
+        btnRescan.setTextSize(11f);
+        btnRescan.setOnClickListener(v -> {
+            dialog.dismiss();
+            scanTapped();
+        });
+        LinearLayout.LayoutParams b1 = new LinearLayout.LayoutParams(0, (int) (42 * dp), 1f);
+        b1.rightMargin = (int) (6 * dp);
+        bottomRow.addView(btnRescan, b1);
+
+        Button btnManualIp = new Button(this);
+        btnManualIp.setBackgroundResource(R.drawable.btn_round);
+        btnManualIp.setText("ENTER IP ADDRESS");
+        btnManualIp.setTextColor(0xFFF2F4F8);
+        btnManualIp.setTextSize(11f);
+        btnManualIp.setOnClickListener(v -> {
+            dialog.dismiss();
+            toggleToolsDrawer(true);
+            inputIp.requestFocus();
+            Toast.makeText(this, "Enter the TV's IP address (from TV Settings \u2192 Network)",
+                    Toast.LENGTH_LONG).show();
+        });
+        LinearLayout.LayoutParams b2 = new LinearLayout.LayoutParams(0, (int) (42 * dp), 1f);
+        bottomRow.addView(btnManualIp, b2);
+        root.addView(bottomRow);
+
+        TextView foot = new TextView(this);
+        foot.setText("Discovery never sends Power or changes TV settings.");
+        foot.setTextColor(0xFF73839A);
+        foot.setTextSize(10.5f);
+        foot.setGravity(android.view.Gravity.CENTER);
+        foot.setPadding(0, (int) (12 * dp), 0, 0);
+        root.addView(foot);
+
+        dialog.show();
     }
 
     private void linkTapped() {
@@ -1005,9 +1455,54 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
         final String pairHost = cleanHost;
         pendingPairingHost = pairHost;
         withLocalNetworkAccess(() -> {
-            Toast.makeText(this, "Linking with " + pairHost + "…", Toast.LENGTH_SHORT).show();
-            atvClient.startPairing(pairHost, "U-Mote");
+            String[] linkOptions = {
+                    "Android TV / Google TV (6-digit code)",
+                    "Samsung Smart TV (Tizen on-screen prompt)",
+                    "LG webOS Smart TV (SSAP on-screen prompt)",
+                    "Sony BRAVIA (Pre-Shared Key / PSK)"
+            };
+            new AlertDialog.Builder(this)
+                    .setTitle("Link TV at " + pairHost)
+                    .setItems(linkOptions, (d, which) -> {
+                        if (which == 0) {
+                            Toast.makeText(this, "Linking with Android TV at " + pairHost + "…", Toast.LENGTH_SHORT).show();
+                            atvClient.startPairing(pairHost, "U-Mote");
+                        } else if (which == 1) {
+                            connectTo(pairHost, "samsung", false);
+                        } else if (which == 2) {
+                            connectTo(pairHost, "lg", false);
+                        } else {
+                            sonyClient.configure(pairHost, SonyBraviaClient.DEFAULT_PORT);
+                            showSonyPskDialog(pairHost);
+                        }
+                    })
+                    .setNegativeButton("Cancel", null)
+                    .show();
         });
+    }
+
+    private void showSonyPskDialog(final String host) {
+        final EditText pskInput = new EditText(this);
+        pskInput.setHint("Pre-Shared Key (e.g. 0000)");
+        pskInput.setSingleLine(true);
+        pskInput.setInputType(android.text.InputType.TYPE_CLASS_TEXT
+                | android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        pskInput.setPadding(40, 20, 40, 20);
+        new AlertDialog.Builder(this)
+                .setTitle("Sony BRAVIA Pre-Shared Key")
+                .setMessage("On your Sony TV open Settings → Network → Home Network Setup → "
+                        + "IP Control, set Authentication to 'Normal and Pre-Shared Key', and "
+                        + "enter the Pre-Shared Key below. It is stored encrypted in Android "
+                        + "Keystore and never logged.")
+                .setView(pskInput)
+                .setPositiveButton("Save & Connect", (d, w) -> {
+                    String psk = pskInput.getText().toString().trim();
+                    sonyClient.configure(host, SonyBraviaClient.DEFAULT_PORT);
+                    sonyClient.savePsk(psk);
+                    withLocalNetworkAccess(() -> connectTo(host, "sony", false));
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
     }
 
     private void showPairingCodeDialog() {
@@ -1089,13 +1584,21 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
         rokuClient = null;
         if (fireTvClient != null) fireTvClient.disconnect();
         fireTvClient = null;
+        if (samsungClient != null) samsungClient.forgetPairing();
+        if (lgClient != null) lgClient.forgetPairing();
+        if (sonyClient != null) sonyClient.clearPsk();
         connectedKind = null;
         connectedHost = null;
         atvClient.disconnect();
         if (oldHost != null) {
-            // Forgetting a TV also forgets its pinned certificate, so a replacement
-            // TV at the same address is not locked out by the old pin.
+            // Forgetting a TV also forgets its pinned certificate and encrypted token/PSK,
+            // so a replacement TV at the same address is not locked out by the old pin.
             atvClient.clearPin(oldHost);
+            if (tokenStore != null) {
+                tokenStore.clearSecret(SamsungTizenClient.SECRET_KIND, oldHost);
+                tokenStore.clearSecret(LgWebOsClient.SECRET_KIND, oldHost);
+                tokenStore.clearSecret(SonyBraviaClient.SECRET_KIND, oldHost);
+            }
         }
         if (activeDeviceId != null) {
             deviceStore.remove(activeDeviceId);
@@ -1135,11 +1638,9 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
             if (wifiModeWithoutLink) {
                 supported = false; // nothing can be sent until SCAN/LINK succeeds
             } else if (appShortcut) {
-                // IR cannot launch apps. Roku only offers shortcuts for channels
-                // it actually reported in /query/apps.
-                supported = wifiUp && ("atv".equals(connectedKind) || "vestel".equals(connectedKind)
-                        || ("roku".equals(connectedKind) && rokuClient != null
-                            && rokuClient.supports(action)));
+                // IR cannot launch apps. Only network protocols with verified app
+                // launch support offer app buttons.
+                supported = wifiUp && wifiSupportsApp(action);
             } else if (irRoute) {
                 supported = irAvailable() && profile.supports(action);
             } else {
@@ -1155,6 +1656,42 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
             seekVolume.setEnabled(volumeAvailable);
             seekVolume.setAlpha(volumeAvailable ? 1.0f : 0.35f);
         }
+        NetworkController.Capabilities caps = activeCapabilities();
+        boolean textSupported = wifiUp && caps.textInput;
+        View inputText = findViewById(R.id.inputText);
+        View btnSendText = findViewById(R.id.btnSendText);
+        if (inputText != null) {
+            inputText.setEnabled(textSupported);
+            inputText.setAlpha(textSupported ? 1.0f : 0.45f);
+        }
+        if (btnSendText != null) {
+            btnSendText.setEnabled(textSupported);
+            btnSendText.setAlpha(textSupported ? 1.0f : 0.45f);
+        }
+        if (textInputHint != null) {
+            textInputHint.setText(wifiUp
+                    ? TextInputValidator.constraintHint(connectedKind)
+                    : "Text entry requires a WiFi TV connection that supports keyboard input");
+        }
+        applyLayoutMode(currentLayoutMode);
+    }
+
+    private boolean wifiSupportsApp(String action) {
+        if ("atv".equals(connectedKind) && atvClient.isConnected()) return true;
+        if ("vestel".equals(connectedKind) && vestelClient != null) return true;
+        if ("roku".equals(connectedKind) && rokuClient != null && rokuClient.isConnected()) {
+            return rokuClient.supports(action);
+        }
+        if ("samsung".equals(connectedKind) && samsungClient != null) {
+            return samsungClient.capabilities().supportsApp(action);
+        }
+        if ("lg".equals(connectedKind) && lgClient != null) {
+            return lgClient.capabilities().supportsApp(action);
+        }
+        if ("sony".equals(connectedKind) && sonyClient != null) {
+            return sonyClient.capabilities().supportsApp(action);
+        }
+        return false;
     }
 
     /** Whether the linked WiFi client maps this action, so the pad matches the router. */
@@ -1171,6 +1708,15 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
         if ("firetv".equals(connectedKind) && fireTvClient != null) {
             return fireTvClient.supports(action);
         }
+        if ("samsung".equals(connectedKind) && samsungClient != null) {
+            return samsungClient.supportsAction(action);
+        }
+        if ("lg".equals(connectedKind) && lgClient != null) {
+            return lgClient.supportsAction(action);
+        }
+        if ("sony".equals(connectedKind) && sonyClient != null) {
+            return sonyClient.supportsAction(action);
+        }
         return false;
     }
 
@@ -1184,7 +1730,366 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
         if ("firetv".equals(connectedKind) && fireTvClient != null) {
             return fireTvClient.isConnected();
         }
+        if ("samsung".equals(connectedKind) && samsungClient != null) {
+            return samsungClient.connectionState() == NetworkController.ConnectionState.CONNECTED;
+        }
+        if ("lg".equals(connectedKind) && lgClient != null) {
+            return lgClient.connectionState() == NetworkController.ConnectionState.CONNECTED;
+        }
+        if ("sony".equals(connectedKind) && sonyClient != null) {
+            return !sonyClient.getHost().isEmpty();
+        }
         return "atv".equals(connectedKind) && atvClient.isConnected();
+    }
+
+    private NetworkController.Capabilities activeCapabilities() {
+        boolean lgPtr = lgClient != null && lgClient.isPointerSocketReady();
+        boolean sonyPsk = sonyClient != null && sonyClient.hasPsk();
+        return ManufacturerSupport.capabilitiesFor(
+                isWifiActive() ? connectedKind : "ir",
+                true,
+                lgPtr,
+                sonyPsk);
+    }
+
+    // ---------------- UX: Layout modes, Macros, Voice, Themes ----------------
+
+    private void applyLayoutMode(RemoteLayoutMode requested) {
+        List<RemoteLayoutMode> available =
+                RemoteLayoutMode.availableModes(isWifiActive(), activeCapabilities());
+        RemoteLayoutMode mode = available.contains(requested) ? requested : RemoteLayoutMode.STANDARD;
+        this.currentLayoutMode = mode;
+        if (btnLayoutMode != null) {
+            btnLayoutMode.setText("LAYOUT: " + mode.title.toUpperCase(Locale.US));
+        }
+
+        boolean showTop = mode == RemoteLayoutMode.STANDARD || mode == RemoteLayoutMode.COMPACT;
+        boolean showVolDpad = mode == RemoteLayoutMode.STANDARD
+                || mode == RemoteLayoutMode.COMPACT
+                || mode == RemoteLayoutMode.KEYBOARD;
+        boolean showTouchpad = mode == RemoteLayoutMode.TOUCHPAD
+                && isWifiActive() && activeCapabilities().pointerTouchpad;
+        boolean showNav = mode != RemoteLayoutMode.NUMPAD;
+        boolean showNumpad = mode == RemoteLayoutMode.STANDARD || mode == RemoteLayoutMode.NUMPAD;
+        boolean showMedia = mode == RemoteLayoutMode.STANDARD || mode == RemoteLayoutMode.MEDIA;
+        boolean showColours = mode == RemoteLayoutMode.STANDARD;
+        boolean showApps = mode == RemoteLayoutMode.STANDARD || mode == RemoteLayoutMode.MEDIA;
+        boolean showText = mode == RemoteLayoutMode.STANDARD || mode == RemoteLayoutMode.KEYBOARD;
+
+        boolean toolsOpen = panelConnectionTools != null
+                && panelConnectionTools.getVisibility() == View.VISIBLE;
+        boolean showSecondaryDeck = toolsOpen
+                || mode == RemoteLayoutMode.MEDIA
+                || mode == RemoteLayoutMode.KEYBOARD;
+        setViewVisible(R.id.panelSecondaryControls, showSecondaryDeck);
+        setViewVisible(R.id.rowTopFunctions, showTop);
+        setViewVisible(R.id.rowVolDpadCh, showVolDpad);
+        setViewVisible(R.id.touchpadContainer, showTouchpad);
+        setViewVisible(R.id.rowVolumeSlider, mode != RemoteLayoutMode.NUMPAD);
+        setViewVisible(R.id.rowNav, showNav);
+        setViewVisible(R.id.numberPad, showNumpad);
+        setViewVisible(R.id.rowMedia, showMedia);
+        setViewVisible(R.id.rowColours, showColours);
+        setViewVisible(R.id.rowApps, showApps);
+        setViewVisible(R.id.rowTextInput, showText);
+        setViewVisible(R.id.textInputHint, showText);
+    }
+
+    private void setViewVisible(int viewId, boolean visible) {
+        View v = findViewById(viewId);
+        if (v != null) {
+            v.setVisibility(visible ? View.VISIBLE : View.GONE);
+        }
+    }
+
+    private void showLayoutModeDialog() {
+        final List<RemoteLayoutMode> modes =
+                RemoteLayoutMode.availableModes(isWifiActive(), activeCapabilities());
+        List<String> titles = new ArrayList<>();
+        List<String> subtitles = new ArrayList<>();
+        for (RemoteLayoutMode m : modes) {
+            titles.add((m == currentLayoutMode ? "\u25CF  " : "\u25CB  ") + m.title);
+            subtitles.add(m.description);
+        }
+        new AlertDialog.Builder(this)
+                .setTitle("Remote layout mode")
+                .setAdapter(new TwoLineAdapter(titles, subtitles), (d, which) -> {
+                    RemoteLayoutMode chosen = modes.get(which);
+                    prefs.edit().putString(KEY_LAYOUT_MODE, chosen.name()).apply();
+                    applyLayoutMode(chosen);
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
+    }
+
+    private void showMacrosDialog() {
+        final List<MacroStore.Macro> macros = macroStore.all();
+        final MacroStore.ActionSupportCheck supportCheck = action -> {
+            boolean wifiUp = isWifiActive();
+            String mode = currentMode();
+            boolean irRoute = MODE_IR.equals(mode) || (MODE_AUTO.equals(mode) && !wifiUp);
+            return irRoute ? (irAvailable() && currentIrProfile().supports(action))
+                    : (wifiUp && wifiSupports(action));
+        };
+
+        List<String> titles = new ArrayList<>();
+        List<String> subtitles = new ArrayList<>();
+        for (MacroStore.Macro m : macros) {
+            List<String> missing = m.unsupportedActions(supportCheck);
+            String badge = m.isDisruptive() ? " \u00B7 confirms before running" : "";
+            if (!missing.isEmpty()) {
+                badge += " \u00B7 unmapped: " + missing.get(0);
+            }
+            titles.add(m.name + badge);
+            subtitles.add(m.previewText());
+        }
+
+        ListView list = new ListView(this);
+        list.setAdapter(new TwoLineAdapter(titles, subtitles));
+        final AlertDialog dialog = new AlertDialog.Builder(this)
+                .setTitle("Macros & Quick Actions")
+                .setView(list)
+                .setPositiveButton("New Macro", (d, w) -> showCreateMacroDialog())
+                .setNeutralButton("Recent / Favourites", (d, w) -> showRecentAndFavouritesDialog())
+                .setNegativeButton("Close", null)
+                .show();
+
+        list.setOnItemClickListener((parent, view, position, id) -> {
+            MacroStore.Macro macro = macros.get(position);
+            dialog.dismiss();
+            runMacroWithChecks(macro, supportCheck);
+        });
+        list.setOnItemLongClickListener((parent, view, position, id) -> {
+            MacroStore.Macro macro = macros.get(position);
+            new AlertDialog.Builder(this)
+                    .setTitle("Delete macro '" + macro.name + "'?")
+                    .setMessage(macro.previewText())
+                    .setPositiveButton("Delete", (dd, ww) -> {
+                        macroStore.remove(macro.id);
+                        dialog.dismiss();
+                        showMacrosDialog();
+                    })
+                    .setNegativeButton("Cancel", null)
+                    .show();
+            return true;
+        });
+    }
+
+    private void runMacroWithChecks(final MacroStore.Macro macro,
+                                    MacroStore.ActionSupportCheck supportCheck) {
+        List<String> missing = macro.unsupportedActions(supportCheck);
+        if (!missing.isEmpty()) {
+            new AlertDialog.Builder(this)
+                    .setTitle("Macro contains unsupported commands")
+                    .setMessage("The active TV/remote does not support: " + missing
+                            + "\n\nSteps: " + macro.previewText())
+                    .setPositiveButton("OK", null)
+                    .show();
+            return;
+        }
+        if (macro.isDisruptive()) {
+            new AlertDialog.Builder(this)
+                    .setTitle("Run '" + macro.name + "'?")
+                    .setMessage("This macro includes a disruptive command (Power, Input, Exit or Record):\n\n"
+                            + macro.previewText())
+                    .setPositiveButton("Run Macro", (d, w) -> executeMacroSteps(macro))
+                    .setNegativeButton("Cancel", null)
+                    .show();
+        } else {
+            executeMacroSteps(macro);
+        }
+    }
+
+    private void executeMacroSteps(final MacroStore.Macro macro) {
+        postStatus("Running macro: " + macro.name + "…", COLOR_BUSY, true, null);
+        worker.execute(() -> {
+            for (int i = 0; i < macro.steps.size(); i++) {
+                MacroStore.Step step = macro.steps.get(i);
+                SendResult res = performAction(step.action, false);
+                if (res != SendResult.OK) {
+                    postStatus("\u2717 Macro stopped at step " + (i + 1) + " ("
+                            + Keys.label(step.action) + ")", COLOR_BAD, false, null);
+                    return;
+                }
+                if (i < macro.steps.size() - 1) {
+                    try {
+                        Thread.sleep(step.delayMs);
+                    } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                        return;
+                    }
+                }
+            }
+            postStatus("\u2713 Macro finished: " + macro.name, COLOR_OK, false, null);
+        });
+    }
+
+    private void showCreateMacroDialog() {
+        final String[] candidateActions = {
+                "source", "up", "down", "left", "right", "ok", "back", "home",
+                "menu", "vol_up", "vol_down", "mute", "ch_up", "ch_down",
+                "subtitle", "info", "epg", "play_pause", "power"
+        };
+        final List<MacroStore.Step> chosenSteps = new ArrayList<>();
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(40, 20, 40, 20);
+        final EditText nameInput = new EditText(this);
+        nameInput.setHint("Macro name (e.g. HDMI 2)");
+        nameInput.setSingleLine(true);
+        box.addView(nameInput);
+        final TextView preview = new TextView(this);
+        preview.setText("Tap 'Add Step' to build your macro sequence.");
+        preview.setPadding(0, 20, 0, 10);
+        box.addView(preview);
+        Button btnAddStep = new Button(this);
+        btnAddStep.setText("+ Add Command Step");
+        box.addView(btnAddStep);
+
+        btnAddStep.setOnClickListener(v -> {
+            String[] labels = new String[candidateActions.length];
+            for (int i = 0; i < candidateActions.length; i++) {
+                labels[i] = Keys.label(candidateActions[i]) + " (" + candidateActions[i] + ")";
+            }
+            new AlertDialog.Builder(this)
+                    .setTitle("Choose command step")
+                    .setItems(labels, (d, which) -> {
+                        chosenSteps.add(new MacroStore.Step(
+                                candidateActions[which], MacroStore.DEFAULT_DELAY_MS));
+                        MacroStore.Macro temp = new MacroStore.Macro("tmp", "Preview", chosenSteps);
+                        preview.setText(temp.previewText());
+                    })
+                    .show();
+        });
+
+        new AlertDialog.Builder(this)
+                .setTitle("Create Custom Macro")
+                .setView(box)
+                .setPositiveButton("Save Macro", (d, w) -> {
+                    if (chosenSteps.isEmpty()) {
+                        Toast.makeText(this, "Add at least one step first", Toast.LENGTH_SHORT).show();
+                        return;
+                    }
+                    String name = nameInput.getText().toString().trim();
+                    macroStore.add(name.isEmpty() ? "Custom Macro" : name, chosenSteps);
+                    showMacrosDialog();
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
+    }
+
+    private void showRecentAndFavouritesDialog() {
+        final List<String> actions = new ArrayList<>();
+        List<String> titles = new ArrayList<>();
+        List<String> subtitles = new ArrayList<>();
+        for (String fav : recentActionsStore.favouriteActions()) {
+            actions.add(fav);
+            titles.add("\u2605 " + Keys.label(fav));
+            subtitles.add("Pinned favourite command \u00B7 long-press to unpin");
+        }
+        for (String rec : recentActionsStore.recentActions()) {
+            if (!actions.contains(rec)) {
+                actions.add(rec);
+                titles.add(Keys.label(rec));
+                subtitles.add("Recently sent command \u00B7 long-press to pin as favourite");
+            }
+        }
+        if (actions.isEmpty()) {
+            Toast.makeText(this, "No recent or favourite commands yet — press any remote button first",
+                    Toast.LENGTH_LONG).show();
+            return;
+        }
+        ListView list = new ListView(this);
+        list.setAdapter(new TwoLineAdapter(titles, subtitles));
+        final AlertDialog dialog = new AlertDialog.Builder(this)
+                .setTitle("Recent & Favourite Commands")
+                .setView(list)
+                .setNegativeButton("Close", null)
+                .show();
+        list.setOnItemClickListener((p, v, pos, id) -> {
+            dialog.dismiss();
+            sendAction(actions.get(pos));
+        });
+        list.setOnItemLongClickListener((p, v, pos, id) -> {
+            boolean nowFav = recentActionsStore.toggleFavourite(actions.get(pos));
+            Toast.makeText(this, (nowFav ? "Pinned " : "Unpinned ") + Keys.label(actions.get(pos)),
+                    Toast.LENGTH_SHORT).show();
+            dialog.dismiss();
+            showRecentAndFavouritesDialog();
+            return true;
+        });
+    }
+
+    private void startVoiceInput() {
+        try {
+            Intent intent = new Intent("android.speech.action.RECOGNIZE_SPEECH");
+            intent.putExtra("android.speech.extra.LANGUAGE_MODEL", "free_form");
+            intent.putExtra("android.speech.extra.PROMPT",
+                    "Say a remote command (e.g. 'Volume Up', 'Mute', 'Home') or 'Type ...'");
+            startActivityForResult(intent, REQUEST_VOICE_RECOGNITION);
+        } catch (Exception e) {
+            Toast.makeText(this, "Android speech recognition is not installed on this device",
+                    Toast.LENGTH_LONG).show();
+        }
+    }
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode != REQUEST_VOICE_RECOGNITION || resultCode != RESULT_OK || data == null) {
+            return;
+        }
+        ArrayList<String> matches = data.getStringArrayListExtra("android.speech.extra.RESULTS");
+        if (matches == null || matches.isEmpty()) return;
+        final VoiceInputHelper.VoiceResolution res = VoiceInputHelper.resolve(matches.get(0));
+        if (res.kind == VoiceInputHelper.IntentKind.REMOTE_ACTION) {
+            if (res.requiresConfirmation) {
+                new AlertDialog.Builder(this)
+                        .setTitle("Confirm spoken command")
+                        .setMessage("Send '" + Keys.label(res.actionOrText) + "' to the TV?")
+                        .setPositiveButton("Send", (d, w) -> sendAction(res.actionOrText))
+                        .setNegativeButton("Cancel", null)
+                        .show();
+            } else {
+                sendAction(res.actionOrText);
+            }
+        } else if (res.kind == VoiceInputHelper.IntentKind.TEXT_ENTRY) {
+            EditText input = findViewById(R.id.inputText);
+            if (input != null) {
+                input.setText(res.actionOrText);
+                sendTypedText();
+            }
+        }
+    }
+
+    private void showThemeDialog() {
+        final ThemeManager.Theme[] themes = ThemeManager.Theme.values();
+        String[] labels = new String[themes.length];
+        for (int i = 0; i < themes.length; i++) {
+            ThemeManager.Theme t = themes[i];
+            double ratio = ThemeManager.contrastRatio(t.primaryTextColor, t.surfaceColor);
+            labels[i] = (t == currentTheme ? "\u25CF  " : "\u25CB  ") + t.label
+                    + String.format(Locale.US, " (contrast %.1f:1)", ratio);
+        }
+        new AlertDialog.Builder(this)
+                .setTitle("Accessible Theme")
+                .setItems(labels, (d, which) -> {
+                    currentTheme = themes[which];
+                    prefs.edit().putString(KEY_THEME, currentTheme.id).apply();
+                    applyTheme(currentTheme);
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
+    }
+
+    private void applyTheme(ThemeManager.Theme theme) {
+        if (theme == null) return;
+        View root = findViewById(R.id.rootScroll);
+        if (root != null) root.setBackgroundColor(theme.backgroundColor);
+        if (deviceLine1 != null) deviceLine1.setTextColor(theme.primaryTextColor);
+        if (deviceLine2 != null) deviceLine2.setTextColor(theme.secondaryTextColor);
+        if (statusText != null) statusText.setTextColor(theme.secondaryTextColor);
+        if (textInputHint != null) textInputHint.setTextColor(theme.secondaryTextColor);
     }
 
     private boolean irAvailable() {
@@ -1239,29 +2144,39 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
         if (isWifiActive()) {
             return; // don't overwrite the connected state line
         }
-        String mode = currentMode();
-        deviceLine1.setText("No TV connected");
-        if (MODE_WIFI.equals(mode)) {
-            deviceLine2.setText("WiFi mode — tap SCAN to find your TV");
-            statusText.setText("WiFi only — tap SCAN or enter your TV's IP");
-        } else if (MODE_IR.equals(mode)) {
-            boolean chosen = !IrCodeDatabase.isNoProfile(currentIrProfile());
-            deviceLine2.setText(!irAvailable()
-                    ? "IR mode — this phone has no IR blaster"
-                    : (chosen ? "IR mode — point at the TV · MORE KEYS for extras"
-                              : "IR mode — tap FIND REMOTE to choose your TV"));
-            statusText.setText(!irAvailable()
-                    ? "IR mode — no IR transmitter on this phone"
-                    : (chosen ? "Infrared only — controlling via IR (" + irProfileLabel() + ")"
-                              : "No TV chosen — tap FIND REMOTE"));
-        } else if (irAvailable()) {
-            deviceLine2.setText("IR ready — point at the TV · REMOTES to change code set");
-            statusText.setText("IR ready — controlling via infrared (" + irProfileLabel() + ")");
-        } else {
-            deviceLine2.setText("Tap SCAN or enter your TV's IP");
-            statusText.setText("Not connected — WiFi needed, or a phone with an IR blaster");
+        if (btnScan != null) {
+            btnScan.setText("FIND TV");
         }
-        tintDot(COLOR_IDLE);
+        String mode = currentMode();
+        IrProfile profile = currentIrProfile();
+        boolean chosen = !IrCodeDatabase.isNoProfile(profile);
+        if (MODE_WIFI.equals(mode)) {
+            deviceLine1.setText("No TV connected");
+            deviceLine2.setText("Wi-Fi mode \u00B7 tap FIND TV to scan your network");
+            statusText.setText("Wi-Fi only — tap FIND TV or enter your TV's IP");
+            updateReadyBadge("WIFI", 0xFF79B8FF);
+            tintDot(COLOR_IDLE);
+        } else if (chosen && irAvailable()) {
+            deviceLine1.setText(profile.label);
+            deviceLine2.setText(IrProtocols.protocolName(profile)
+                    + "  \u00B7  " + String.format(Locale.US, "%.1f kHz", profile.carrier / 1000.0)
+                    + "  \u00B7  " + profile.commands.size() + " keys");
+            statusText.setText("IR ready \u00B7 " + profile.label);
+            updateReadyBadge("READY", COLOR_OK);
+            tintDot(COLOR_OK);
+        } else if (!irAvailable()) {
+            deviceLine1.setText("No TV connected");
+            deviceLine2.setText("No IR blaster on this phone \u00B7 tap FIND TV for Wi-Fi");
+            statusText.setText("Tap FIND TV to control your TV over Wi-Fi");
+            updateReadyBadge("WIFI", 0xFF79B8FF);
+            tintDot(COLOR_IDLE);
+        } else {
+            deviceLine1.setText("Choose your TV");
+            deviceLine2.setText("397 IR maps \u00B7 117 brands \u00B7 tap REMOTES below");
+            statusText.setText("No TV chosen — tap REMOTES to pick your brand");
+            updateReadyBadge("SETUP", 0xFF79B8FF);
+            tintDot(COLOR_IDLE);
+        }
     }
 
     private String currentMode() {
@@ -1275,7 +2190,7 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
         }
         if (irAvailable()) {
             irChip.setText("IR \u2713");
-            irChip.setTextColor(COLOR_OK);
+            irChip.setTextColor(0xFF79B8FF);
         } else {
             irChip.setText("NO IR");
             irChip.setTextColor(COLOR_IDLE);
@@ -1414,8 +2329,9 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
 
     // ---------------- remote picker / extra keys / about ----------------
 
-    /** Two-step browser: brand, then the Flipper-IRDB remote maps for that brand. */
+    /** Two-step browser: brand, then the Flipper-IRDB remote maps for that brand (matches choose-tv.svg). */
     private void showRemotePicker() {
+        final float dp = getResources().getDisplayMetrics().density;
         final List<IrProfile> profiles = IrCodeDatabase.available();
         final Map<String, List<IrProfile>> groups = new java.util.TreeMap<>();
         for (IrProfile p : profiles) {
@@ -1441,15 +2357,103 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
         final List<String> visibleBrands = new ArrayList<>();
         final List<List<IrProfile>> visibleProfiles = new ArrayList<>();
 
+        final IrBrowserFilter.ControlFilter[] activeControlFilter =
+                {IrBrowserFilter.ControlFilter.ALL};
+        final IrBrowserFilter.ProtocolFamilyFilter[] activeProtocolFilter =
+                {IrBrowserFilter.ProtocolFamilyFilter.ALL};
+
         LinearLayout layout = new LinearLayout(this);
         layout.setOrientation(LinearLayout.VERTICAL);
+        layout.setBackgroundColor(0xFF10141B);
+        int pad = (int) (16 * dp);
+        layout.setPadding(pad, pad, pad, pad);
+
+        TextView backBtn = new TextView(this);
+        backBtn.setText("\u2039  BACK");
+        backBtn.setTextColor(0xFF2F81F7);
+        backBtn.setTextSize(12f);
+        backBtn.setTypeface(null, android.graphics.Typeface.BOLD);
+        layout.addView(backBtn);
+
+        TextView headerTitle = new TextView(this);
+        headerTitle.setText("Choose your TV");
+        headerTitle.setTextColor(0xFFF2F4F8);
+        headerTitle.setTextSize(24f);
+        headerTitle.setTypeface(null, android.graphics.Typeface.BOLD);
+        headerTitle.setPadding(0, (int) (4 * dp), 0, 0);
+        layout.addView(headerTitle);
+
+        TextView headerSub = new TextView(this);
+        headerSub.setText(profiles.size() + " maps \u00B7 " + brands.size() + " brands \u00B7 no brand preselected");
+        headerSub.setTextColor(0xFF9AA6B5);
+        headerSub.setTextSize(12.5f);
+        headerSub.setPadding(0, (int) (2 * dp), 0, (int) (10 * dp));
+        layout.addView(headerSub);
+
         EditText search = new EditText(this);
-        search.setHint("Search brands (e.g. Samsung, LG, Sony)");
+        search.setHint("\uD83D\uDD0D  Search brands, models or protocols");
+        search.setHintTextColor(0xFF9AA6B5);
+        search.setTextColor(0xFFF2F4F8);
+        search.setTextSize(13.5f);
         search.setSingleLine(true);
+        search.setBackgroundResource(R.drawable.bg_status_card);
+        search.setPadding((int) (14 * dp), (int) (10 * dp), (int) (14 * dp), (int) (10 * dp));
         search.setInputType(android.text.InputType.TYPE_CLASS_TEXT);
         layout.addView(search);
+
+        // Info callout banner (matches "Nothing is chosen for you" in choose-tv.svg)
+        LinearLayout callout = new LinearLayout(this);
+        callout.setOrientation(LinearLayout.VERTICAL);
+        callout.setBackgroundResource(R.drawable.bg_pill_blue);
+        callout.setPadding((int) (12 * dp), (int) (8 * dp), (int) (12 * dp), (int) (8 * dp));
+        LinearLayout.LayoutParams calloutLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        calloutLp.topMargin = (int) (8 * dp);
+        callout.setLayoutParams(calloutLp);
+        TextView cTitle = new TextView(this);
+        cTitle.setText("Nothing is chosen for you");
+        cTitle.setTextColor(0xFF79B8FF);
+        cTitle.setTextSize(11.5f);
+        cTitle.setTypeface(null, android.graphics.Typeface.BOLD);
+        callout.addView(cTitle);
+        TextView cSub = new TextView(this);
+        cSub.setText("Pick the brand printed on your remote or TV.");
+        cSub.setTextColor(0xFF9AA6B5);
+        cSub.setTextSize(10.5f);
+        callout.addView(cSub);
+        layout.addView(callout);
+
+        LinearLayout filterRow = new LinearLayout(this);
+        filterRow.setOrientation(LinearLayout.HORIZONTAL);
+        LinearLayout.LayoutParams filterRowLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        filterRowLp.topMargin = (int) (8 * dp);
+        filterRowLp.bottomMargin = (int) (6 * dp);
+        filterRow.setLayoutParams(filterRowLp);
+
+        final Button btnControlFilter = new Button(this);
+        btnControlFilter.setBackgroundResource(R.drawable.btn_round);
+        btnControlFilter.setTextColor(0xFFF2F4F8);
+        btnControlFilter.setText("Controls: All");
+        btnControlFilter.setAllCaps(false);
+        btnControlFilter.setTextSize(11f);
+        final Button btnProtoFilter = new Button(this);
+        btnProtoFilter.setBackgroundResource(R.drawable.btn_round);
+        btnProtoFilter.setTextColor(0xFFF2F4F8);
+        btnProtoFilter.setText("Protocol: All");
+        btnProtoFilter.setAllCaps(false);
+        btnProtoFilter.setTextSize(11f);
+        LinearLayout.LayoutParams f1 = new LinearLayout.LayoutParams(0, (int) (36 * dp), 1f);
+        f1.rightMargin = (int) (6 * dp);
+        LinearLayout.LayoutParams f2 = new LinearLayout.LayoutParams(0, (int) (36 * dp), 1f);
+        filterRow.addView(btnControlFilter, f1);
+        filterRow.addView(btnProtoFilter, f2);
+        layout.addView(filterRow);
+
         ListView list = new ListView(this);
-        int listHeight = (int) (360 * getResources().getDisplayMetrics().density);
+        list.setDivider(null);
+        list.setDividerHeight((int) (6 * dp));
+        int listHeight = (int) (360 * dp);
         layout.addView(list, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, listHeight));
         final TwoLineAdapter adapter = new TwoLineAdapter(titles, subtitles);
@@ -1463,27 +2467,68 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
             visibleProfiles.clear();
             for (int i = 0; i < brands.size(); i++) {
                 String brand = brands.get(i);
-                if (!query.isEmpty() && !brand.toLowerCase(Locale.US).contains(query)) continue;
-                int count = brandProfiles.get(i).size();
+                List<IrProfile> filtered = IrBrowserFilter.filter(
+                        brandProfiles.get(i),
+                        brand.toLowerCase(Locale.US).contains(query) ? "" : query,
+                        activeControlFilter[0],
+                        activeProtocolFilter[0]);
+                if (filtered.isEmpty()) continue;
+                int count = filtered.size();
+                boolean hasMixed = false;
+                boolean hasVol = false;
+                for (IrProfile fp : filtered) {
+                    if (IrBrowserFilter.isMixedProtocol(fp)) hasMixed = true;
+                    if (fp.supports("vol_up")) hasVol = true;
+                }
                 titles.add(brand);
-                subtitles.add(count + (count == 1 ? " remote map" : " remote maps"));
+                subtitles.add(count + (count == 1 ? " map" : " maps")
+                        + (hasVol ? " \u00B7 has volume keys" : "")
+                        + (hasMixed ? " \u00B7 some mix protocols" : ""));
                 visibleBrands.add(brand);
-                visibleProfiles.add(brandProfiles.get(i));
+                visibleProfiles.add(filtered);
             }
             adapter.notifyDataSetChanged();
         };
         refill.run();
+
+        btnControlFilter.setOnClickListener(v -> {
+            final IrBrowserFilter.ControlFilter[] vals = IrBrowserFilter.ControlFilter.values();
+            String[] names = new String[vals.length];
+            for (int i = 0; i < vals.length; i++) names[i] = vals[i].label;
+            new AlertDialog.Builder(this)
+                    .setTitle("Filter by required controls")
+                    .setItems(names, (d, which) -> {
+                        activeControlFilter[0] = vals[which];
+                        btnControlFilter.setText("Controls: " + vals[which].label);
+                        refill.run();
+                    })
+                    .show();
+        });
+        btnProtoFilter.setOnClickListener(v -> {
+            final IrBrowserFilter.ProtocolFamilyFilter[] vals =
+                    IrBrowserFilter.ProtocolFamilyFilter.values();
+            String[] names = new String[vals.length];
+            for (int i = 0; i < vals.length; i++) names[i] = vals[i].label;
+            new AlertDialog.Builder(this)
+                    .setTitle("Filter by IR protocol family")
+                    .setItems(names, (d, which) -> {
+                        activeProtocolFilter[0] = vals[which];
+                        btnProtoFilter.setText("Protocol: " + vals[which].label);
+                        refill.run();
+                    })
+                    .show();
+        });
+
         search.addTextChangedListener(new android.text.TextWatcher() {
             @Override public void beforeTextChanged(CharSequence s, int a, int b, int c) { }
             @Override public void onTextChanged(CharSequence s, int a, int b, int c) { refill.run(); }
             @Override public void afterTextChanged(android.text.Editable s) { }
         });
 
-        AlertDialog brandsDialog = new AlertDialog.Builder(this)
-                .setTitle("Choose your TV brand")
+        final AlertDialog brandsDialog = new AlertDialog.Builder(this)
                 .setView(layout)
-                .setNegativeButton("Cancel", null)
                 .create();
+        backBtn.setOnClickListener(v -> brandsDialog.dismiss());
         list.setOnItemClickListener((parent, view, position, id) -> {
             brandsDialog.dismiss();
             showRemotePickerForBrand(visibleBrands.get(position), visibleProfiles.get(position));
@@ -1492,36 +2537,81 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
     }
 
     private void showRemotePickerForBrand(String brand, final List<IrProfile> profiles) {
+        final float dp = getResources().getDisplayMetrics().density;
+        LinearLayout layout = new LinearLayout(this);
+        layout.setOrientation(LinearLayout.VERTICAL);
+        layout.setBackgroundColor(0xFF10141B);
+        int pad = (int) (16 * dp);
+        layout.setPadding(pad, pad, pad, pad);
+
+        TextView backBtn = new TextView(this);
+        backBtn.setText("\u2039  BACK TO BRANDS");
+        backBtn.setTextColor(0xFF2F81F7);
+        backBtn.setTextSize(12f);
+        backBtn.setTypeface(null, android.graphics.Typeface.BOLD);
+        layout.addView(backBtn);
+
+        TextView headerTitle = new TextView(this);
+        headerTitle.setText(brand);
+        headerTitle.setTextColor(0xFFF2F4F8);
+        headerTitle.setTextSize(24f);
+        headerTitle.setTypeface(null, android.graphics.Typeface.BOLD);
+        headerTitle.setPadding(0, (int) (4 * dp), 0, 0);
+        layout.addView(headerTitle);
+
+        TextView headerSub = new TextView(this);
+        headerSub.setText(profiles.size() + (profiles.size() == 1 ? " remote map" : " remote maps")
+                + " \u00B7 tap a map to inspect & test Volume +");
+        headerSub.setTextColor(0xFF9AA6B5);
+        headerSub.setTextSize(12.5f);
+        headerSub.setPadding(0, (int) (2 * dp), 0, (int) (10 * dp));
+        layout.addView(headerSub);
+
         List<String> titles = new ArrayList<>();
         List<String> subtitles = new ArrayList<>();
         String currentId = currentIrProfile().id;
         for (IrProfile p : profiles) {
-            titles.add((p.id.equals(currentId) ? "\u25CF  " : "\u25CB  ") + p.label);
+            titles.add((p.id.equals(currentId) ? "\u25CF  " : "") + p.label);
             StringBuilder line = new StringBuilder();
+            line.append(IrBrowserFilter.protocolSummaryBadge(p)).append(" \u00B7 ");
+            line.append(p.commands.size()).append(" keys \u00B7 ");
             if (p.status == IrProfile.Status.PHYSICALLY_VERIFIED) {
                 line.append("physically verified");
             } else if (p.status == IrProfile.Status.CAPTURED_IMPLEMENTED_TESTED) {
-                line.append("captured protocol");
+                line.append("capture-backed");
             } else if (p.status == IrProfile.Status.SOURCED_IMPLEMENTED_TESTED) {
-                line.append("Flipper-IRDB community map");
+                line.append("Flipper-IRDB / LIRC");
             } else {
                 line.append("unverified");
             }
-            line.append(" \u00B7 ").append(p.commands.size()).append(" keys");
-            if (p.commandProtocols.size() > 0) {
-                line.append(" \u00B7 mixed protocols");
+            if (IrBrowserFilter.isMixedProtocol(p)) {
+                line.append(" \u00B7 mixed codes");
             }
             if (!p.supports("vol_up")) {
                 line.append(" \u00B7 no volume key");
             }
             subtitles.add(line.toString());
         }
-        new AlertDialog.Builder(this)
-                .setTitle("REMOTES \u00B7 " + brand)
-                .setAdapter(new TwoLineAdapter(titles, subtitles),
-                        (dialog, which) -> chooseProfile(profiles.get(which)))
-                .setNegativeButton("Back", (dialog, which) -> showRemotePicker())
-                .show();
+
+        ListView list = new ListView(this);
+        list.setDivider(null);
+        list.setDividerHeight((int) (6 * dp));
+        list.setAdapter(new TwoLineAdapter(titles, subtitles));
+        layout.addView(list, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, (int) (420 * dp)));
+
+        final AlertDialog dialog = new AlertDialog.Builder(this)
+                .setView(layout)
+                .create();
+        backBtn.setOnClickListener(v -> {
+            dialog.dismiss();
+            showRemotePicker();
+        });
+        list.setOnItemClickListener((parent, view, position, id) -> {
+            dialog.dismiss();
+            chooseProfile(profiles.get(position));
+        });
+        dialog.show();
     }
 
     /** Source folder is the brand in Flipper-IRDB; no brand receives special treatment. */
@@ -1540,32 +2630,234 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
     }
 
     /**
-     * Shows the map's evidence before anything is saved. A map with Volume Up is
-     * tested first and saved only after the owner confirms the TV responded; a
-     * map without Volume Up offers an explicit "save without testing" choice.
+     * Styled dark-card IR Map Detail & Volume Up test screen matching docs/screenshots/ir-map.svg.
      */
-    private void chooseProfile(IrProfile profile) {
-        String message = profile.label + "\n\n"
-                + profile.status.label() + "\n"
-                + profile.commands.size() + " keys mapped"
-                + (profile.distinctAddressCount() > 1
-                        ? " across " + profile.distinctAddressCount() + " address values." : ".")
-                + "\n\n" + profile.notes;
-        AlertDialog.Builder builder = new AlertDialog.Builder(this)
-                .setTitle("Use this remote?")
-                .setMessage(message);
+    private void chooseProfile(final IrProfile profile) {
+        final float dp = getResources().getDisplayMetrics().density;
+        android.widget.ScrollView scroll = new android.widget.ScrollView(this);
+        scroll.setBackgroundColor(0xFF10141B);
+
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        int pad = (int) (18 * dp);
+        root.setPadding(pad, pad, pad, pad);
+        scroll.addView(root);
+
+        TextView backBtn = new TextView(this);
+        backBtn.setText("\u2039  BACK");
+        backBtn.setTextColor(0xFF2F81F7);
+        backBtn.setTextSize(12f);
+        backBtn.setTypeface(null, android.graphics.Typeface.BOLD);
+        root.addView(backBtn);
+
+        TextView title = new TextView(this);
+        title.setText(profile.label);
+        title.setTextColor(0xFFF2F4F8);
+        title.setTextSize(23f);
+        title.setTypeface(null, android.graphics.Typeface.BOLD);
+        title.setPadding(0, (int) (4 * dp), 0, 0);
+        root.addView(title);
+
+        TextView sub = new TextView(this);
+        sub.setText("Infrared map \u00B7 " + profile.commands.size() + " actions \u00B7 "
+                + profile.distinctAddressCount()
+                + (profile.distinctAddressCount() == 1 ? " custom code" : " custom codes"));
+        sub.setTextColor(0xFF9AA6B5);
+        sub.setTextSize(12.5f);
+        sub.setPadding(0, (int) (2 * dp), 0, (int) (10 * dp));
+        root.addView(sub);
+
+        // Status pill badges row (CAPTURE-BACKED / N ACTIONS / MIXED CODES)
+        LinearLayout badgeRow = new LinearLayout(this);
+        badgeRow.setOrientation(LinearLayout.HORIZONTAL);
+        TextView b1 = new TextView(this);
+        b1.setBackgroundResource(R.drawable.bg_pill_ready);
+        b1.setText(profile.status == IrProfile.Status.CAPTURED_IMPLEMENTED_TESTED
+                ? "CAPTURE-BACKED" : "DB-SOURCED");
+        b1.setTextColor(0xFF35D07F);
+        b1.setTextSize(9.5f);
+        b1.setTypeface(null, android.graphics.Typeface.BOLD);
+        b1.setPadding((int) (10 * dp), (int) (5 * dp), (int) (10 * dp), (int) (5 * dp));
+        badgeRow.addView(b1);
+
+        TextView b2 = new TextView(this);
+        b2.setBackgroundResource(R.drawable.bg_pill_blue);
+        b2.setText(profile.commands.size() + " ACTIONS");
+        b2.setTextColor(0xFF79B8FF);
+        b2.setTextSize(9.5f);
+        b2.setTypeface(null, android.graphics.Typeface.BOLD);
+        b2.setPadding((int) (10 * dp), (int) (5 * dp), (int) (10 * dp), (int) (5 * dp));
+        LinearLayout.LayoutParams b2Lp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        b2Lp.leftMargin = (int) (6 * dp);
+        badgeRow.addView(b2, b2Lp);
+
+        TextView b3 = new TextView(this);
+        b3.setBackgroundResource(R.drawable.bg_pill_blue);
+        b3.setText(IrBrowserFilter.isMixedProtocol(profile)
+                ? "MIXED CODES"
+                : IrProtocols.protocolName(profile).toUpperCase(Locale.US));
+        b3.setTextColor(0xFFC9A7FF);
+        b3.setTextSize(9.5f);
+        b3.setTypeface(null, android.graphics.Typeface.BOLD);
+        b3.setPadding((int) (10 * dp), (int) (5 * dp), (int) (10 * dp), (int) (5 * dp));
+        LinearLayout.LayoutParams b3Lp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        b3Lp.leftMargin = (int) (6 * dp);
+        badgeRow.addView(b3, b3Lp);
+        root.addView(badgeRow);
+
+        // Evidence card (matches "What the evidence means" in ir-map.svg)
+        LinearLayout evCard = new LinearLayout(this);
+        evCard.setOrientation(LinearLayout.VERTICAL);
+        evCard.setBackgroundResource(R.drawable.bg_status_card);
+        int cardPad = (int) (14 * dp);
+        evCard.setPadding(cardPad, (int) (12 * dp), cardPad, (int) (12 * dp));
+        LinearLayout.LayoutParams evLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        evLp.topMargin = (int) (12 * dp);
+        evCard.setLayoutParams(evLp);
+
+        TextView evTitle = new TextView(this);
+        evTitle.setText("What the evidence means");
+        evTitle.setTextColor(0xFFF2F4F8);
+        evTitle.setTextSize(12.5f);
+        evTitle.setTypeface(null, android.graphics.Typeface.BOLD);
+        evCard.addView(evTitle);
+
+        TextView evBody = new TextView(this);
+        evBody.setText(profile.notes);
+        evBody.setTextColor(0xFF9AA6B5);
+        evBody.setTextSize(11f);
+        evBody.setPadding(0, (int) (4 * dp), 0, 0);
+        evCard.addView(evBody);
+        root.addView(evCard);
+
+        final AlertDialog dialog = new AlertDialog.Builder(this)
+                .setView(scroll)
+                .create();
+        backBtn.setOnClickListener(v -> {
+            dialog.dismiss();
+            showRemotePicker();
+        });
+
+        // TEST VOL + card (matches ir-map.svg)
         boolean canTest = irAvailable() && profile.supports("vol_up");
         if (canTest) {
-            builder.setPositiveButton("Send VOLUME + test",
-                            (dialog, which) -> testVolumeThenConfirm(profile))
-                    .setNegativeButton("Save without testing",
-                            (dialog, which) -> saveChosenProfile(profile));
-        } else {
-            builder.setPositiveButton("Use this remote",
-                            (dialog, which) -> saveChosenProfile(profile))
-                    .setNegativeButton("Cancel", null);
+            LinearLayout testCard = new LinearLayout(this);
+            testCard.setOrientation(LinearLayout.VERTICAL);
+            testCard.setGravity(android.view.Gravity.CENTER);
+            testCard.setBackgroundResource(R.drawable.bg_pill_blue);
+            testCard.setPadding(cardPad, (int) (14 * dp), cardPad, (int) (14 * dp));
+            LinearLayout.LayoutParams testLp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            testLp.topMargin = (int) (12 * dp);
+            testCard.setLayoutParams(testLp);
+
+            TextView tTitle = new TextView(this);
+            tTitle.setText("TEST VOL +");
+            tTitle.setTextColor(0xFF79B8FF);
+            tTitle.setTextSize(16f);
+            tTitle.setTypeface(null, android.graphics.Typeface.BOLD);
+            tTitle.setGravity(android.view.Gravity.CENTER);
+            testCard.addView(tTitle);
+
+            TextView tSub1 = new TextView(this);
+            tSub1.setText("Sends one harmless Volume Up burst");
+            tSub1.setTextColor(0xFFAAB7C8);
+            tSub1.setTextSize(11f);
+            tSub1.setGravity(android.view.Gravity.CENTER);
+            testCard.addView(tSub1);
+
+            TextView tSub2 = new TextView(this);
+            tSub2.setText("No automatic sweep. No other key is sent.");
+            tSub2.setTextColor(0xFF73839A);
+            tSub2.setTextSize(10f);
+            tSub2.setGravity(android.view.Gravity.CENTER);
+            testCard.addView(tSub2);
+
+            testCard.setOnClickListener(v -> {
+                dialog.dismiss();
+                testVolumeThenConfirm(profile);
+            });
+            root.addView(testCard);
         }
-        builder.show();
+
+        // USE THIS REMOTE button
+        Button useBtn = new Button(this);
+        useBtn.setBackgroundResource(R.drawable.btn_accent);
+        useBtn.setText("USE THIS REMOTE");
+        useBtn.setTextColor(0xFFFFFFFF);
+        useBtn.setTextSize(13f);
+        useBtn.setTypeface(null, android.graphics.Typeface.BOLD);
+        LinearLayout.LayoutParams useLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, (int) (44 * dp));
+        useLp.topMargin = (int) (10 * dp);
+        useBtn.setLayoutParams(useLp);
+        useBtn.setOnClickListener(v -> {
+            dialog.dismiss();
+            saveChosenProfile(profile);
+        });
+        root.addView(useBtn);
+
+        // KEYS IN THIS MAP section (matches ir-map.svg; tapping a key tests it live!)
+        TextView keysHead = new TextView(this);
+        keysHead.setText("KEYS IN THIS MAP (TAP ANY KEY TO TEST)");
+        keysHead.setTextColor(0xFF9AA6B5);
+        keysHead.setTextSize(10f);
+        keysHead.setTypeface(null, android.graphics.Typeface.BOLD);
+        keysHead.setPadding(0, (int) (14 * dp), 0, (int) (6 * dp));
+        root.addView(keysHead);
+
+        for (final String action : profile.commands.keySet()) {
+            LinearLayout keyRow = new LinearLayout(this);
+            keyRow.setOrientation(LinearLayout.HORIZONTAL);
+            keyRow.setGravity(android.view.Gravity.CENTER_VERTICAL);
+            keyRow.setBackgroundResource(R.drawable.bg_status_card);
+            keyRow.setPadding(cardPad, (int) (10 * dp), cardPad, (int) (10 * dp));
+            LinearLayout.LayoutParams kLp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            kLp.bottomMargin = (int) (6 * dp);
+            keyRow.setLayoutParams(kLp);
+
+            TextView kName = new TextView(this);
+            kName.setText(RemoteActions.label(profile, action).toUpperCase(Locale.US));
+            kName.setTextColor(0xFFF2F4F8);
+            kName.setTextSize(12f);
+            kName.setTypeface(null, android.graphics.Typeface.BOLD);
+            keyRow.addView(kName, new LinearLayout.LayoutParams(
+                    0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+
+            TextView kMeta = new TextView(this);
+            kMeta.setText(IrProtocols.protocolName(profile, action) + " \u00B7 0x"
+                    + RemoteActions.hex(profile.command(action)));
+            kMeta.setTextColor(0xFF73839A);
+            kMeta.setTextSize(10f);
+            keyRow.addView(kMeta);
+
+            keyRow.setOnClickListener(v -> {
+                tapFeedback(v);
+                worker.execute(() -> {
+                    SendResult res = sendIrFor(profile, action);
+                    ui.post(() -> Toast.makeText(this,
+                            res == SendResult.OK
+                                    ? ("\u2713 Sent " + RemoteActions.label(profile, action) + " (" + profile.label + ")")
+                                    : ("\u2717 Could not send: " + irTx.lastDetail()),
+                            Toast.LENGTH_SHORT).show());
+                });
+            });
+            keyRow.setOnLongClickListener(v -> {
+                new AlertDialog.Builder(this)
+                        .setTitle("IR Key Waveform Inspector")
+                        .setMessage(IrBrowserFilter.inspectKeyWaveform(profile, action))
+                        .setPositiveButton("Close", null)
+                        .show();
+                return true;
+            });
+            root.addView(keyRow);
+        }
+
+        dialog.show();
     }
 
     private void saveChosenProfile(IrProfile profile) {
@@ -1584,12 +2876,13 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
             SendResult result = sendIrFor(profile, "vol_up");
             ui.post(() -> {
                 if (result != SendResult.OK) {
-                    postStatus("✗ Test not sent (" + result + ") — see DIAGNOSTICS",
+                    String why = irTx != null ? irTx.lastDetail() : String.valueOf(result);
+                    postStatus("\u2717 Test not sent (" + result + ") — " + why,
                             COLOR_BAD, false, null);
                     new AlertDialog.Builder(this)
                             .setTitle("Test could not be sent")
-                            .setMessage("The IR transmitter did not accept the pattern. Check "
-                                    + "DIAGNOSTICS, then choose another remote.")
+                            .setMessage("The IR transmitter did not accept the pattern:\n"
+                                    + why + "\n\nCheck DIAGNOSTICS, then choose another remote.")
                             .setPositiveButton("Choose another", (d, w) -> showRemotePicker())
                             .setNegativeButton("Cancel", null)
                             .show();
@@ -1713,6 +3006,16 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
             Toast.makeText(this, RemoteActions.label(profile, action) + " \u2192 " + profile.label,
                     Toast.LENGTH_SHORT).show();
         });
+        list.setOnItemLongClickListener((parent, view, position, id) -> {
+            String action = actions.get(position);
+            new AlertDialog.Builder(this)
+                    .setTitle("IR Key Waveform Inspector")
+                    .setMessage(IrBrowserFilter.inspectKeyWaveform(profile, action))
+                    .setPositiveButton("Send IR Key", (d, w) -> sendIrAction(action))
+                    .setNegativeButton("Close", null)
+                    .show();
+            return true;
+        });
         dialog.show();
     }
 
@@ -1778,15 +3081,54 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
 
         @Override
         public View getView(int position, View convertView, android.view.ViewGroup parent) {
-            View view = convertView;
-            if (view == null) {
-                view = getLayoutInflater().inflate(android.R.layout.simple_list_item_2, parent, false);
+            final float dp = getResources().getDisplayMetrics().density;
+            LinearLayout card;
+            TextView title;
+            TextView subtitle;
+            if (convertView instanceof LinearLayout && convertView.getTag() instanceof TextView[]) {
+                card = (LinearLayout) convertView;
+                TextView[] refs = (TextView[]) convertView.getTag();
+                title = refs[0];
+                subtitle = refs[1];
+            } else {
+                card = new LinearLayout(MainActivity.this);
+                card.setOrientation(LinearLayout.HORIZONTAL);
+                card.setGravity(android.view.Gravity.CENTER_VERTICAL);
+                card.setBackgroundResource(R.drawable.bg_status_card);
+                int hPad = (int) (14 * dp);
+                int vPad = (int) (11 * dp);
+                card.setPadding(hPad, vPad, hPad, vPad);
+
+                LinearLayout textCol = new LinearLayout(MainActivity.this);
+                textCol.setOrientation(LinearLayout.VERTICAL);
+
+                title = new TextView(MainActivity.this);
+                title.setTextColor(0xFFF2F4F8);
+                title.setTextSize(15f);
+                title.setTypeface(null, android.graphics.Typeface.BOLD);
+                textCol.addView(title);
+
+                subtitle = new TextView(MainActivity.this);
+                subtitle.setTextColor(0xFF9AA6B5);
+                subtitle.setTextSize(11.5f);
+                subtitle.setPadding(0, (int) (2 * dp), 0, 0);
+                textCol.addView(subtitle);
+
+                card.addView(textCol, new LinearLayout.LayoutParams(
+                        0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+
+                TextView chevron = new TextView(MainActivity.this);
+                chevron.setText("\u203A");
+                chevron.setTextColor(0xFF9AA6B5);
+                chevron.setTextSize(20f);
+                chevron.setPadding((int) (8 * dp), 0, 0, 0);
+                card.addView(chevron);
+
+                card.setTag(new TextView[]{title, subtitle});
             }
-            TextView title = view.findViewById(android.R.id.text1);
-            TextView subtitle = view.findViewById(android.R.id.text2);
             title.setText(titles.get(position));
             subtitle.setText(subtitles.get(position));
-            return view;
+            return card;
         }
     }
 
@@ -1824,15 +3166,34 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
                 .append(p.isSafeSearchCandidate() ? "Volume Up only" : "not eligible")
                 .append('\n');
         sb.append("Mode: ").append(currentMode().toUpperCase(Locale.US))
-                .append(isWifiActive() ? " · Wi-Fi linked" : " · Wi-Fi not linked").append('\n');
+                .append(isWifiActive() ? " · Wi-Fi linked (" + connectedKind + ")" : " · Wi-Fi not linked")
+                .append(" · Layout: ").append(currentLayoutMode.title).append('\n');
+        sb.append("Local Network Permission (API 37): ")
+                .append(hasLocalNetworkAccess() ? "GRANTED" : "NOT GRANTED (IR unaffected)").append('\n');
+        sb.append("Keystore Key Protection: ")
+                .append(certStore != null && certStore.isKeystoreMigrated()
+                        ? "AndroidKeyStore AES-256-GCM active (no plaintext key on disk)"
+                        : "Initialised on demand").append('\n');
+        if (isWifiActive()) {
+            NetworkController.Capabilities caps = activeCapabilities();
+            sb.append("\n— Active Network Controller —\n")
+                    .append(caps.displayName).append(" (").append(caps.protocolId).append(")\n")
+                    .append("Discovery: ").append(caps.discoveryMethod.description).append('\n')
+                    .append("Auth: ").append(caps.pairingModel.description).append('\n')
+                    .append("Capabilities: keys=").append(caps.supportedActions.size())
+                    .append(", text=").append(caps.textInput)
+                    .append(", apps=").append(caps.appLaunch)
+                    .append(", pointerTouchpad=").append(caps.pointerTouchpad).append('\n');
+        }
         sb.append("\n— What Android last said —\n")
                 .append(irTx.lastResult()).append(": ").append(irTx.lastDetail()).append('\n');
         sb.append("\nHonest limit: a successful send only proves Android accepted the frame. "
                 + "No app can ask the TV whether it understood — the TV is the final judge. "
                 + "If VOLUME + did nothing, use REMOTES or FIND MY TV to try another code set.");
+        String redactedReport = DiagnosticsBuilder.redactSecrets(sb.toString());
         new AlertDialog.Builder(this)
-                .setTitle("IR diagnostics")
-                .setMessage(sb.toString())
+                .setTitle("U-Mote Diagnostics")
+                .setMessage(redactedReport)
                 .setPositiveButton("Send VOLUME + test", (d, w) -> testCurrentVolume())
                 .setNeutralButton("More keys", (d, w) -> showMoreKeys())
                 .setNegativeButton("Close", null)

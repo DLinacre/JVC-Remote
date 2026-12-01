@@ -72,10 +72,14 @@ final class DiscoveryManager {
 
         String kindLabel() {
             switch (kind) {
-                case "androidtv": return "Android TV / Google TV";
+                case "androidtv":
+                case "atv": return "Android TV / Google TV";
                 case "roku": return "Roku";
                 case "vestel": return "Vestel-built Smart TV";
                 case "firetv": return "Amazon Fire TV";
+                case "samsung": return "Samsung Smart TV (Tizen)";
+                case "lg": return "LG webOS Smart TV";
+                case "sony": return "Sony BRAVIA TV";
                 default: return "TV";
             }
         }
@@ -104,6 +108,10 @@ final class DiscoveryManager {
     }
 
     void discover(Callback callback) {
+        if (!LocalNetwork.hasPermission()) {
+            mainHandler.post(() -> callback.onDevices(Collections.emptyList()));
+            return;
+        }
         Map<String, Device> devices = Collections.synchronizedMap(new LinkedHashMap<>());
 
         NsdManager nsd = (NsdManager) context.getSystemService(Context.NSD_SERVICE);
@@ -136,6 +144,24 @@ final class DiscoveryManager {
                                 "Amazon", null, "Wi-Fi remote (Fire TV network ADB)",
                                 "Settings > My Fire TV > Developer Options > ADB debugging",
                                 "DIAL description identifies a Fire TV; ADB port 5555 is its control path",
+                                null));
+                    } else if ("samsung".equals(r.kind)) {
+                        devices.putIfAbsent(r.host, new Device(r.host, r.name, "samsung", r.mac,
+                                "Samsung", null, "Wi-Fi remote (Samsung Tizen WSS 8002)",
+                                "Approve 'U-Mote' on the Samsung TV screen when prompted",
+                                "SSDP DIAL + Tizen /api/v2/ descriptor verified",
+                                null));
+                    } else if ("lg".equals(r.kind)) {
+                        devices.putIfAbsent(r.host, new Device(r.host, r.name, "lg", r.mac,
+                                "LG", null, "Wi-Fi remote (LG webOS SSAP 3001/3000)",
+                                "Enable LG Connect Apps and accept the pairing prompt on the TV",
+                                "SSDP DIAL description identifies an LG webOS TV",
+                                null));
+                    } else if ("sony".equals(r.kind)) {
+                        devices.putIfAbsent(r.host, new Device(r.host, r.name, "sony", r.mac,
+                                "Sony", null, "Wi-Fi remote (Sony BRAVIA IRCC-IP / REST)",
+                                "Enable Simple IP Control and set Pre-Shared Key (PSK) on the TV",
+                                "SSDP DIAL / IRCC service description identifies a Sony BRAVIA TV",
                                 null));
                     } else {
                         devices.putIfAbsent(r.host, new Device(r.host, r.name, "vestel", r.mac,

@@ -72,6 +72,11 @@ public final class IrTransmitter {
             int toleranceHz = carrierHz == JvcProtocol.CARRIER ? JvcProtocol.CARRIER_TOLERANCE : 0;
             Integer nearest = capabilities.nearestSupported(carrierHz, toleranceHz);
             if (nearest == null) {
+                // Many phone IR HALs (e.g. Xiaomi/Redmi/POCO) advertise a single 38000 Hz
+                // point range even though TV IR receivers accept ±2-4 kHz around 38 kHz.
+                nearest = capabilities.nearestSupported(carrierHz, 4_000);
+            }
+            if (nearest == null) {
                 setLast(IrResult.FREQUENCY_UNSUPPORTED,
                         "Requested " + carrierHz + " Hz but this phone supports "
                                 + capabilities.frequencyDescription());
@@ -88,7 +93,17 @@ public final class IrTransmitter {
                 return IrResult.IR_SERVICE_UNAVAILABLE;
             }
             awaitTransmitSlot();
-            cim.transmit(target, pattern);
+            try {
+                cim.transmit(target, pattern);
+            } catch (IllegalArgumentException firstErr) {
+                if (target != 38_000) {
+                    target = 38_000;
+                    adjusted = true;
+                    cim.transmit(target, pattern);
+                } else {
+                    throw firstErr;
+                }
+            }
             setLast(IrResult.OK, adjusted
                     ? "Transmitted at adjusted carrier " + target + " Hz (requested " + carrierHz + " Hz). "
                         + "Android cannot confirm the TV received it."

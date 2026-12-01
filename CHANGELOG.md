@@ -1,5 +1,130 @@
 # Changelog
 
+## 2.3.2 — version code 13
+
+### Fixed
+
+- **Startup layout inflation crash (`themes.xml`, `activity_main.xml`).** Added
+  explicit `android:layout_width` and `android:layout_height` to
+  `StatusPillButton` and every view in `activity_main.xml` (fixing the
+  `InflateException: You must supply a layout_width attribute` on launch) and
+  added a unit test (`ManifestTest.everyLayoutViewHasRequiredWidthAndHeight`)
+  that validates every view in every layout XML against `themes.xml`.
+- **1:1 Screenshot Alignment (`activity_main.xml`, `ic_logo_remote.xml`,
+  `btn_find_tv_hero.xml`, `MainActivity`).** Matched the top brand bar, hero
+  status card (inline red `⏻  POWER` + dark-blue `FIND TV` row), circular D-pad,
+  vertical `VOL` / `CH` rockers, `3×4` numpad, and `REMOTES · MORE KEYS · DEVICES`
+  bottom dock directly to `docs/screenshots/remote.svg`, keeping secondary
+  controls tucked inside the `⚙` drawer until opened.
+- **Official Gradle 9.6.0 + Android SDK 37 release APK build (`build.yml`).**
+  Built and signed `apk/U-Mote.apk` directly via the CI Gradle release pipeline.
+
+## 2.3.1 — version code 12
+
+### Fixed & Changed
+
+- **Screenshot-faithful Remote & Dialog UI (`activity_main.xml`, `MainActivity`).**
+  Redesigned the main remote screen and dialogs to match the published preview
+  screenshots (`docs/screenshots/remote.svg`, `choose-tv.svg`, `find-tv.svg`,
+  `ir-map.svg`): dark gradient header with `U-MOTE` logo badge and `IR ✓` +
+  `READY` status pills, hero device status card with inline `POWER` and
+  `FIND TV` buttons, circular two-ring D-pad (`bg_dpad_outer`, `bg_dpad_inner`)
+  with a high-contrast white circular `OK` button (`btn_dpad_ok`), vertical
+  capsule `VOL` and `CH` rockers (`bg_rocker_pill`) flanking the D-pad, a clean
+  numpad card, a 4-item bottom dock (`REMOTES`, `FIND TV`, `TEST VOL+`,
+  `MORE KEYS`), and a collapsible `TOOLS ▾` drawer for advanced IP/pairing/layout
+  controls.
+- **Infrared permission & carrier-frequency tolerance (`AndroidManifest.xml`,
+  `IrTransmitter`).** Added `<uses-permission android:name="android.permission.TRANSMIT_IR" />`
+  required by `ConsumerIrManager.transmit`, widened carrier frequency matching
+  to ±4,000 Hz (`nearestSupported(carrierHz, 4_000)`) so 36 kHz RC5/RC6 and
+  40 kHz Sony SIRC/Pioneer codes transmit on phones whose IR HAL reports only a
+  38,000 Hz range, and added a 38,000 Hz fallback retry if `ConsumerIrManager`
+  throws `IllegalArgumentException`.
+- **Vestel / JVC / Toshiba / Hitachi / Bush / TiVo SmartCenter & VirtualRemote
+  support (`VestelClient`, `LocalNetwork`, `MainActivity`).** Expanded port
+  probing and `LocalNetwork` allowlist to cover ports `56789`, `56790`, `56791`,
+  and `56792` (plus UPnP/DIAL description ports), added multi-target SSDP
+  discovery and brand recognition (`vestel`, `jvc`, `toshiba`, `hitachi`,
+  `bush`, `finlux`, `telefunken`, `medion`, `techwood`, `daewoo`, `regal`,
+  `tivo`), added automatic fallback between `/apps/vr/remote` and
+  `/apps/SmartCenter` with `application/x-www-form-urlencoded` and
+  `text/plain; charset=ISO-8859-1` content-type fallback, and surfaced clear
+  HTTP 403 guidance when *Settings → System / More → Virtual Remote* is disabled
+  on the TV.
+- **Roku ECP, Samsung Tizen & Android TV error diagnostics and pairing fallback
+  (`RokuClient`, `AndroidTvClient`, `MainActivity`).** Added `lastError()` on
+  `RokuClient` and `VestelClient` so button failures display the exact reason
+  (such as Roku HTTP 403 when *Control by mobile apps* is not set to
+  *Permissive*), added automatic WS port `8001` fallback when Samsung WSS port
+  `8002` rejects the connection, and updated `AndroidTvClient` to automatically
+  initiate TLS pairing on port `6467` when port `6466` reports an unpaired
+  client certificate.
+
+## 2.3.0 — version code 11
+
+### Added
+
+- **Samsung Tizen Smart TV network controller (`SamsungTizenClient`).** Queries
+  `http://<ip>:8001/api/v2/` for model metadata and `wifiMac`, pairs over Secure
+  WebSocket `wss://<ip>:8002/api/v2/channels/samsung.remote.control?name=<base64>&token=<token>`
+  with TLS certificate pinning (`CertStore`) and Keystore-encrypted persistent
+  token (`SecureTokenStore`), and sends `ms.remote.control` (`SendRemoteKey`
+  plus Base64 `SendInputString`) and `ed.installedApp.launch`.
+- **LG webOS Smart TV network controller (`LgWebOsClient`).** Connects via SSAP
+  (`wss://<ip>:3001` with TLS certificate pinning or `ws://<ip>:3000` fallback),
+  stores the Keystore-encrypted `client-key` after the on-screen `PROMPT`
+  handshake, dispatches SSAP media/audio/launcher/IME requests, and opens the
+  secondary `ssap://com.webos.service.networkinput/getPointerInputSocket`
+  WebSocket for remote buttons (`type:button\nname:...\n\n`) and 2D touchpad
+  cursor movement/clicking (`type:move`/`type:click`).
+- **Sony BRAVIA IP Control network controller (`SonyBraviaClient`).** Implements
+  Sony's official IP Control protocol: `POST /sony/ircc` with
+  `SOAPACTION: "urn:schemas-sony-com:service:IRCC:1#X_SendIRCC"` for remote
+  keys, plus `/sony/system` (`getSystemInformation`, `getRemoteControllerInfo`),
+  `/sony/audio` (`setAudioVolume`, `setAudioMute`), and `/sony/appControl`
+  (`setActiveApp`, `setTextForm`) authenticated with a Keystore-encrypted
+  `X-Auth-PSK`.
+- **Manufacturer support matrix (`ManufacturerSupport`) and shared capability
+  descriptor (`NetworkController`).** Documents network vs IR support and model
+  caveats for 15 major TV brands (`Samsung`, `LG`, `Sony`, `TCL`, `Hisense`,
+  `Philips`, `Panasonic`, `Toshiba`, `Sharp`, `Vizio`, `JVC`, `Bush`, `Hitachi`,
+  `Finlux`, `Sky`) and gates UI controls by real controller capabilities.
+- **Remote layout modes (`RemoteLayoutMode`), macros (`MacroStore`), themes
+  (`ThemeManager`), voice input (`VoiceInputHelper`), and IR browser filtering
+  (`IrBrowserFilter`).** Adds Standard, Compact, Touchpad (enabled only when the
+  active controller reports `supportsPointer=true`), Numpad, Keyboard, and Media
+  layout modes; multi-step macros with step preview and disruptive-action
+  confirmation; 4 WCAG-verified themes; Android speech recognition for voice
+  commands or text entry; and IR browser search/protocol/control filtering plus
+  long-press per-key waveform inspection.
+
+### Security & Fixed
+
+- **Keystore AES-256-GCM encryption for private keys and tokens (`KeyProtector`,
+  `SecureTokenStore`).** Migrates legacy plaintext Android TV (`atv_client.key`)
+  and Fire TV ADB (`adb_key.pk8`) private keys in-place to `atv_client.key.enc`
+  and `adb_key.pk8.enc` after verifying the public/private keypair match, then
+  zero-fills and deletes the plaintext files—preserving existing paired TVs.
+- **Complete Android 17 (`targetSdk 37`) `ACCESS_LOCAL_NETWORK` enforcement.**
+  `LocalNetwork.resolveLocal()` and `LocalNetwork.requirePermission()` gate all
+  sockets, HTTP requests, WebSockets, ADB handshakes/commands, and Wake-on-LAN
+  packets, blocking mid-session revoked permissions immediately while keeping
+  infrared completely permission-free.
+- **Honest text-entry validation (`TextInputValidator`).** Validates text per
+  protocol before sending, clears the input field only after the controller
+  confirms delivery, and disables the text bar on Vestel TVs that lack a network
+  text API.
+- **Secret-redacted diagnostics (`DiagnosticsBuilder`).** Redacts `X-Auth-PSK`,
+  JSON `token`/`client-key`/`psk`, `?token=` parameters, and PEM private keys
+  from diagnostic output.
+
+### Tests
+
+- 150 JVM tests across 14 test suites (`CertStoreMigrationTest`,
+  `LocalNetworkPermissionTest`, `NetworkControllersTest`, `UxAndIrBrowserTest`,
+  and existing IR/network/ADB/TLS suites).
+
 ## 2.2.1 — version code 10
 
 ### Security

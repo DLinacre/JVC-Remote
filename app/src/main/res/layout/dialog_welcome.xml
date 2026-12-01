@@ -2,12 +2,14 @@
 <ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
+    android:background="#10141B"
     android:fillViewport="true">
 
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="vertical"
+        android:background="#10141B"
         android:paddingStart="24dp"
         android:paddingTop="24dp"
         android:paddingEnd="24dp"
@@ -17,7 +19,7 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:text="@string/welcome_title"
-            android:textColor="#FFFFFF"
+            android:textColor="#F2F4F8"
             android:textSize="26sp"
             android:textStyle="bold" />
 
@@ -26,7 +28,7 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="4dp"
             android:text="@string/welcome_tagline"
-            android:textColor="#9BA6B5"
+            android:textColor="#9AA6B5"
             android:textSize="14sp" />
 
         <TextView
@@ -35,18 +37,18 @@
             android:layout_marginTop="18dp"
             android:text="@string/welcome_body"
             android:textColor="#D7DEE8"
-            android:textSize="15sp"
+            android:textSize="14.5sp"
             android:lineSpacingExtra="3dp" />
 
         <Button
             android:id="@+id/welcomeFindTv"
             android:layout_width="match_parent"
-            android:layout_height="60dp"
+            android:layout_height="54dp"
             android:layout_marginTop="22dp"
             android:background="@drawable/btn_accent"
             android:text="@string/welcome_find_tv"
-            android:textColor="#07131F"
-            android:textSize="17sp"
+            android:textColor="#FFFFFF"
+            android:textSize="16sp"
             android:textStyle="bold" />
 
         <TextView

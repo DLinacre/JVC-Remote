@@ -11,27 +11,45 @@ import java.net.Socket;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 
 /**
  * Client for Vestel "SmartCenter" TVs — the platform underneath most
- * JVC-branded smart sets sold in Europe/UK (Freeview Play models etc.).
+ * JVC, Toshiba, Hitachi, Bush, Finlux, Telefunken and TiVo OS smart sets
+ * sold in the UK and Europe.
  *
- * Protocol: keys are HTTPS-less HTTP POSTs of a small XML document to
- *   <appUrl>vr/remote      e.g. http://192.168.1.104:56791/apps/vr/remote
- * System apps (Netflix, YouTube) are launched by POSTing to <appUrl><appName>.
- *
- * Discovery uses SSDP (DIAL, urn:dial-multiscreen-org:service:dial:1).
+ * Model variance across Vestel generations:
+ *  - Port 56791 / 56792: SmartCenter HTTP posts XML to {@code /apps/vr/remote}
+ *    (or {@code /apps/SmartCenter}).
+ *  - Port 56789 / 56790: Newer Vestel MB180 / TiVo OS / JVC / Toshiba sets
+ *    post XML to {@code /apps/SmartCenter} with {@code text/plain; charset=ISO-8859-1}.
+ *  - HTTP 403 indicates "Virtual Remote" / "Mobile App Control" is disabled in
+ *    the TV's Settings → Devices / System menu.
  */
 final class VestelClient {
+
+    /** Ports Vestel-built sets listen on, in probe order. */
+    static final int[] REMOTE_PORTS = {56791, 56789, 56792, 56790};
+
+    private static final String[] SSDP_TARGETS = {
+            "urn:dial-multiscreen-org:service:dial:1",
+            "urn:schemas-upnp-org:device:MediaRenderer:1"
+    };
+
+    private static final String[] VESTEL_BRANDS = {
+            "vestel", "jvc", "toshiba", "hitachi", "bush", "finlux",
+            "telefunken", "medion", "techwood", "daewoo", "regal", "tivo"
+    };
 
     static final class DiscoveryResult {
         public final String host;
         public final String appUrl;   // e.g. http://192.168.1.104:56791/apps/
         public final String name;     // friendly name from dd.xml if available
         public final String mac;      // from SSDP WAKEUP header if available
-        public final String kind;     // "vestel" or "firetv"; other DIAL devices are ignored
+        public final String kind;     // "vestel", "firetv", "samsung", "lg", "sony"
 
         DiscoveryResult(String host, String appUrl, String name, String mac, String kind) {
             this.host = host;
@@ -44,6 +62,9 @@ final class VestelClient {
 
     private final String host;
     private final String appUrl;
+    private volatile String activeEndpointUrl;
+    private volatile String activeContentType;
+    private volatile String lastError = "";
 
     VestelClient(String host, String appUrl) {
         this.host = host;
@@ -58,10 +79,22 @@ final class VestelClient {
         return appUrl;
     }
 
+    String lastError() {
+        return lastError;
+    }
+
+    /** XML body sent to /apps/vr/remote or /apps/SmartCenter. Pure — unit-tested. */
+    static String buildRemoteXml(int keyCode) {
+        return "<?xml version=\"1.0\" ?><remote><key code=\"" + keyCode + "\"/></remote>";
+    }
+
     // ---------- SSDP / DIAL discovery ----------
 
     static List<DiscoveryResult> discover(Context context, int timeoutMillis) {
         List<DiscoveryResult> results = new ArrayList<>();
+        if (!LocalNetwork.hasPermission()) {
+            return results;
+        }
         WifiManager.MulticastLock lock = null;
         try {
             WifiManager wifi = (WifiManager) context.getApplicationContext()
@@ -78,17 +111,17 @@ final class VestelClient {
         try (DatagramSocket socket = new DatagramSocket()) {
             socket.setSoTimeout(400);
 
-            String message = "M-SEARCH * HTTP/1.1\r\n"
-                    + "HOST: 239.255.255.250:1900\r\n"
-                    + "MAN: \"ssdp:discover\"\r\n"
-                    + "MX: 2\r\n"
-                    + "ST: urn:dial-multiscreen-org:service:dial:1\r\n"
-                    + "\r\n";
-            byte[] payload = message.getBytes(StandardCharsets.UTF_8);
-            DatagramPacket packet = new DatagramPacket(
-                    payload, payload.length,
-                    InetAddress.getByName("239.255.255.250"), 1900);
-            socket.send(packet);
+            InetAddress group = InetAddress.getByName("239.255.255.250");
+            for (String target : SSDP_TARGETS) {
+                String message = "M-SEARCH * HTTP/1.1\r\n"
+                        + "HOST: 239.255.255.250:1900\r\n"
+                        + "MAN: \"ssdp:discover\"\r\n"
+                        + "MX: 2\r\n"
+                        + "ST: " + target + "\r\n"
+                        + "\r\n";
+                byte[] payload = message.getBytes(StandardCharsets.UTF_8);
+                socket.send(new DatagramPacket(payload, payload.length, group, 1900));
+            }
 
             long deadline = System.currentTimeMillis() + timeoutMillis;
             byte[] buffer = new byte[2048];
@@ -105,12 +138,12 @@ final class VestelClient {
                 if (seen.contains(host)) {
                     continue;
                 }
-                seen.add(host);
 
                 String location = headerValue(body, "LOCATION");
                 String mac = wakeupMac(body);
                 DiscoveryResult result = probeDescription(host, location, mac);
                 if (result != null) {
+                    seen.add(host);
                     results.add(result);
                 }
             }
@@ -127,10 +160,10 @@ final class VestelClient {
     }
 
     /**
-     * Fetch the DIAL description and identify the platform. DIAL alone is not a
-     * control protocol: Samsung, LG, Fire TV and many others answer it too, so a
-     * device is only returned when its own description matches a control path
-     * U-Mote implements (Vestel vr/remote or Fire TV ADB).
+     * Fetch the DIAL/UPnP description and identify the platform. DIAL alone is
+     * not a control protocol: Samsung, LG, Fire TV, Sony and Vestel all answer
+     * it, so a device is only returned when its own description matches a
+     * control path U-Mote implements.
      */
     private static DiscoveryResult probeDescription(String host, String location, String mac) {
         if (location == null || location.isEmpty()) {
@@ -150,7 +183,7 @@ final class VestelClient {
                 URI appUri = URI.create(appUrl);
                 if (!"http".equalsIgnoreCase(appUri.getScheme())
                         || !LocalNetwork.sameHost(appUri.getHost(), host)) {
-                    return null;
+                    appUrl = null;
                 }
             }
             String name = extractXmlTag(xml, "friendlyName");
@@ -163,13 +196,36 @@ final class VestelClient {
                     || identity.contains("firetv")) {
                 return new DiscoveryResult(host, null, name, mac, "firetv");
             }
+            if (identity.contains("samsung")) {
+                try {
+                    SamsungTizenClient.DeviceInfo info = SamsungTizenClient.fetchDeviceInfo(host, 8001);
+                    return new DiscoveryResult(host, null, info.name,
+                            !info.wifiMac.isEmpty() ? info.wifiMac : mac, "samsung");
+                } catch (Exception ignored) {
+                    // Only report Samsung sets that answer Tizen /api/v2/
+                }
+            }
+            if (identity.contains("lg electronics") || identity.contains("webos")
+                    || xml.contains("lge-com")) {
+                return new DiscoveryResult(host, null, name, mac, "lg");
+            }
+            if (identity.contains("sony") || xml.contains("schemas-sony-com:service:IRCC")) {
+                return new DiscoveryResult(host, null, name, mac, "sony");
+            }
             boolean vestelService = appUrl != null
-                    && (appUrl.contains(":56791") || appUrl.contains(":56792"));
-            if (identity.contains("vestel") || identity.contains("jvc")
-                    || identity.contains("toshiba") || identity.contains("hitachi")
-                    || vestelService) {
-                if (appUrl == null || appUrl.isEmpty()) {
-                    appUrl = "http://" + host + ":56791/apps/";
+                    && (appUrl.contains(":56791") || appUrl.contains(":56792")
+                        || appUrl.contains(":56789") || appUrl.contains(":56790"));
+            boolean vestelBrand = false;
+            for (String brand : VESTEL_BRANDS) {
+                if (identity.contains(brand)) {
+                    vestelBrand = true;
+                    break;
+                }
+            }
+            if (vestelBrand || vestelService) {
+                if (appUrl == null || appUrl.isEmpty() || !vestelService) {
+                    String probed = probeAppUrl(host);
+                    appUrl = probed != null ? probed : "http://" + host + ":56791/apps/";
                 }
                 return new DiscoveryResult(host, appUrl, name, mac, "vestel");
             }
@@ -183,33 +239,133 @@ final class VestelClient {
         return value == null ? "" : value;
     }
 
-    /** Probe a manually entered IP: prefer port 56791 (remote), fall back to 56792. */
+    /**
+     * Probe a manually entered IP across Vestel SmartCenter ports (56791, 56789,
+     * 56792, 56790). Uses two attempts per port because some JVC/Vestel sets
+     * drop the first TCP knock immediately after serving a description page.
+     */
     static String probeAppUrl(String host) {
-        if (!LocalNetwork.isLocalHost(host)) return null;
-        for (int port : new int[]{56791, 56792}) {
-            try (Socket s = new Socket()) {
-                s.connect(new InetSocketAddress(host, port), 1500);
-                return "http://" + host + ":" + port + "/apps/";
-            } catch (Exception ignored) {
-                // try next port
+        InetAddress address;
+        try {
+            address = LocalNetwork.resolveLocal(host);
+        } catch (Exception e) {
+            return null;
+        }
+        for (int port : REMOTE_PORTS) {
+            for (int attempt = 0; attempt < 2; attempt++) {
+                try (Socket s = new Socket()) {
+                    s.connect(new InetSocketAddress(address, port), 1200);
+                    return "http://" + host + ":" + port + "/apps/";
+                } catch (Exception ignored) {
+                    // try again or next port
+                }
             }
         }
-        // nothing listening; still hand back the default so first command reports the error
-        return "http://" + host + ":56791/apps/";
+        // Nothing listening; hand back the primary port so the first command reports the error
+        return "http://" + host + ":" + REMOTE_PORTS[0] + "/apps/";
     }
 
     // ---------- commands ----------
 
     boolean sendKey(int keyCode) {
-        String xml = "<?xml version=\"1.0\" ?><remote><key code=\"" + keyCode + "\"/></remote>";
-        int code = post(appUrl + "vr/remote", xml, "application/x-www-form-urlencoded");
-        return code >= 200 && code < 300;
+        String xml = buildRemoteXml(keyCode);
+
+        // Fast path: reuse the endpoint that already succeeded for this TV
+        String cachedUrl = activeEndpointUrl;
+        String cachedType = activeContentType;
+        if (cachedUrl != null && cachedType != null) {
+            int code = post(cachedUrl, xml, cachedType);
+            if (code >= 200 && code < 300) {
+                lastError = "";
+                return true;
+            }
+            if (code == 403) {
+                lastError = "TV rejected the key (HTTP 403) — on the TV enable Settings → Devices / System → Virtual Remote";
+                return false;
+            }
+        }
+
+        // Build candidate endpoints: older Vestel uses /apps/vr/remote on 56791,
+        // newer JVC / Toshiba / TiVo OS Vestel uses /apps/SmartCenter on 56789.
+        Set<String> endpoints = new LinkedHashSet<>();
+        boolean prefersSmartCenter = appUrl.contains(":56789") || appUrl.contains(":56790");
+        if (prefersSmartCenter) {
+            endpoints.add(appUrl + "SmartCenter");
+            endpoints.add(appUrl + "vr/remote");
+        } else {
+            endpoints.add(appUrl + "vr/remote");
+            endpoints.add(appUrl + "SmartCenter");
+        }
+        if (host != null && !host.isEmpty()) {
+            endpoints.add("http://" + host + ":56791/apps/vr/remote");
+            endpoints.add("http://" + host + ":56789/apps/SmartCenter");
+            endpoints.add("http://" + host + ":56791/apps/SmartCenter");
+            endpoints.add("http://" + host + ":56789/apps/vr/remote");
+            endpoints.add("http://" + host + ":56792/apps/vr/remote");
+            endpoints.add("http://" + host + ":56790/apps/SmartCenter");
+        }
+
+        String[] contentTypes = {
+                "application/x-www-form-urlencoded",
+                "text/plain; charset=ISO-8859-1"
+        };
+
+        boolean saw403 = false;
+        int lastStatus = -1;
+        for (String endpoint : endpoints) {
+            for (String ct : contentTypes) {
+                int code = post(endpoint, xml, ct);
+                if (code >= 200 && code < 300) {
+                    activeEndpointUrl = endpoint;
+                    activeContentType = ct;
+                    lastError = "";
+                    return true;
+                }
+                if (code == 403) {
+                    saw403 = true;
+                }
+                if (code > 0) {
+                    lastStatus = code;
+                    // If the server answered HTTP 404 on this path, no need to retry the same path with another content-type
+                    if (code == 404) break;
+                } else {
+                    // Connection refused / timeout on this port — skip second content-type on same endpoint
+                    break;
+                }
+            }
+        }
+
+        if (saw403) {
+            lastError = "TV rejected the key (HTTP 403) — on the TV enable Settings → Devices / System → Virtual Remote";
+        } else if (lastStatus > 0) {
+            lastError = "Vestel TV returned HTTP " + lastStatus + " — check that Virtual Remote is enabled in TV Settings";
+        } else {
+            lastError = "Could not reach Vestel SmartCenter at " + host + " (ports 56791 / 56789)";
+        }
+        return false;
     }
 
     boolean launchApp(String appName) {
         if (appName == null || !appName.matches("[A-Za-z0-9_-]+")) return false;
         int code = post(appUrl + appName, "", "application/x-www-form-urlencoded");
-        return code >= 200 && code < 300;
+        if (code >= 200 && code < 300) {
+            lastError = "";
+            return true;
+        }
+        if (host != null && !host.isEmpty()) {
+            for (int port : new int[]{56791, 56789}) {
+                int alt = post("http://" + host + ":" + port + "/apps/" + appName,
+                        "", "application/x-www-form-urlencoded");
+                if (alt >= 200 && alt < 300) {
+                    lastError = "";
+                    return true;
+                }
+            }
+        }
+        lastError = code == 403
+                ? "TV rejected app launch (HTTP 403) — enable Virtual Remote in TV Settings"
+                : "TV did not accept app launch for " + appName;
+        return false;
     }
 
     private static int post(String urlString, String body, String contentType) {

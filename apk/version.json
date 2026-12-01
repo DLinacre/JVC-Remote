@@ -1,6 +1,6 @@
 {
-  "version_code": 10,
-  "version_name": "2.2.1",
-  "download_url": "https://github.com/DLinacre/u-mote/releases/download/v2.2.1/U-Mote.apk",
-  "notes": "U-Mote 2.2.1 is a security and correctness release. Local TV HTTP requests are restricted to private, link-local or loopback addresses on known TV ports, refuse redirects, and strictly bound response bodies and chunked framing. Android TV certificates are trusted only after the TV confirms the pairing code; a changed certificate fails closed and requires an explicit Forget/re-pair. Roku no longer invents stop, input, numeric or volume keys on players, and app shortcuts use channel IDs reported by the device instead of guessed deep links. The app targets Android 17 (API 37) and requests the ACCESS_LOCAL_NETWORK runtime permission at the point of use, while keeping Android 7.0 support and permission-free infrared control. No physical-TV verification is claimed."
+  "version_code": 13,
+  "version_name": "2.3.2",
+  "download_url": "https://github.com/DLinacre/u-mote/releases/download/v2.3.2/U-Mote.apk",
+  "notes": "U-Mote 2.3.2 fixes a startup layout inflation crash (StatusPillButton missing android:layout_width) and builds the release APK via the full Gradle 9.6.0 + Android SDK 37 pipeline. Aligns the main remote screen and dialogs 1:1 with the website screenshots (top brand bar with U-MOTE remote badge, IR pill and gear button; hero status card with READY pill and inline red POWER + blue FIND TV buttons; circular D-pad ring with white OK button; vertical VOL/CH capsule rockers; 3x4 number pad; and REMOTES / MORE KEYS / DEVICES bottom dock). Includes TRANSMIT_IR permission + ±4 kHz / 38 kHz carrier fallback, Vestel/JVC/TiVo :56789/apps/SmartCenter + :56791/apps/vr/remote fallback with HTTP 403 Virtual Remote guidance, Roku HTTP 403 guidance, Samsung WS :8001 fallback, and Android TV automatic pairing fallback."
 }

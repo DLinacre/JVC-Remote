@@ -1,5 +1,7 @@
 package com.umote.remote.adb;
 
+import com.umote.remote.KeyProtector;
+
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
@@ -8,14 +10,17 @@ import java.math.BigInteger;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
+import java.security.GeneralSecurityException;
 import java.security.KeyFactory;
 import java.security.KeyPair;
 import java.security.KeyPairGenerator;
 import java.security.PrivateKey;
 import java.security.PublicKey;
+import java.security.interfaces.RSAPrivateKey;
 import java.security.interfaces.RSAPublicKey;
 import java.security.spec.PKCS8EncodedKeySpec;
 import java.security.spec.X509EncodedKeySpec;
+import java.util.Arrays;
 
 import javax.crypto.Cipher;
 
@@ -23,19 +28,26 @@ import javax.crypto.Cipher;
  * The RSA identity U-Mote presents to a Fire TV's network ADB daemon.
  *
  * Android's ADB AUTH token is signed as SHA-1 DigestInfo with PKCS#1 v1.5
- * padding, but {code Signature} would hash the token a second time. The Cipher
+ * padding, but {@code Signature} would hash the token a second time. The Cipher
  * below performs the padding/exponentiation on the already-encoded DigestInfo.
  *
- * The public key is sent in Android's adb_keys binary format, not PEM:
- * RSAPublicKey { len=64, n0inv, n[64], rr[64], exponent } little-endian, then
- * base64 and a " user@host" label. That is the format a Fire TV expects when it
- * asks the user to allow this computer.
+ * Key storage & migration (v2.3.0):
+ *  - In 2.2.1, {@code adb_key.pk8} was written as unencrypted PKCS#8 DER.
+ *  - In 2.3.0+, {@code adb_key.pk8.enc} stores the PKCS#8 private key wrapped
+ *    with a non-exportable AndroidKeyStore AES-256-GCM key ({@link KeyProtector})
+ *    with AAD bound to the public key's SHA-256 digest.
+ *  - Existing {@code adb_key.pk8} + {@code adb_key.pub} pairs are migrated
+ *    in-place to {@code adb_key.pk8.enc} + {@code adb_key.pub}, verified before
+ *    wiping {@code adb_key.pk8}, so any Fire TV where the user already chose
+ *    "Always allow" stays authorised without re-prompting.
  */
 public final class AdbKey {
 
-    private static final String PRIVATE_FILE = "adb_key.pk8";
-    private static final String PUBLIC_FILE = "adb_key.pub";
+    static final String LEGACY_PRIVATE_FILE = "adb_key.pk8";
+    static final String ENCRYPTED_PRIVATE_FILE = "adb_key.pk8.enc";
+    static final String PUBLIC_FILE = "adb_key.pub";
     private static final String NAME = "umote@android";
+    private static final String AAD_PURPOSE = "firetv-adb-key";
     private static final byte[] SHA1_DIGEST_INFO = {
             0x30, 0x21, 0x30, 0x09, 0x06, 0x05, 0x2b, 0x0e,
             0x03, 0x02, 0x1a, 0x05, 0x00, 0x04, 0x14
@@ -44,7 +56,7 @@ public final class AdbKey {
     private final PrivateKey privateKey;
     private final RSAPublicKey publicKey;
 
-    AdbKey(PrivateKey privateKey, PublicKey publicKey) {
+    public AdbKey(PrivateKey privateKey, PublicKey publicKey) {
         if (!(publicKey instanceof RSAPublicKey)) {
             throw new IllegalArgumentException("ADB requires an RSA key");
         }
@@ -60,20 +72,115 @@ public final class AdbKey {
     }
 
     public static synchronized AdbKey loadOrCreate(File directory) throws Exception {
-        File privateFile = new File(directory, PRIVATE_FILE);
-        File publicFile = new File(directory, PUBLIC_FILE);
-        if (privateFile.isFile() && publicFile.isFile()) {
-            KeyFactory factory = KeyFactory.getInstance("RSA");
-            PrivateKey privateKey = factory.generatePrivate(
-                    new PKCS8EncodedKeySpec(read(privateFile)));
-            PublicKey publicKey = factory.generatePublic(
-                    new X509EncodedKeySpec(read(publicFile)));
-            return new AdbKey(privateKey, publicKey);
+        return loadOrCreate(directory, new KeyProtector.AndroidKeystoreProtector());
+    }
+
+    public static synchronized AdbKey loadOrCreate(File directory, KeyProtector protector) throws Exception {
+        if (directory == null || protector == null) {
+            throw new IllegalArgumentException("directory and protector are required");
         }
+        File legacyPrivateFile = new File(directory, LEGACY_PRIVATE_FILE);
+        File encryptedPrivateFile = new File(directory, ENCRYPTED_PRIVATE_FILE);
+        File publicFile = new File(directory, PUBLIC_FILE);
+
+        boolean hasPub = publicFile.isFile();
+        boolean hasEnc = encryptedPrivateFile.isFile();
+        boolean hasLegacy = legacyPrivateFile.isFile();
+
+        if (hasPub && hasEnc) {
+            try {
+                AdbKey loaded = loadEncrypted(encryptedPrivateFile, publicFile, protector);
+                if (hasLegacy) {
+                    KeyProtector.wipeAndDelete(legacyPrivateFile);
+                }
+                return loaded;
+            } catch (Exception encErr) {
+                if (hasLegacy) {
+                    return migrateLegacy(legacyPrivateFile, encryptedPrivateFile, publicFile, protector);
+                }
+                throw new IOException("Stored Fire TV encrypted ADB key is corrupted", encErr);
+            }
+        }
+
+        if (hasPub && hasLegacy) {
+            return migrateLegacy(legacyPrivateFile, encryptedPrivateFile, publicFile, protector);
+        }
+
+        if (hasPub || hasEnc || hasLegacy) {
+            throw new IOException("Incomplete Fire TV ADB key files on disk; refusing to overwrite automatically");
+        }
+
         AdbKey key = generate();
-        write(privateFile, key.privateKey.getEncoded());
-        write(publicFile, key.publicKey.getEncoded());
-        return key;
+        byte[] pubDer = key.publicKey.getEncoded();
+        byte[] privDer = key.privateKey.getEncoded();
+        try {
+            byte[] aad = KeyProtector.aadFor(AAD_PURPOSE, digest(pubDer));
+            byte[] wrapped = protector.wrap(privDer, aad);
+            write(publicFile, pubDer);
+            KeyProtector.writeAtomic(encryptedPrivateFile, wrapped);
+            return key;
+        } finally {
+            Arrays.fill(privDer, (byte) 0);
+        }
+    }
+
+    private static AdbKey loadEncrypted(File encryptedPrivateFile, File publicFile, KeyProtector protector)
+            throws Exception {
+        byte[] pubDer = read(publicFile);
+        KeyFactory factory = KeyFactory.getInstance("RSA");
+        PublicKey publicKey = factory.generatePublic(new X509EncodedKeySpec(pubDer));
+
+        byte[] aad = KeyProtector.aadFor(AAD_PURPOSE, digest(pubDer));
+        byte[] wrapped = read(encryptedPrivateFile);
+        byte[] privDer = protector.unwrap(wrapped, aad);
+        try {
+            PrivateKey privateKey = factory.generatePrivate(new PKCS8EncodedKeySpec(privDer));
+            verifyKeyPair(privateKey, publicKey);
+            return new AdbKey(privateKey, publicKey);
+        } finally {
+            Arrays.fill(privDer, (byte) 0);
+        }
+    }
+
+    private static AdbKey migrateLegacy(File legacyPrivateFile, File encryptedPrivateFile,
+                                        File publicFile, KeyProtector protector) throws Exception {
+        byte[] pubDer = read(publicFile);
+        byte[] privDer = read(legacyPrivateFile);
+        try {
+            KeyFactory factory = KeyFactory.getInstance("RSA");
+            PublicKey publicKey = factory.generatePublic(new X509EncodedKeySpec(pubDer));
+            PrivateKey privateKey = factory.generatePrivate(new PKCS8EncodedKeySpec(privDer));
+            verifyKeyPair(privateKey, publicKey);
+
+            byte[] aad = KeyProtector.aadFor(AAD_PURPOSE, digest(pubDer));
+            byte[] wrapped = protector.wrap(privDer, aad);
+            KeyProtector.writeAtomic(encryptedPrivateFile, wrapped);
+
+            byte[] onDisk = read(encryptedPrivateFile);
+            byte[] unwrapped = protector.unwrap(onDisk, aad);
+            if (!Arrays.equals(privDer, unwrapped)) {
+                KeyProtector.wipeAndDelete(encryptedPrivateFile);
+                throw new GeneralSecurityException("ADB key round-trip verification failed during migration");
+            }
+            Arrays.fill(unwrapped, (byte) 0);
+
+            KeyProtector.wipeAndDelete(legacyPrivateFile);
+            return new AdbKey(privateKey, publicKey);
+        } finally {
+            Arrays.fill(privDer, (byte) 0);
+        }
+    }
+
+    private static void verifyKeyPair(PrivateKey privateKey, PublicKey publicKey)
+            throws GeneralSecurityException {
+        if (!(privateKey instanceof RSAPrivateKey) || !(publicKey instanceof RSAPublicKey)) {
+            throw new GeneralSecurityException("ADB identity must be an RSA key pair");
+        }
+        BigInteger privMod = ((RSAPrivateKey) privateKey).getModulus();
+        BigInteger pubMod = ((RSAPublicKey) publicKey).getModulus();
+        if (!privMod.equals(pubMod)) {
+            throw new GeneralSecurityException("ADB private key modulus does not match public key");
+        }
     }
 
     public byte[] signToken(byte[] token) throws Exception {
@@ -93,8 +200,6 @@ public final class AdbKey {
 
     public byte[] publicKeyBlob() {
         BigInteger modulus = publicKey.getModulus();
-        // Android's adb_keys struct is word-count based; 64 words (2048-bit) is
-        // the common case, and 4096-bit keys use 128 words.
         int words = (modulus.bitLength() + 31) / 32;
         ByteBuffer buffer = ByteBuffer.allocate(4 + 4 + words * 4 * 2 + 4)
                 .order(ByteOrder.LITTLE_ENDIAN);
@@ -169,12 +274,15 @@ public final class AdbKey {
         }
     }
 
-    private static void write(File file, byte[] data) throws IOException {
+    static void write(File file, byte[] data) throws IOException {
+        File parent = file.getParentFile();
+        if (parent != null && !parent.exists()) {
+            //noinspection ResultOfMethodCallIgnored
+            parent.mkdirs();
+        }
         try (FileOutputStream output = new FileOutputStream(file)) {
             output.write(data);
         }
-        // App-private storage is already sandboxed; setting owner-only permissions
-        // makes the key unreadable to a world-readable backup/other process.
         //noinspection ResultOfMethodCallIgnored
         file.setReadable(false, false);
         //noinspection ResultOfMethodCallIgnored

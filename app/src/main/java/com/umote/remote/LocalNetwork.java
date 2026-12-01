@@ -10,40 +10,85 @@ import java.util.Locale;
 import java.util.Set;
 
 /**
- * Address policy for every local-TV network path.
+ * Centralised address and permission policy for every local-TV network path.
  *
  * A television URL must resolve only to a private, link-local or loopback
- * address, and must use a port that a supported TV service actually uses.
- * Hostnames are resolved once and the validated address is used for the socket,
- * so a DNS answer cannot change between the check and the connection.
+ * address, must use a port that a supported TV service actually uses, and must
+ * pass the active Android 17 (API 37) {@code ACCESS_LOCAL_NETWORK} permission
+ * gate immediately before running. Hostnames are resolved once and the
+ * validated address is used for the socket, so a DNS answer cannot change
+ * between the check and the connection.
  *
  * This is deliberately stricter than "it connected": a malicious SSDP/DIAL
- * reply must not be able to turn U-Mote into a public-internet HTTP client.
+ * reply must not be able to turn U-Mote into a public-internet HTTP client, and
+ * a revoked local-network permission must stop every LAN operation immediately.
  */
-final class LocalNetwork {
+public final class LocalNetwork {
+
+    /** Centralised callback checking Android 17 (API 37) ACCESS_LOCAL_NETWORK. */
+    public interface PermissionChecker {
+        boolean hasLocalNetworkAccess();
+    }
+
+    /** Thrown when a local-network operation runs while ACCESS_LOCAL_NETWORK is denied/revoked. */
+    public static final class PermissionDeniedException extends IOException {
+        public PermissionDeniedException() {
+            super("Local network access permission (ACCESS_LOCAL_NETWORK) is denied or was revoked");
+        }
+    }
 
     /** Ports used by the TV protocols U-Mote implements. */
-    static final Set<Integer> TV_PORTS;
+    public static final Set<Integer> TV_PORTS;
 
     static {
         Set<Integer> ports = new HashSet<>();
         Collections.addAll(ports,
                 80,                 // DIAL descriptions, Sony IRCC-IP, Samsung
-                3000, 3001,         // LG webOS
+                1986,               // Vestel legacy TCP command port
+                2869, 2870,         // DLNA / UPnP media renderer descriptions
+                3000, 3001,         // LG webOS SSAP (ws / wss)
                 5555,               // Fire TV ADB
                 6466, 6467,         // Android TV Remote v2
-                8001, 8002,         // Samsung Tizen
+                7676, 7681,         // Samsung UPnP / Vestel WebSocket
+                8001, 8002,         // Samsung Tizen (ws / wss)
                 8008, 8009, 8080,   // DIAL / Cast descriptions
                 8060,               // Roku ECP
+                8443,               // Cast TLS
                 9080, 9197,         // DIAL variants
-                56789, 56790,       // DIAL variants
-                56791, 56792);      // Vestel SmartCenter
+                12345,              // JVC / Vestel MB180 Vewd DIAL description
+                49152, 49153, 49154,// Standard UPnP description ports
+                52235, 55000,       // Samsung UPnP / legacy remote ports
+                56789, 56790,       // Vestel / JVC / TiVo OS SmartCenter & dd.xml
+                56791, 56792);      // Vestel SmartCenter & dd.xml
         TV_PORTS = Collections.unmodifiableSet(ports);
     }
 
+    private static volatile PermissionChecker permissionChecker = () -> true;
+
     private LocalNetwork() { }
 
-    static boolean isLocalAddress(InetAddress address) {
+    /**
+     * Installs the centralised runtime permission checker (wired by MainActivity
+     * on startup and replaceable by unit tests).
+     */
+    public static void setPermissionChecker(PermissionChecker checker) {
+        permissionChecker = checker != null ? checker : () -> true;
+    }
+
+    /** Returns true only when the app currently holds local-network permission. */
+    public static boolean hasPermission() {
+        PermissionChecker checker = permissionChecker;
+        return checker == null || checker.hasLocalNetworkAccess();
+    }
+
+    /** Enforces local-network permission immediately before a network operation runs. */
+    public static void requirePermission() throws PermissionDeniedException {
+        if (!hasPermission()) {
+            throw new PermissionDeniedException();
+        }
+    }
+
+    public static boolean isLocalAddress(InetAddress address) {
         if (address == null || address.isAnyLocalAddress() || address.isMulticastAddress()) {
             return false;
         }
@@ -68,16 +113,23 @@ final class LocalNetwork {
     }
 
     /** Loopback is unrestricted so local tests and an engineer's own TV simulator work. */
-    static boolean isAllowedPort(int port, InetAddress address) {
-        if (port < 1 || port > 65535) return false;
+    public static boolean isAllowedPort(int port, InetAddress address) {
+        if (port < 1 || port > 65535 || address == null) return false;
         return address.isLoopbackAddress() || TV_PORTS.contains(port);
     }
 
     /**
-     * Resolve a host and require every answer to be local. Returns the address
-     * that must be used for the socket, not the original hostname.
+     * Enforces {@link #requirePermission()}, resolves a host once, and requires
+     * every answer to be local. Returns the address that must be used for the
+     * socket, not the original hostname.
      */
-    static InetAddress resolveLocal(String host) throws IOException {
+    public static InetAddress resolveLocal(String host) throws IOException {
+        requirePermission();
+        return resolveLocalAddressOnly(host);
+    }
+
+    /** Pure address resolution without permission side-effects, used for UI input validation. */
+    public static InetAddress resolveLocalAddressOnly(String host) throws IOException {
         String clean = normaliseHost(host);
         if (clean.isEmpty()) throw new IOException("Missing local address");
         if (clean.indexOf('%') >= 0) throw new IOException("IPv6 zones are not accepted");
@@ -96,17 +148,17 @@ final class LocalNetwork {
         return addresses[0];
     }
 
-    static boolean isLocalHost(String host) {
+    public static boolean isLocalHost(String host) {
         try {
-            resolveLocal(host);
+            resolveLocalAddressOnly(host);
             return true;
         } catch (IOException e) {
             return false;
         }
     }
 
-    static String normaliseHost(String host) {
-        String clean = host == null ? "" : host.trim().toLowerCase(Locale.US);
+    public static String normaliseHost(String host) {
+        String clean = host == null ? "" : host.trim().toLowerCase(Locale.ROOT);
         if (clean.startsWith("[") && clean.endsWith("]")) {
             clean = clean.substring(1, clean.length() - 1);
         }
@@ -115,21 +167,21 @@ final class LocalNetwork {
     }
 
     /** Compare a URL's host to the SSDP/DIAL responder without DNS tricks. */
-    static boolean sameHost(String urlHost, String responderHost) {
+    public static boolean sameHost(String urlHost, String responderHost) {
         String left = normaliseHost(urlHost);
         String right = normaliseHost(responderHost);
         if (left.isEmpty() || right.isEmpty()) return false;
         if (left.equals(right)) return true;
         try {
-            InetAddress a = resolveLocal(left);
-            InetAddress b = resolveLocal(right);
+            InetAddress a = resolveLocalAddressOnly(left);
+            InetAddress b = resolveLocalAddressOnly(right);
             return a.equals(b);
         } catch (IOException e) {
             return false;
         }
     }
 
-    static String hostHeader(InetAddress address, int port) {
+    public static String hostHeader(InetAddress address, int port) {
         String literal = address.getHostAddress();
         if (literal.indexOf(':') >= 0) literal = "[" + literal + "]";
         return port == 80 ? literal : literal + ":" + port;

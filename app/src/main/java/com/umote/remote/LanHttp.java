@@ -59,16 +59,28 @@ final class LanHttp {
     private LanHttp() { }
 
     static Response get(String url) throws IOException {
-        return request("GET", url, null, null, DEFAULT_CONNECT_TIMEOUT_MS,
+        return request("GET", url, null, null, null, DEFAULT_CONNECT_TIMEOUT_MS,
                 DEFAULT_READ_TIMEOUT_MS);
     }
 
     static Response post(String url, byte[] body, String contentType) throws IOException {
-        return request("POST", url, body, contentType,
+        return request("POST", url, body, contentType, null,
+                DEFAULT_CONNECT_TIMEOUT_MS, DEFAULT_READ_TIMEOUT_MS);
+    }
+
+    static Response post(String url, byte[] body, String contentType,
+                         Map<String, String> extraHeaders) throws IOException {
+        return request("POST", url, body, contentType, extraHeaders,
                 DEFAULT_CONNECT_TIMEOUT_MS, DEFAULT_READ_TIMEOUT_MS);
     }
 
     static Response request(String method, String url, byte[] body, String contentType,
+                            int connectTimeoutMs, int readTimeoutMs) throws IOException {
+        return request(method, url, body, contentType, null, connectTimeoutMs, readTimeoutMs);
+    }
+
+    static Response request(String method, String url, byte[] body, String contentType,
+                            Map<String, String> extraHeaders,
                             int connectTimeoutMs, int readTimeoutMs) throws IOException {
         if (method == null || !method.matches("[A-Z]{3,8}")) {
             throw new IOException("Unsupported HTTP method");
@@ -115,6 +127,17 @@ final class LanHttp {
             head.append("Connection: close\r\n");
             head.append("Accept: */*\r\n");
             head.append("User-Agent: U-Mote/2\r\n");
+            if (extraHeaders != null) {
+                for (Map.Entry<String, String> entry : extraHeaders.entrySet()) {
+                    String hName = entry.getKey();
+                    String hVal = entry.getValue();
+                    if (hName == null || !hName.matches("[A-Za-z0-9-]+") || hVal == null
+                            || hVal.indexOf('\r') >= 0 || hVal.indexOf('\n') >= 0) {
+                        throw new IOException("Invalid HTTP request header");
+                    }
+                    head.append(hName).append(": ").append(hVal).append("\r\n");
+                }
+            }
             if (body != null) {
                 head.append("Content-Type: ")
                         .append(contentType == null ? "application/octet-stream" : contentType)

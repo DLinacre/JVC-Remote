@@ -4,13 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>U-Mote — one remote for every TV</title>
-<meta name="description" content="Free, open Android universal TV remote. 397 Flipper-IRDB maps across 117 brands, infrared-first (no WiFi needed), plus Android TV / Google TV, Amazon Fire TV, Roku and Vestel DIAL over WiFi. Honest evidence labels: nothing claims to be tested unless it was.">
+<meta name="description" content="Free, open Android universal TV remote. 397 Flipper-IRDB maps across 117 brands, infrared-first (no WiFi needed), plus Android TV / Google TV, Samsung Tizen, LG webOS, Sony BRAVIA, Amazon Fire TV, Roku and Vestel DIAL over WiFi. Honest evidence labels: nothing claims to be tested unless it was.">
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='15' fill='%230C1524'/%3E%3Crect x='21' y='9' width='22' height='46' rx='6' fill='%23F4F8FE'/%3E%3Ccircle cx='32' cy='18' r='3' fill='%232F81F7'/%3E%3Ccircle cx='32' cy='33' r='8' fill='%23242C38'/%3E%3Ccircle cx='32' cy='33' r='3.4' fill='%23fff'/%3E%3C/svg%3E">
 <link rel="apple-touch-icon" href="https://raw.githubusercontent.com/DLinacre/u-mote/main/assets/brand/u-mote-icon-192.png">
 <meta name="theme-color" content="#0E1116">
 <meta property="og:type" content="website">
 <meta property="og:title" content="U-Mote — one remote for every TV">
-<meta property="og:description" content="Universal infrared, Android TV, Fire TV, Roku and Vestel control. No account. No ads. Honest evidence labels.">
+<meta property="og:description" content="Universal infrared, Android TV, Samsung Tizen, LG webOS, Sony BRAVIA, Fire TV, Roku and Vestel control. No account. No ads. Honest evidence labels.">
 <meta property="og:url" content="https://u-mote.vercel.app">
 <meta property="og:image" content="https://raw.githubusercontent.com/DLinacre/u-mote/main/assets/brand/github-social-preview.png">
 <meta name="twitter:card" content="summary_large_image">
@@ -72,8 +72,8 @@ footer a{color:var(--accent2)}
   <h1>One remote.<br><span class="ir">Every TV.</span> Honest evidence.</h1>
   <p class="sub">397 TV maps across 117 brands from Flipper-IRDB, grouped by brand and searchable in the app. Infrared first — no WiFi, account or cloud needed. Five curated JVC maps keep their capture-level evidence, but no brand — JVC included — is selected for you.<br>IR requires an Android phone with a supported consumer IR transmitter; ordinary browser hardware cannot emit IR.</p>
   <div class="cta">
-    <a class="btn btn-primary" href="https://github.com/DLinacre/u-mote/releases/latest">⬇ Download APK</a>
-    <a class="btn btn-ghost" href="https://github.com/DLinacre/u-mote/releases/tag/v2.2.1">v2.2.1 release notes</a>
+    <a class="btn btn-primary" href="https://github.com/DLinacre/u-mote/releases/download/v2.3.2/U-Mote.apk">⬇ Download APK (v2.3.2)</a>
+    <a class="btn btn-ghost" href="https://github.com/DLinacre/u-mote/releases/latest">Release notes</a>
     <a class="btn btn-ghost" href="https://github.com/DLinacre/u-mote">GitHub</a>
   </div>
   <p class="tiny">Android 7+ · sideload · no ads · no tracking · source on GitHub</p>
@@ -92,27 +92,26 @@ footer a{color:var(--accent2)}
 </section>
 
 <section id="new">
-  <h2>What changed in 2.2.1<span class="tag">UNIVERSAL</span></h2>
+  <h2>What changed in 2.3.2<span class="tag">UNIVERSAL</span></h2>
   <div class="grid">
-    <div class="card"><h3>397 TV maps, 117 brands</h3><p>Samsung, LG, Sony, Panasonic, Philips, Hisense, Vizio, TCL, Toshiba, Sharp and more. Pick a brand, then the model or remote closest to yours.</p></div>
+    <div class="card"><h3>Samsung Tizen, LG webOS &amp; Sony BRAVIA</h3><p>Genuine local-network controllers: Samsung SmartView WSS (port 8002, pinned TLS + encrypted token), LG webOS SSAP (port 3001/3000 + secondary pointer socket for buttons &amp; 2D touchpad), and Sony BRAVIA IP Control (SOAP <code>/sony/ircc</code> + JSON-RPC with encrypted <code>X-Auth-PSK</code>).</p></div>
+    <div class="card"><h3>AndroidKeyStore AES-256-GCM key protection</h3><p>Android TV (<code>atv_client.key.enc</code>), Fire TV ADB (<code>adb_key.pk8.enc</code>) and pairing tokens are wrapped with a hardware-backed AndroidKeyStore key. Existing 2.2.1 pairings migrate in-place and zero-wipe plaintext keys.</p></div>
+    <div class="card"><h3>Complete Android 17 LAN permission gates</h3><p>Targets API 37 and enforces <code>ACCESS_LOCAL_NETWORK</code> across every socket, HTTP call, WebSocket, ADB command and Wake-on-LAN packet—even if revoked mid-session—while IR stays completely permission-free.</p></div>
+    <div class="card"><h3>397 TV maps, 117 brands + waveform inspector</h3><p>Samsung, LG, Sony, Panasonic, Philips, Hisense, Vizio, TCL, Toshiba, Sharp and more. Filter by brand, protocol or control type, and long-press keys in MORE KEYS to inspect protocol, address/command hex, carrier Hz and pulse timings.</p></div>
+    <div class="card"><h3>6 layout modes, macros, voice &amp; 4 themes</h3><p>Switch between Standard, Compact, Touchpad (enabled only on controllers with real 2D pointer support like LG webOS), Numpad, Keyboard and Media modes; run multi-step macros with disruptive-action confirmation; use Android speech recognition; and pick from 4 WCAG-verified themes.</p></div>
     <div class="card"><h3>Every Flipper protocol</h3><p>NEC, NECext, NEC42, NEC42ext, Samsung32, RC5, RC5X, RC6, SIRC/15/20, Kaseikyo, RCA, Pioneer, JVC and raw timing — implemented and timing-tested in the app.</p></div>
     <div class="card"><h3>Per-key fidelity</h3><p>72 source maps mix protocols. Each key keeps its own protocol, address, command and carrier instead of being flattened into one guess.</p></div>
-    <div class="card"><h3>First run that makes sense</h3><p>Two choices: <b>FIND MY TV</b> on Wi-Fi or <b>USE INFRARED</b>. No account, no API key, no cloud. A phone without an IR emitter gets a clear explanation instead of a dead end.</p></div>
-    <div class="card"><h3>Fire TV — properly</h3><p>Fire OS is not Android TV. U-Mote now uses the Fire TV's own network ADB service (TCP 5555): enable ADB debugging, approve the on-TV prompt, and the pad sends real key events. Volume goes through the Fire TV's CEC/IR path; U-Mote never invents a volume reading.</p></div>
-    <div class="card"><h3>No JVC default</h3><p>The brand browser is alphabetical and searchable. Nothing is preselected, and the IR pad stays disabled until you choose a TV. A Volume Up test must be confirmed before a remote is saved.</p></div>
-    <div class="card"><h3>Roku + saved TVs</h3><p>Roku ECP discovery and control, plus a private library where each TV keeps its own name, room, address and IR profile.</p></div>
-    <div class="card"><h3>Locked-down local network</h3><p>TV HTTP is limited to private, link-local or loopback addresses on known TV ports. Redirects are refused; malformed, truncated and oversized responses fail closed.</p></div>
-    <div class="card"><h3>Pin only after pairing</h3><p>Android TV certificates are trusted only after the TV accepts the pairing code. A changed certificate requires Forget and a fresh pairing.</p></div>
-    <div class="card"><h3>Android 17 ready</h3><p>Targets API 37 and asks for the local-network permission at the point of use. Infrared stays permission-free; Android 7.0 is still supported.</p></div>
-    <div class="card"><h3>New identity</h3><p><b>U-Mote</b>, application ID <code>com.umote.remote</code>, version 2.2.1. It installs alongside the old JVC app rather than replacing it.</p></div>
+    <div class="card"><h3>Fire TV, Roku, Android TV &amp; Vestel</h3><p>Android TV Remote v2 (TLS 6466/6467), Fire TV network ADB (TCP 5555), Roku ECP (HTTP 8060) with real channel IDs from <code>/query/apps</code>, and Vestel SmartCenter VirtualRemote.</p></div>
+    <div class="card"><h3>Honest text validation &amp; capability gating</h3><p>Validates text per protocol before sending, clears the text field only when the TV protocol accepts the frame, and dims/disables unsupported remote buttons per controller.</p></div>
+    <div class="card"><h3>Pin only after pairing</h3><p>Android TV, Samsung Tizen and LG webOS TLS certificates are trusted only after pairing succeeds. A changed certificate fails closed until you Forget and re-pair.</p></div>
   </div>
 </section>
 
 <section id="honesty">
-  <h2>Honest by design<span class="tag">2.2.1</span></h2>
+  <h2>Honest by design<span class="tag">2.3.2</span></h2>
   <p>A capture, a database entry, a passing unit test, and a TV responding are four different claims. Community maps are labelled as such; <b>no physical-TV verification is recorded for U-Mote</b>.</p>
   <table>
-    <thead><tr><th>Map</th><th>Evidence</th><th>Status</th></tr></thead>
+    <thead><tr><th>Map / Controller</th><th>Evidence</th><th>Status</th></tr></thead>
     <tbody>
       <tr><td>Universal catalogue — 397 maps</td><td>Flipper-IRDB (CC0-1.0), commit <code>d126fb1b</code>. 10,865 keys; every key re-encoded and validated. 875 raw-timing keys replay recorded timings.</td><td><span class="pill w">🧪 database-sourced; TV not confirmed</span></td></tr>
       <tr><td>Classic JVC TV <code>jvc_16bit_0x03</code></td><td>Raw RMT-JR01 capture for TV and media keys; named LIRC JVC remotes for extra TV and teletext/colour functions. 58 actions, 3 custom codes.</td><td><span class="pill w">🧪 capture + sourced keys unit-tested; TV not confirmed</span></td></tr>
@@ -120,10 +119,13 @@ footer a{color:var(--accent2)}
       <tr><td>JVC TV/VCR <code>jvc_16bit_0x43_tvvcr</code></td><td>LIRC remotes RM-C860, RM-C795, PQ21953F/A. Not recaptured here. No volume key.</td><td><span class="pill w">🧪 database-sourced; TV not confirmed</span></td></tr>
       <tr><td>JVC 4K TV <code>jvc_rc5_4k</code></td><td>Flipper capture titled “JVC 4K TV” (RC5). Not all 4K sets.</td><td><span class="pill w">🧪 captured; TV not confirmed</span></td></tr>
       <tr><td>JVC LT-49HW97U <code>jvc_samsung32_49hw97u</code></td><td>Model-specific RM-C3311 capture (2016).</td><td><span class="pill w">🧪 captured; TV not confirmed</span></td></tr>
-      <tr><td>Amazon Fire TV / Cube</td><td>WiFi — Fire TV network ADB (5555)</td><td><span class="pill w">🧪 protocol + mock-server tested; real TV not confirmed</span></td></tr>
-      <tr><td>Roku players</td><td>WiFi — Roku ECP (8060)</td><td><span class="pill w">🧪 implemented, HTTP-tested</span></td></tr>
-      <tr><td>JVC / other Android TV / Google TV</td><td>WiFi — Android TV Remote v2</td><td><span class="pill w">🧪 implemented, CI-tested</span></td></tr>
-      <tr><td>Vestel-based Smart TV / Freeview Play</td><td>WiFi — HTTP DIAL</td><td><span class="pill w">🧪 implemented, CI-tested</span></td></tr>
+      <tr><td>Samsung Tizen (2016+)</td><td>WiFi — REST <code>:8001/api/v2/</code> + Secure WebSocket <code>WSS :8002</code> (pinned TLS + encrypted token)</td><td><span class="pill w">🧪 protocol + fake-server tested; real TV not confirmed</span></td></tr>
+      <tr><td>LG webOS</td><td>WiFi — SSAP <code>WSS :3001</code> / <code>WS :3000</code> + <code>getPointerInputSocket</code> (buttons &amp; 2D touchpad)</td><td><span class="pill w">🧪 protocol + two-socket tested; real TV not confirmed</span></td></tr>
+      <tr><td>Sony BRAVIA</td><td>WiFi — SOAP <code>POST /sony/ircc</code> (<code>X_SendIRCC</code>) + JSON-RPC <code>/sony/*</code> with encrypted <code>X-Auth-PSK</code></td><td><span class="pill w">🧪 protocol + fake-server tested; real TV not confirmed</span></td></tr>
+      <tr><td>Amazon Fire TV / Cube</td><td>WiFi — Fire TV network ADB (5555, Keystore-encrypted RSA key)</td><td><span class="pill w">🧪 protocol + mock-server tested; real TV not confirmed</span></td></tr>
+      <tr><td>Roku players &amp; Roku TV</td><td>WiFi — Roku ECP (8060)</td><td><span class="pill w">🧪 implemented, HTTP-tested; real TV not confirmed</span></td></tr>
+      <tr><td>Android TV / Google TV</td><td>WiFi — Android TV Remote v2 (TLS 6466/6467, Keystore-encrypted RSA key)</td><td><span class="pill w">🧪 implemented, CI-tested; real TV not confirmed</span></td></tr>
+      <tr><td>Vestel-based Smart TV / Freeview Play</td><td>WiFi — HTTP DIAL + VirtualRemote XML</td><td><span class="pill w">🧪 implemented, CI-tested; real TV not confirmed</span></td></tr>
       <tr><td>Phone without IR blaster</td><td>—</td><td><span class="pill no">❌ IR impossible — use WiFi if supported</span></td></tr>
     </tbody>
   </table>
@@ -149,11 +151,14 @@ footer a{color:var(--accent2)}
 <section id="wifi">
   <h2>WiFi — fully independent<span class="tag">OPTIONAL</span></h2>
   <ul>
-    <li><b>Android TV / Google TV</b> — Android TV Remote v2 over TLS. FIND MY TV → LINK TV → type the pairing code on the TV. The TV's certificate is pinned after pairing.</li>
-    <li><b>Amazon Fire TV / Cube</b> — network ADB on 5555. Enable Developer Options (Settings → My Fire TV → About → tap the device name 7×), turn on <b>ADB debugging</b>, then approve the on-TV prompt. Volume normally reaches the TV over CEC/IR; Power may sleep the Fire TV or do nothing.</li>
+    <li><b>Android TV / Google TV</b> — Android TV Remote v2 over TLS. FIND MY TV → LINK TV → type the pairing code on the TV. The TV's certificate is pinned after pairing and the client RSA key is encrypted in AndroidKeyStore.</li>
+    <li><b>Samsung Tizen (2016+)</b> — SmartView REST (<code>:8001/api/v2/</code>) and Secure WebSocket (<code>WSS :8002</code>) with pinned TLS certificate and Keystore-encrypted pairing token. Approve the on-TV prompt once.</li>
+    <li><b>LG webOS</b> — SSAP over <code>WSS :3001</code> / <code>WS :3000</code> with Keystore-encrypted <code>client-key</code> plus secondary pointer socket for remote buttons and 2D touchpad cursor control.</li>
+    <li><b>Sony BRAVIA</b> — Official IP Control over <code>POST /sony/ircc</code> SOAP and <code>/sony/*</code> JSON-RPC authenticated with a Keystore-encrypted Pre-Shared Key (<code>X-Auth-PSK</code>).</li>
+    <li><b>Amazon Fire TV / Cube</b> — network ADB on 5555. Enable Developer Options (Settings → My Fire TV → About → tap the device name 7×), turn on <b>ADB debugging</b>, then approve the on-TV prompt.</li>
     <li><b>Roku</b> — ECP on port 8060. Enable Settings → System → Advanced → Control by mobile apps.</li>
-    <li><b>Vestel-based Smart TV / Freeview Play</b> — HTTP DIAL when supported by the exact TV/firmware. No broad regional compatibility is implied.</li>
-    <li>Wake-on-LAN, SSDP + mDNS discovery, Netflix &amp; YouTube launch, type-to-TV on Android TV.</li>
+    <li><b>Vestel-based Smart TV / Freeview Play</b> — HTTP DIAL + VirtualRemote XML when supported by the exact TV/firmware.</li>
+    <li>Wake-on-LAN, SSDP + mDNS discovery, Netflix &amp; YouTube launch, validated type-to-TV, and 6 layout modes.</li>
     <li>MODE cycles <b>IR → WIFI → AUTO</b>. WiFi never gates IR; IR never needs WiFi. MORE KEYS deliberately uses IR because those are IR-profile functions.</li>
   </ul>
 </section>
@@ -161,19 +166,20 @@ footer a{color:var(--accent2)}
 <section id="install">
   <h2>Get it</h2>
   <div class="links">
-    <a href="https://github.com/DLinacre/u-mote/releases/latest">⬇️ Latest release APK</a>
-    <a href="https://github.com/DLinacre/u-mote/releases/tag/v2.2.1">📦 v2.2.1 release notes</a>
+    <a href="https://github.com/DLinacre/u-mote/releases/download/v2.3.2/U-Mote.apk">⬇️ Latest release APK (v2.3.2)</a>
+    <a href="https://github.com/DLinacre/u-mote/blob/main/docs/RELEASE_2.3.0_REPORT.md">📦 v2.3.x release &amp; audit report</a>
     <a href="https://github.com/DLinacre/u-mote/releases/latest/download/U-Mote.apk">↘ Raw APK fallback</a>
     <a href="https://github.com/DLinacre/u-mote">💻 Source, README, docs &amp; test suite</a>
     <a href="https://github.com/DLinacre/u-mote/blob/main/docs/REMOTES.md">📡 Remote catalogue and provenance</a>
-    <a href="https://github.com/DLinacre/u-mote/blob/main/docs/COMPATIBILITY.md">📋 Compatibility evidence and physical test checklist</a>
+    <a href="https://github.com/DLinacre/u-mote/blob/main/docs/COMPATIBILITY.md">📋 Compatibility evidence and manufacturer matrix</a>
+    <a href="https://github.com/DLinacre/u-mote/blob/main/docs/PHYSICAL_VALIDATION_PLAN.md">🧪 Physical validation plan (8 device classes)</a>
   </div>
-  <p class="tiny" style="margin-top:14px">Sideload: open the APK on your phone → allow “install unknown apps” → install. The updater checks for releases when online. 128 unit tests, Android lint and an independent 10,865-key catalogue audit run in CI before every build. 2.2.1 is release-signed, not debug-signed. None of these count as physical TV verification.</p>
+  <p class="tiny" style="margin-top:14px">Sideload: open the APK on your phone → allow “install unknown apps” → install. The updater checks for releases when online. 153 unit tests, Android lint and an independent 10,865-key catalogue audit run in CI before every build. None of these count as physical TV verification.</p>
 </section>
 
 <footer>
-  <a href="https://u-mote.vercel.app">u-mote.vercel.app</a> · <a href="https://github.com/DLinacre/u-mote">source on GitHub</a> · v2.2.1 · no account, no cloud, no ads<br>
-  IR data: Flipper-IRDB (CC0-1.0) · encoders ported from libwiiir (Apache-2.0) · WiFi: Android TV / Fire TV ADB / Roku ECP / Vestel documented protocols<br>
+  <a href="https://u-mote.vercel.app">u-mote.vercel.app</a> · <a href="https://github.com/DLinacre/u-mote">source on GitHub</a> · v2.3.2 · no account, no cloud, no ads<br>
+  IR data: Flipper-IRDB (CC0-1.0) · encoders ported from libwiiir (Apache-2.0) · WiFi: Android TV / Samsung Tizen / LG webOS / Sony BRAVIA / Fire TV ADB / Roku ECP / Vestel documented protocols<br>
   <a href="https://github.com/DLinacre/u-mote">github.com/DLinacre/u-mote</a>
 </footer>
 </div>
