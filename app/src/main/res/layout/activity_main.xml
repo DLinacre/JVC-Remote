@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/rootScroll"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:fillViewport="true"
@@ -14,6 +15,7 @@
 
     <!-- ===== Connection card ===== -->
     <LinearLayout
+        android:id="@+id/cardConnection"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="vertical"
@@ -211,10 +213,36 @@
           android:layout_marginTop="8dp"
           android:text="MY DEVICES · ROOMS &amp; SAVED TVs"
           android:textColor="@color/accent" />
+
+      <!-- UX row: Layout mode, Macros, Voice, Theme -->
+      <LinearLayout
+          android:layout_width="match_parent"
+          android:layout_height="wrap_content"
+          android:orientation="horizontal"
+          android:layout_marginTop="8dp">
+
+        <Button
+            android:id="@+id/btnLayoutMode"
+            style="@style/SmallUtilButton"
+            android:text="LAYOUT: FULL" />
+        <Button
+            android:id="@+id/btnMacros"
+            style="@style/SmallUtilButton"
+            android:text="MACROS" />
+        <Button
+            android:id="@+id/btnVoice"
+            style="@style/SmallUtilButton"
+            android:text="🎤 VOICE" />
+        <Button
+            android:id="@+id/btnTheme"
+            style="@style/SmallUtilButton"
+            android:text="THEME" />
+      </LinearLayout>
     </LinearLayout>
 
     <!-- ===== Remote card ===== -->
     <LinearLayout
+        android:id="@+id/cardRemote"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="vertical"
@@ -224,6 +252,7 @@
 
       <!-- top function row -->
       <LinearLayout
+          android:id="@+id/rowTopFunctions"
           android:layout_width="match_parent"
           android:layout_height="wrap_content"
           android:orientation="horizontal">
@@ -235,6 +264,7 @@
 
       <!-- Volume / D-pad / Channel row -->
       <LinearLayout
+          android:id="@+id/rowVolDpadCh"
           android:layout_width="match_parent"
           android:layout_height="wrap_content"
           android:orientation="horizontal"
@@ -280,8 +310,33 @@
         </LinearLayout>
       </LinearLayout>
 
+      <!-- LG webOS 2D pointer touchpad (shown ONLY when pointer socket is active) -->
+      <LinearLayout
+          android:id="@+id/touchpadContainer"
+          android:layout_width="match_parent"
+          android:layout_height="wrap_content"
+          android:orientation="vertical"
+          android:layout_marginTop="12dp"
+          android:visibility="gone">
+        <View
+            android:id="@+id/touchpadSurface"
+            android:layout_width="match_parent"
+            android:layout_height="170dp"
+            android:background="@drawable/btn_input"
+            android:contentDescription="LG webOS cursor touchpad: drag to move pointer, tap to click" />
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:gravity="center"
+            android:text="LG webOS Pointer Touchpad — drag to move cursor, tap to click"
+            android:textColor="@color/text_secondary"
+            android:textSize="11sp" />
+      </LinearLayout>
+
       <!-- volume slider -->
       <LinearLayout
+          android:id="@+id/rowVolumeSlider"
           android:layout_width="match_parent"
           android:layout_height="wrap_content"
           android:orientation="horizontal"
@@ -302,6 +357,7 @@
 
       <!-- nav row -->
       <LinearLayout
+          android:id="@+id/rowNav"
           android:layout_width="match_parent"
           android:layout_height="wrap_content"
           android:orientation="horizontal"
@@ -336,6 +392,7 @@
 
       <!-- media row -->
       <LinearLayout
+          android:id="@+id/rowMedia"
           android:layout_width="match_parent"
           android:layout_height="wrap_content"
           android:orientation="horizontal"
@@ -349,6 +406,7 @@
 
       <!-- colour buttons -->
       <LinearLayout
+          android:id="@+id/rowColours"
           android:layout_width="match_parent"
           android:layout_height="wrap_content"
           android:orientation="horizontal"
@@ -361,6 +419,7 @@
 
       <!-- app shortcuts -->
       <LinearLayout
+          android:id="@+id/rowApps"
           android:layout_width="match_parent"
           android:layout_height="wrap_content"
           android:orientation="horizontal"
@@ -369,8 +428,9 @@
         <Button android:id="@+id/btnYoutube" style="@style/AppShortcutButton" android:text="YOUTUBE" android:textColor="#FF6F66" android:layout_marginStart="6dp" />
       </LinearLayout>
 
-      <!-- text input (Android TV) -->
+      <!-- text input -->
       <LinearLayout
+          android:id="@+id/rowTextInput"
           android:layout_width="match_parent"
           android:layout_height="wrap_content"
           android:orientation="horizontal"
@@ -402,6 +462,16 @@
             android:paddingStart="16dp"
             android:paddingEnd="16dp" />
       </LinearLayout>
+
+      <TextView
+          android:id="@+id/textInputHint"
+          android:layout_width="match_parent"
+          android:layout_height="wrap_content"
+          android:layout_marginTop="4dp"
+          android:text="Text entry unavailable in IR mode"
+          android:textColor="@color/text_secondary"
+          android:textSize="11sp"
+          android:gravity="start" />
 
       <!-- status line -->
       <TextView

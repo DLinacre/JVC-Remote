@@ -8,7 +8,7 @@
 
 <p align="center">
   <b>One remote. Every TV.</b><br>
-  Universal infrared first, with optional local Wi-Fi control for Android TV / Google TV, Amazon Fire TV, Roku and Vestel-built TVs.
+  Universal infrared first, with optional local Wi-Fi control for Android TV / Google TV, Samsung Tizen, LG webOS, Sony BRAVIA, Amazon Fire TV, Roku and Vestel-built TVs.
 </p>
 
 <p align="center">
@@ -56,6 +56,18 @@ U-Mote is an open Android universal TV remote. The universal catalogue is built 
 Only install an APK whose version matches [`apk/version.json`](apk/version.json). The 2.2.1 release APK is **release-signed** (not debug) with `CN=U-Mote Release`, certificate SHA-256 `F3:70:0B:D8:BB:0E:0A:9B:EA:5F:2D:4F:DB:D3:76:12:4C:1A:A2:53:88:F3:89:67:35:D5:3C:FD:EF:62:0A:B7`; APK SHA-256 `b2f6f606f9f540bfead1954f57c9cb21a00c0fa93c4d0e13053f2531e55a4b5a` (also in [`apk/U-Mote.apk.sha256`](apk/U-Mote.apk.sha256)), checked by the publish workflow. The raw APK is a fallback, not evidence of TV compatibility. CI signing needs the four repository secrets described in [`docs/RELEASE_SIGNING.md`](docs/RELEASE_SIGNING.md); the token available to this automation cannot create them (403), so the owner's key is applied to the CI-built unsigned release APK and the key is kept out of Git.
 
 Application ID: `com.umote.remote` (new in 2.0.0; it installs alongside the old `com.jvc.remote` app rather than replacing it).
+
+## What is new in 2.3.0
+
+- **Genuine Samsung Tizen, LG webOS, and Sony BRAVIA local network controllers.**
+  - **Samsung Tizen (2016+, `samsung`):** Queries `http://<ip>:8001/api/v2/` for model and `wifiMac`, pairs over Secure WebSocket `wss://<ip>:8002/api/v2/channels/samsung.remote.control?name=<base64>&token=<token>` with pinned TLS certificate and Keystore-encrypted persistent token, and dispatches `ms.remote.control` (`SendRemoteKey` + Base64 `SendInputString`) and `ed.installedApp.launch`.
+  - **LG webOS (`lg`):** Connects via SSAP (`wss://<ip>:3001` with pinned TLS certificate or `ws://<ip>:3000` fallback), persists the Keystore-encrypted `client-key` after the `PROMPT` handshake, and opens the secondary pointer socket via `ssap://com.webos.service.networkinput/getPointerInputSocket` for both remote buttons (`type:button\nname:...\n\n`) and 2D touchpad cursor movement/clicking (`type:move`/`type:click`).
+  - **Sony BRAVIA (`sony`):** Uses official Sony IP Control: `POST /sony/ircc` (`SOAPACTION: "urn:schemas-sony-com:service:IRCC:1#X_SendIRCC"`) for remote buttons, `/sony/system` (`getSystemInformation`, `getRemoteControllerInfo`), `/sony/audio` (`setAudioVolume`, `setAudioMute`), and `/sony/appControl` (`setActiveApp`, `setTextForm`) authenticated with a Keystore-encrypted `X-Auth-PSK`.
+- **AndroidKeyStore AES-256-GCM encryption for all private keys and tokens (`KeyProtector`, `SecureTokenStore`).** Android TV's RSA key (`atv_client.key.enc`) and Fire TV's ADB RSA key (`adb_key.pk8.enc`) are migrated in-place from legacy plaintext keys (`atv_client.key`, `adb_key.pk8`) by verifying the public/private keypair match before atomically writing the `.enc` envelope and zero-filling/removing the plaintext key—preserving existing paired TVs.
+- **Complete Android 17 (`targetSdk 37`) `ACCESS_LOCAL_NETWORK` enforcement.** Centralised `LocalNetwork.resolveLocal()` and `LocalNetwork.requirePermission()` gate every LAN socket, HTTP request, WebSocket, ADB connection, and Wake-on-LAN packet—including mid-session revocation—while infrared remains completely permission-free.
+- **Honest text-entry validation (`TextInputValidator`).** Per-protocol character/length validation for Android TV, LG webOS, Samsung Tizen, Sony BRAVIA, Roku (printable ASCII ≤ 64 chars), Fire TV (printable ASCII without shell metacharacters), and Vestel (explicitly disabled). The text field is cleared only when the protocol frame is accepted.
+- **Remote layout modes, macros, themes, voice input, and IR waveform inspector.** Switch between Standard, Compact, Touchpad (enabled only on controllers with real 2D pointer support such as LG webOS), Numpad, Keyboard, and Media layouts; run multi-step macros with step-by-step preview and disruptive-action confirmation; switch between 4 WCAG-verified themes (Obsidian Dark, OLED Pitch Black, Daylight Light, High Contrast); use Android speech recognition for voice commands or TV text entry; and filter the 397-map IR browser by brand, protocol, or control type with long-press waveform inspection.
+- **Version 2.3.0 (code 11).** See [`docs/RELEASE_2.3.0_REPORT.md`](docs/RELEASE_2.3.0_REPORT.md) and [`docs/PHYSICAL_VALIDATION_PLAN.md`](docs/PHYSICAL_VALIDATION_PLAN.md).
 
 ## What is new in 2.2.1
 
@@ -144,14 +156,17 @@ The main pad covers Power, volume, mute, channels, digits, source, navigation, O
 
 Wi-Fi control is optional and covers:
 
-On Android 17+, the first local-network action asks for **Access local network devices** (Nearby devices group). The app checks the grant before discovery, connection, pairing, saved-device reconnect and Wake-on-LAN; denying it leaves infrared available. Samsung Tizen, LG webOS and Sony IRCC-IP are **not implemented** in this release and are not offered as supported.
+On Android 17+, the first local-network action asks for **Access local network devices** (Nearby devices group). The app checks the grant before discovery, connection, pairing, saved-device reconnect, every command/text/app-launch action, and Wake-on-LAN; denying or revoking it leaves infrared available.
 
-| Family | Discovery | Control | What the user may need to enable |
+| Family | Discovery / Probe | Control | What the user may need to enable |
 |---|---|---|---|
-| Android TV / Google TV | mDNS `_androidtvremote2._tcp` | Android TV Remote v2 over TLS on 6466, six-character pairing code | Pair once with **LINK TV** |
+| Android TV / Google TV | mDNS `_androidtvremote2._tcp` | Android TV Remote v2 over TLS on 6466, six-character pairing code, Keystore-encrypted client RSA key | Pair once with **LINK TV** |
+| Samsung Tizen (2016+) | SSDP `RenderingControl`/`RemoteControlReceiver` + `:8001/api/v2/` | SmartView WSS on 8002 with pinned TLS cert and Keystore-encrypted token (`ms.remote.control`) | Approve the on-TV *Allow U-Mote* prompt on first connection |
+| LG webOS | SSDP `webos-second-screen` + `:3001`/`:3000` | LG SSAP (`WSS :3001` / `WS :3000`) with Keystore-encrypted `client-key` + `getPointerInputSocket` for buttons and 2D touchpad | Enable *LG Connect Apps* and accept the on-TV pairing prompt |
+| Sony BRAVIA | SSDP `ScalarWebAPI` + `/sony/system` | Sony IP Control: `POST /sony/ircc` SOAP (`X_SendIRCC`) + `/sony/*` JSON-RPC with Keystore-encrypted `X-Auth-PSK` | Enable *Home Network Setup → IP Control → Authentication: Normal and Pre-Shared Key* |
 | Roku | SSDP `roku:ecp`, verified by `/query/device-info` | Roku ECP HTTP on 8060; app shortcuts only for channels returned by `/query/apps` | Settings → System → Advanced → Control by mobile apps |
-| Amazon Fire TV | mDNS `_amzn-wplay._tcp` and DIAL identification | Fire TV network ADB on 5555 (`CNXN`/`AUTH`, `input keyevent`) | Enable Developer Options (About → tap device name 7×), then **ADB debugging**; approve the on-TV prompt |
-| Vestel-built Smart TV | SSDP DIAL description, identified as Vestel/JVC/Toshiba/Hitachi or the `:56791` service | DIAL launch plus `vr/remote` key endpoint | TV's mobile-app / remote-control setting |
+| Amazon Fire TV | mDNS `_amzn-wplay._tcp` and DIAL identification | Fire TV network ADB on 5555 (`CNXN`/`AUTH` with Keystore-encrypted key, `input keyevent`) | Enable Developer Options (About → tap device name 7×), then **ADB debugging**; approve the on-TV prompt |
+| Vestel-built Smart TV | SSDP DIAL description, identified as Vestel/JVC/Toshiba/Hitachi or `:56791`/`:56792` | DIAL launch plus `vr/remote` XML key endpoint | TV's mobile-app / remote-control setting |
 
 Discovery only lists families with an implemented, tested control path; a UPnP reply alone is not presented as a supported TV. Manual IP entry remains available when multicast is blocked. **The IR path needs no network at all.**
 
@@ -164,7 +179,7 @@ gradle :app:testDebugUnitTest
 gradle :app:assembleDebug
 ```
 
-CI validates the shipped catalogue, runs the JVM regression suite and runs Android lint before assembling the APK. The suite currently contains **128 JUnit tests**, including:
+CI validates the shipped catalogue, runs the JVM regression suite and runs Android lint before assembling the APK. The suite currently contains **150 JUnit tests**, including:
 
 - reference-waveform fixtures for all 15 protocol encoders, generated from a direct port of libwiiir's Apache-2.0 `ir_encode.c` (which follows Flipper Zero);
 - a full-catalogue test that loads all 397 maps and encodes all 10,865 keys, rejecting any pattern Android would not transmit;

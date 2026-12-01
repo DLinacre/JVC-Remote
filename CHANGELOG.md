@@ -1,5 +1,69 @@
 # Changelog
 
+## 2.3.0 — version code 11
+
+### Added
+
+- **Samsung Tizen Smart TV network controller (`SamsungTizenClient`).** Queries
+  `http://<ip>:8001/api/v2/` for model metadata and `wifiMac`, pairs over Secure
+  WebSocket `wss://<ip>:8002/api/v2/channels/samsung.remote.control?name=<base64>&token=<token>`
+  with TLS certificate pinning (`CertStore`) and Keystore-encrypted persistent
+  token (`SecureTokenStore`), and sends `ms.remote.control` (`SendRemoteKey`
+  plus Base64 `SendInputString`) and `ed.installedApp.launch`.
+- **LG webOS Smart TV network controller (`LgWebOsClient`).** Connects via SSAP
+  (`wss://<ip>:3001` with TLS certificate pinning or `ws://<ip>:3000` fallback),
+  stores the Keystore-encrypted `client-key` after the on-screen `PROMPT`
+  handshake, dispatches SSAP media/audio/launcher/IME requests, and opens the
+  secondary `ssap://com.webos.service.networkinput/getPointerInputSocket`
+  WebSocket for remote buttons (`type:button\nname:...\n\n`) and 2D touchpad
+  cursor movement/clicking (`type:move`/`type:click`).
+- **Sony BRAVIA IP Control network controller (`SonyBraviaClient`).** Implements
+  Sony's official IP Control protocol: `POST /sony/ircc` with
+  `SOAPACTION: "urn:schemas-sony-com:service:IRCC:1#X_SendIRCC"` for remote
+  keys, plus `/sony/system` (`getSystemInformation`, `getRemoteControllerInfo`),
+  `/sony/audio` (`setAudioVolume`, `setAudioMute`), and `/sony/appControl`
+  (`setActiveApp`, `setTextForm`) authenticated with a Keystore-encrypted
+  `X-Auth-PSK`.
+- **Manufacturer support matrix (`ManufacturerSupport`) and shared capability
+  descriptor (`NetworkController`).** Documents network vs IR support and model
+  caveats for 15 major TV brands (`Samsung`, `LG`, `Sony`, `TCL`, `Hisense`,
+  `Philips`, `Panasonic`, `Toshiba`, `Sharp`, `Vizio`, `JVC`, `Bush`, `Hitachi`,
+  `Finlux`, `Sky`) and gates UI controls by real controller capabilities.
+- **Remote layout modes (`RemoteLayoutMode`), macros (`MacroStore`), themes
+  (`ThemeManager`), voice input (`VoiceInputHelper`), and IR browser filtering
+  (`IrBrowserFilter`).** Adds Standard, Compact, Touchpad (enabled only when the
+  active controller reports `supportsPointer=true`), Numpad, Keyboard, and Media
+  layout modes; multi-step macros with step preview and disruptive-action
+  confirmation; 4 WCAG-verified themes; Android speech recognition for voice
+  commands or text entry; and IR browser search/protocol/control filtering plus
+  long-press per-key waveform inspection.
+
+### Security & Fixed
+
+- **Keystore AES-256-GCM encryption for private keys and tokens (`KeyProtector`,
+  `SecureTokenStore`).** Migrates legacy plaintext Android TV (`atv_client.key`)
+  and Fire TV ADB (`adb_key.pk8`) private keys in-place to `atv_client.key.enc`
+  and `adb_key.pk8.enc` after verifying the public/private keypair match, then
+  zero-fills and deletes the plaintext files—preserving existing paired TVs.
+- **Complete Android 17 (`targetSdk 37`) `ACCESS_LOCAL_NETWORK` enforcement.**
+  `LocalNetwork.resolveLocal()` and `LocalNetwork.requirePermission()` gate all
+  sockets, HTTP requests, WebSockets, ADB handshakes/commands, and Wake-on-LAN
+  packets, blocking mid-session revoked permissions immediately while keeping
+  infrared completely permission-free.
+- **Honest text-entry validation (`TextInputValidator`).** Validates text per
+  protocol before sending, clears the input field only after the controller
+  confirms delivery, and disables the text bar on Vestel TVs that lack a network
+  text API.
+- **Secret-redacted diagnostics (`DiagnosticsBuilder`).** Redacts `X-Auth-PSK`,
+  JSON `token`/`client-key`/`psk`, `?token=` parameters, and PEM private keys
+  from diagnostic output.
+
+### Tests
+
+- 150 JVM tests across 14 test suites (`CertStoreMigrationTest`,
+  `LocalNetworkPermissionTest`, `NetworkControllersTest`, `UxAndIrBrowserTest`,
+  and existing IR/network/ADB/TLS suites).
+
 ## 2.2.1 — version code 10
 
 ### Security

@@ -68,6 +68,10 @@ public final class FireTvClient {
     }
 
     public synchronized boolean connect() {
+        if (!LocalNetwork.hasPermission()) {
+            disconnect();
+            return false;
+        }
         if (isConnected()) return true;
         try {
             AdbKey key = AdbKey.loadOrCreate(new File(context.getFilesDir(), "adb"));
@@ -125,10 +129,9 @@ public final class FireTvClient {
 
     /** Send literal text to the focused Fire TV field. */
     public synchronized boolean sendText(String text) {
-        if (text == null || text.isEmpty()) return false;
-        // ADB packets top out at 4096 bytes including the service name; keep a
-        // short, predictable margin instead of silently truncating.
-        if (text.length() > 1500) return false;
+        if (!LocalNetwork.hasPermission()) return false;
+        TextInputValidator.ValidationResult check = TextInputValidator.validate("firetv", text);
+        if (!check.valid) return false;
         if (!connect()) return false;
         // `input text` uses %s for a space and runs through the device shell, so
         // keep the payload inside single quotes and escape embedded apostrophes.

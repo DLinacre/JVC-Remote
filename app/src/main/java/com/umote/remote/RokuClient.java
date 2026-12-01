@@ -6,6 +6,7 @@ import java.net.DatagramSocket;
 import java.net.InetAddress;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -247,12 +248,17 @@ final class RokuClient {
         apps = new LinkedHashMap<>();
     }
 
+    static Set<String> supportedKeyActions() {
+        return Collections.unmodifiableSet(KEYS.keySet());
+    }
+
     /**
      * SSDP sweep for Roku ECP players. Every reply is verified with
      * /query/device-info, so a stray UPnP reply is never presented as a Roku.
      */
     static List<RokuClient> discover(int timeoutMillis) {
         List<RokuClient> found = new ArrayList<>();
+        if (!LocalNetwork.hasPermission()) return found;
         Set<String> hosts = new LinkedHashSet<>();
         try (DatagramSocket socket = new DatagramSocket()) {
             socket.setSoTimeout(350);

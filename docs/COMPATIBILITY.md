@@ -4,9 +4,9 @@
 
 - **Captured:** an original remote's protocol/signal was captured on real hardware. This proves the capture's waveform, not that this app controls a TV.
 - **Database-sourced:** a command is taken from a named third-party remote database. For U-Mote's universal catalogue this is Flipper-IRDB (CC0); for curated JVC extras it is named LIRC remotes. It is a source claim, not a capture made for this project.
-- **Implemented + unit-tested:** this app encodes the sourced command and regression tests pass. This still does not prove a television received or understood it.
-- **Physically verified:** a named tester observed the named television respond, with model, region, remote, handset, app version, profile, and per-key results recorded. **There are currently no entries in this category.**
-- **Unsupported / unverified:** no independent command evidence is available, or required IR hardware is absent. Such commands/families are not offered as known-compatible.
+- **Implemented + unit-tested:** this app encodes the sourced command or implements the local-network protocol and regression/fake-server tests pass. This still does not prove a television received or understood it.
+- **Physically verified:** a named tester observed the named television respond, with model, region, remote, handset, app version, profile, and per-key results recorded. **There are currently no entries in this category (`NOT RUN`).**
+- **Unsupported / unverified:** no independent command evidence is available, or required IR hardware/local-network protocol is absent. Such commands/families are not offered as known-compatible.
 
 IR is unidirectional. A successful Android `transmit()` call is not a receiver acknowledgement.
 
@@ -15,7 +15,7 @@ IR is unidirectional. A successful Android `transmit()` call is not a receiver a
 | | |
 |---|---|
 | Source | Flipper-IRDB `TVs/`, CC0-1.0, commit `d126fb1b6f1e114c52b4a8c19839ea65e3a9c24d` |
-| Scope | 397 remote maps, 117 brands, 10,865 keys |
+| Scope | 397 remote maps, 117 brands, 10,865 keys (+ 5 curated JVC maps = 402 selectable profiles) |
 | State | selectable; every key encoded and validated by the JVM suite |
 | Physical TV record | none |
 | Automatic search | never |
@@ -29,50 +29,53 @@ another map if the TV does not respond.
 Seventy-two maps mix protocols. Each key carries its own protocol, address,
 command and carrier; the picker marks these maps “mixed protocols”. Raw-only
 keys replay the recorded timings with their recorded carrier (38,000 Hz in the
-corpus, with one 36,700 Hz file).
+corpus, with one 36,700 Hz file). In U-Mote 2.3.0, the remote browser adds
+instant brand/model search, protocol filtering, control-type filtering, and
+long-press waveform inspection (`protocol + address + command + carrier Hz + pulse count/duration`).
 
 ## Network control
 
-Network control is separate from IR. A family is listed only when U-Mote has a
-concrete discovery signal and a command path it can send; an SSDP/DIAL reply on
-its own is not enough.
+Network control is separate from IR. A family is listed as a network controller
+only when U-Mote has a concrete discovery/probe signal and an implemented,
+unit-tested command path it can send; an SSDP/DIAL reply on its own is not enough.
 
-| Family | Discovery signal | Command path | Evidence state | Physical test |
+| Family | Discovery / Probe signal | Command path | Evidence state | Physical test |
 |---|---|---|---|---|
-| Android TV / Google TV | mDNS `_androidtvremote2._tcp` | Android TV Remote v2, TLS 6466/6467, six-digit pairing code | protocol implemented; pairing and TLS pinning code-reviewed; JVM tests cover pairing message fields | None recorded |
-| Roku | SSDP `roku:ecp` reply, then `/query/device-info` with model name | Roku ECP HTTP 8060: `/keypress/{key}`, `/keypress/Lit_{char}` | ECP paths implemented and covered by local HTTP tests; real-device behaviour unverified | None recorded |
-| Amazon Fire TV | mDNS `_amzn-wplay._tcp` or a DIAL description that identifies Amazon/Fire TV | Fire TV network ADB on TCP 5555: CNXN/AUTH RSA handshake, then `shell:input keyevent <n>` | protocol implemented with packet/framing, key-layout, signature and mock-server tests; real Fire TV unverified | None recorded |
-| Vestel-built Smart TV | SSDP DIAL description identified as Vestel/JVC/Toshiba/Hitachi or the `:56791` service | DIAL launch plus `vr/remote` XML key POST | implemented from the Vestel SmartCenter protocol; unverified on every model | None recorded |
-| Samsung Tizen | may answer SSDP/DIAL | no implemented controller | **not supported** | Not applicable |
-| LG webOS | may answer SSDP/DIAL | no implemented controller | **not supported** | Not applicable |
-| Sony BRAVIA IRCC-IP | may answer SSDP/DIAL | no implemented controller | **not supported** | Not applicable |
-| Hisense, Philips, Panasonic, Toshiba, TCL, Sharp, Hitachi, Vizio and other brands | may answer SSDP/DIAL | no implemented controller | **not listed as supported** | Not applicable |
+| Android TV / Google TV (`atv`) | mDNS `_androidtvremote2._tcp` | Android TV Remote v2, TLS 6466/6467, six-digit pairing code, Keystore-encrypted client RSA key (`atv_client.key.enc`) | protocol implemented; pairing, TLS pinning, and Keystore migration covered by JVM tests | None recorded (`NOT RUN`) |
+| Roku (`roku`) | SSDP `roku:ecp` reply, then `/query/device-info` and `/query/apps` | Roku ECP HTTP 8060: `/keypress/{key}`, `/keypress/Lit_{char}`, `/launch/{appId}` | ECP paths, capability gating, and dynamic channel IDs covered by local HTTP tests | None recorded (`NOT RUN`) |
+| Amazon Fire TV (`firetv`) | mDNS `_amzn-wplay._tcp` or DIAL description identifying Amazon/Fire TV | Fire TV network ADB on TCP 5555: CNXN/AUTH RSA handshake (`adb_key.pk8.enc`), `shell:input keyevent <n>`, validated `shell:input text '...'` | protocol implemented with packet/framing, key-layout, signature, Keystore migration, and mock-server tests | None recorded (`NOT RUN`) |
+| Vestel-built Smart TV (`vestel`) | SSDP DIAL description identified as Vestel/JVC/Toshiba/Hitachi/Bush/Finlux or `:56791`/`:56792` | DIAL probe plus `/apps/vr/remote` XML `<key code="..."/>` POST | implemented from the Vestel SmartCenter protocol and covered by local HTTP tests | None recorded (`NOT RUN`) |
+| Samsung Tizen (2016+, `samsung`) | SSDP `RenderingControl`/`RemoteControlReceiver` or `GET :8001/api/v2/` device metadata | SmartView WebSocket over `WSS :8002` (pinned TLS certificate + Keystore-encrypted token; `WS :8001` only via explicit legacy toggle): `ms.remote.control` (`SendRemoteKey`, Base64 `SendInputString`), `ed.installedApp.launch` | implemented and covered by local RFC 6455 WebSocket + REST fake-server tests | None recorded (`NOT RUN`) |
+| LG webOS (`lg`) | SSDP `urn:lge-com:service:webos-second-screen:1` or WebSocket probe on `:3001`/`:3000` | LG SSAP over `WSS :3001` (pinned TLS certificate + Keystore-encrypted `client-key`; `WS :3000` fallback) + secondary `ssap://com.webos.service.networkinput/getPointerInputSocket` for buttons (`type:button\nname:...\n\n`) and 2D touchpad (`type:move`/`type:click`) | implemented and covered by local two-socket SSAP + pointer fake-server tests | None recorded (`NOT RUN`) |
+| Sony BRAVIA (`sony`) | SSDP `urn:schemas-sony-com:service:ScalarWebAPI:1` or `POST /sony/system` (`getSystemInformation`) | Official Sony IP Control: `POST /sony/ircc` (`SOAPACTION: "urn:schemas-sony-com:service:IRCC:1#X_SendIRCC"`) + `/sony/system`, `/sony/audio`, `/sony/appControl` JSON-RPC with Keystore-encrypted `X-Auth-PSK` | implemented and covered by local SOAP + JSON-RPC fake-server tests | None recorded (`NOT RUN`) |
 
-Requirements shown to the user: keep the phone and TV on the same normal Wi-Fi
-network, accept Android TV's pairing code, enable Roku's *Control by mobile apps*,
-enable the Vestel mobile-app setting, and on Fire TV enable **ADB debugging**
-(Settings → My Fire TV → About → tap the device name seven times, then
-Settings → My Fire TV → Developer Options → ADB debugging) and approve the
-on-TV prompt. Discovery does not send Power, does not run destructive commands
-and does not write to the TV.
+## Manufacturer Support Matrix (Network vs IR)
 
-Fire TV limits: `input keyevent` is executed by the Fire TV itself. Volume keys
-normally reach the TV over CEC/IR when that is configured, but U-Mote cannot
-read the resulting volume. Power may sleep the Fire TV or do nothing depending
-on the TV. No volume or power state is invented.
+U-Mote 2.3.0 documents the exact network and IR support state for major TV manufacturers (`ManufacturerSupport.ALL`):
 
-Android TV certificate pinning happens **only after the TV confirms the
-pairing code**. The pairing handshake's candidate fingerprint is held in memory;
-if pairing fails or is cancelled it is discarded. A normal connection cannot
-create or replace a pin, and a changed certificate fails closed until the user
-forgets the TV and pairs again. The pin and device library are app-private and
-excluded from backup.
+| Manufacturer | Network Protocol Path(s) | IR Database Support | Caveats & Limitations |
+|---|---|---|---|
+| **Samsung** | `samsung` — Tizen SmartView REST (`:8001`) + Secure WebSocket (`WSS :8002`) with on-screen pairing token | `Samsung32` + Flipper-IRDB Samsung maps | Network control requires 2016+ Tizen (`K` series or newer). 2014–2015 `H`/`J` encrypted custom socket and pre-2014 `:55000` legacy TCP are not supported over LAN (use IR). |
+| **LG** | `lg` — webOS SSAP (`WSS :3001` / `WS :3000`) + `getPointerInputSocket` button & cursor socket | `NEC` / `SIRC` / mixed Flipper-IRDB LG maps | Network control supports LG webOS TVs with *LG Connect Apps* enabled. Pre-2014 NetCast (`:8080` UDAP XML) is not supported over LAN (use IR). |
+| **Sony** | `sony` — Official IP Control (`POST /sony/ircc` SOAP + `/sony/*` JSON-RPC with `X-Auth-PSK`), or `atv` on Google TV models | `SIRC` / `SIRC15` / `SIRC20` Flipper-IRDB Sony maps | Requires *Network → Home Network Setup → IP Control → Authentication: Normal and Pre-Shared Key* on the BRAVIA TV. |
+| **TCL** | `roku` (TCL Roku TV) or `atv` (TCL Android TV / Google TV) | Flipper-IRDB TCL maps | Proprietary TCL TVs running non-Android/non-Roku firmware have no LAN controller in U-Mote (use IR). |
+| **Hisense** | `roku` (Hisense Roku TV) or `atv` (Hisense Android TV / Google TV) | Flipper-IRDB Hisense maps | Hisense VIDAA OS (`:36669` MQTT/TLS) is not implemented over LAN; VIDAA models are IR-only. |
+| **Philips** | `atv` (Philips Android TV / Google TV) or `roku` (Philips Roku TV) | `RC5` / `RC6` Flipper-IRDB Philips maps | Philips Saphi / JointSpace (`:1925`/`:1926` Digest auth) is not implemented over LAN; non-Android/non-Roku Philips models use IR. |
+| **Panasonic** | `atv` (Panasonic Android TV / Google TV) or `firetv` (2024+ Fire TV OS models) | `Kaseikyo` (`Panasonic`) Flipper-IRDB Panasonic maps | My Home Screen / Viera `:55000` UPnP SOAP (encrypted on 2018+ models) is not implemented over LAN; Viera models use IR. |
+| **Toshiba** | `vestel` (European Vestel-built), `firetv` (Fire TV Edition), `atv`, or `roku` | `NEC` Flipper-IRDB Toshiba maps | Depends on regional OEM platform (Vestel in UK/EU, Fire TV / Google TV / Roku in NA/EU). |
+| **Sharp** | `atv` (Sharp Android TV / Google TV), `roku` (Sharp Roku TV), or `vestel` (EU models) | `Sharp` / `Kaseikyo` Flipper-IRDB Sharp maps | Aquos IP Control (raw TCP `:10002`, disabled by default) is not implemented over LAN; standalone Aquos models use IR. |
+| **Vizio** | **IR-only** (no LAN controller implemented) | `NEC` Flipper-IRDB Vizio maps | Vizio SmartCast (`:7345`/`:9000` HTTPS pairing) is not implemented in U-Mote; Vizio TVs are supported via IR blaster only. |
+| **JVC** | `vestel` (UK/EU SmartCenter `:56791`/`:56792`), `roku` (JVC Roku TV), or `firetv` (JVC Fire TV) | 5 curated JVC profiles (`jvc_16bit_0x03`, etc.) + Flipper-IRDB JVC maps | Classic non-smart JVC TVs use the curated JVC 16-bit (`37.9 kHz`), RC5, or Samsung32 IR profiles. |
+| **Bush** | `vestel` (Vestel SmartCenter `:56791`/`:56792`) or `firetv` | Flipper-IRDB Bush / Vestel maps | Older non-SmartCenter Bush TVs are IR-only. |
+| **Hitachi** | `vestel` (UK/EU SmartCenter `:56791`/`:56792`), `atv`, or `roku` | `NEC` Flipper-IRDB Hitachi maps | Non-Vestel/non-Android/non-Roku Hitachi sets use IR. |
+| **Finlux** | `vestel` (Vestel SmartCenter `:56791`/`:56792`) or `atv` | Flipper-IRDB Finlux / Vestel maps | Non-SmartCenter Finlux sets use IR. |
+| **Sky / Sky Glass / Sky Stream** | **IR-only** (no LAN controller implemented) | `RC6` Flipper-IRDB Sky maps | Sky Glass / Sky Stream entertainment OS does not expose an open unauthenticated local remote API; IR maps apply to Sky set-top boxes/TVs with IR receivers. |
 
-On Android 17+ a build targeting API 37 needs `ACCESS_LOCAL_NETWORK` before it
-can open sockets to LAN addresses. U-Mote requests it at the point of use and
-checks it before discovery, connection, pairing, reconnect and Wake-on-LAN. If
-the user denies or later revokes it, network control stops and IR remains
-available. The permission is not requested on Android 16 or older.
+## Security, Key Protection, and Local Network Permission
+
+- **Keystore-backed private key and token encryption:** Android TV's client RSA private key (`atv_client.key.enc`), Fire TV's ADB RSA private key (`adb_key.pk8.enc`), and all Samsung/LG/Sony pairing tokens and Pre-Shared Keys (`no_backup/tokens/*.enc`) are encrypted at rest with a non-exportable AES-256-GCM master key in the hardware-backed `AndroidKeyStore`. Legacy plaintext keys (`atv_client.key`, `adb_key.pk8`) from U-Mote ≤ 2.2.1 are migrated in-place by verifying the public/private keypair match before atomically writing the `.enc` file and zero-filling/deleting the plaintext file—preserving existing TV pairings without leaving plaintext private keys on disk.
+- **Certificate pinning:** Android TV (`:6466`), Samsung Tizen (`:8002`), and LG webOS (`:3001`) pin the TV's TLS certificate SHA-256 fingerprint in `CertStore` after explicit pairing approval. A changed certificate on subsequent connections fails closed until the user forgets and re-pairs the TV.
+- **Android 17 (`targetSdk 37`) `ACCESS_LOCAL_NETWORK` enforcement:** Every LAN operation—discovery, connection, pairing, command dispatch, text entry, app launch, and Wake-on-LAN—passes through `LocalNetwork.resolveLocal()` / `LocalNetwork.requirePermission()`. If the user revokes `ACCESS_LOCAL_NETWORK` while a TV is already connected, subsequent commands are blocked immediately. Infrared (`ConsumerIrManager`) never requires network permission.
 
 ## Curated JVC maps
 
@@ -86,20 +89,6 @@ available. The permission is not requested on Android 16 or older.
 | Other JVC custom-code families | No independently evidenced safe map is bundled. | Not offered as known-compatible | Unsupported/unverified |
 | Android device without consumer IR | Android exposes a transmitter only on compatible hardware. | IR reports unavailable; Wi-Fi paths remain separate | Not applicable |
 
-## Multi-code and multi-protocol fidelity
-
-The classic JVC capture is one handset with three custom codes. U-Mote stores a
-per-key address override and transmits each key with the code recorded for it.
-
-The universal catalogue goes further: some Flipper files mix whole protocols.
-U-Mote stores a per-key protocol override, so an NEC section and an SIRC20
-section in the same file are both encoded correctly. This is covered by a test
-that finds the LG MR21GC mixed map and checks its protocol count.
-
-The JVC `0x03` map is **not** copied to other JVC custom-code families. JVC's
-source document shows why: in its `0x0F` table `0x1C` is Digital Channel, while
-the captured `0x03` remote uses `0x1C` for Mute.
-
 ## First-run and setup safety
 
 - **No brand is preselected.** Before a choice, the IR pad is disabled and the
@@ -107,23 +96,10 @@ the captured `0x03` remote uses `0x1C` for Mute.
 - The brand browser is alphabetical and searchable; no brand is pinned first.
 - Setup sends only an explicitly sourced **Volume Up** command, and only after
   the owner has chosen a map and tapped the test button.
-- There is no automatic brand sweep. The old JVC-only code-walk is removed.
+- There is no automatic brand sweep.
 - A profile with Volume Up is saved only after the owner confirms the TV
   responded. A map without Volume Up offers an explicit "save without testing".
 - Search/setup never sends Power, Source or an inferred command.
-- Universal and LIRC-derived maps are selectable but never auto-probed.
 - Unsupported actions are disabled; no button is populated by copying another
   profile's table.
 - MORE KEYS is an explicit IR sheet and uses the IR path even when Wi-Fi is linked.
-
-## Physical test checklist
-
-Use a phone with a detected Consumer IR transmitter and televisions from several
-brands and model families. Record handset/OS/app APK versions, TV exact
-model/region, original remote model, selected map, protocol and carrier report.
-With network connectivity off, test and record Power (with its starting state),
-Volume Up/Down, Mute, Channel Up/Down, Source, navigation, OK, Back, Menu and
-each number key. Repeat each command enough to distinguish an intermittent
-transmission from a stable match. Record `Pass`, `Fail` or `Ambiguous` per key.
-The TV must visibly respond; app logs and passing unit tests do not qualify as
-physical verification.
