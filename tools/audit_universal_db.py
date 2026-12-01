@@ -48,7 +48,7 @@ def main():
 
     with open(args.tsv, encoding="utf-8", newline="") as handle:
         for lineno, line in enumerate(handle, 1):
-            line = line.rstrip("\n")
+            line = line.rstrip("\r\n")
             if not line or line.startswith("#"):
                 continue
             lines += 1

@@ -52,8 +52,17 @@ final class RemoteActions {
     private static final Set<String> MAIN_SET =
             Collections.unmodifiableSet(new LinkedHashSet<>(Arrays.asList(MAIN)));
 
+    private static final Set<String> HOLDABLE_SET =
+            Collections.unmodifiableSet(new LinkedHashSet<>(Arrays.asList(
+                    "vol_up", "vol_down", "ch_up", "ch_down",
+                    "up", "down", "left", "right", "rewind", "fast_forward")));
+
     static boolean isMain(String action) {
         return MAIN_SET.contains(action);
+    }
+
+    static boolean isHoldable(String action) {
+        return HOLDABLE_SET.contains(action);
     }
 
     static String label(String action) {

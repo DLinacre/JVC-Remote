@@ -81,4 +81,22 @@ public class RemoteActionsTest {
 
         assertEquals("not mapped", RemoteActions.detail(classic, "epg"));
     }
+
+    @Test
+    public void holdableActionsAreValidMainPadKeys() {
+        assertTrue(RemoteActions.isHoldable("vol_up"));
+        assertTrue(RemoteActions.isHoldable("vol_down"));
+        assertTrue(RemoteActions.isHoldable("ch_up"));
+        assertTrue(RemoteActions.isHoldable("ch_down"));
+        assertTrue(RemoteActions.isHoldable("up"));
+        assertTrue(RemoteActions.isHoldable("rewind"));
+        assertFalse(RemoteActions.isHoldable("power"));
+        assertFalse(RemoteActions.isHoldable("ok"));
+        assertFalse(RemoteActions.isHoldable(null));
+        for (String action : RemoteActions.MAIN) {
+            if (RemoteActions.isHoldable(action)) {
+                assertTrue(RemoteActions.isMain(action));
+            }
+        }
+    }
 }

@@ -12,6 +12,7 @@ import java.math.BigInteger;
 import java.net.InetSocketAddress;
 import java.security.MessageDigest;
 import java.security.cert.X509Certificate;
+import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
@@ -616,7 +617,7 @@ final class AndroidTvClient {
                 notifyPairingFailed("No pairing in progress");
                 return;
             }
-            String cleaned = code == null ? "" : code.trim().toLowerCase();
+            String cleaned = code == null ? "" : code.trim().toLowerCase(Locale.ROOT);
             if (cleaned.length() != 6) {
                 notifyPairingFailed("The code must be 6 hex characters (e.g. a1b2c3)");
                 return;
@@ -745,7 +746,7 @@ final class AndroidTvClient {
             String cn = null;
             for (String part : dn.split(",")) {
                 String p = part.trim();
-                if (p.toUpperCase().startsWith("CN=")) {
+                if (p.toUpperCase(Locale.ROOT).startsWith("CN=")) {
                     cn = p.substring(3);
                     break;
                 }
@@ -757,7 +758,7 @@ final class AndroidTvClient {
             for (int i = segments.length - 1; i >= 0; i--) {
                 String seg = segments[i].trim();
                 if (seg.matches("(?i)([0-9a-f]{2}:){5}[0-9a-f]{2}")) {
-                    return seg.toUpperCase();
+                    return seg.toUpperCase(Locale.ROOT);
                 }
             }
             return null;
