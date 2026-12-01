@@ -67,9 +67,14 @@ final class RokuClient {
     private volatile String modelName;
     private volatile boolean tv;
     private volatile Map<String, String> apps = new LinkedHashMap<>();
+    private volatile String lastError = "";
 
     RokuClient(String host) {
         this.host = host;
+    }
+
+    String lastError() {
+        return lastError;
     }
 
     String getHost() {
@@ -187,8 +192,18 @@ final class RokuClient {
             LanHttp.Response response = LanHttp.post(
                     "http://" + host + ":" + PORT + "/launch/" + id,
                     new byte[0], "text/plain");
-            return response.isSuccess();
+            if (response.isSuccess()) {
+                lastError = "";
+                return true;
+            }
+            if (response.code == 403) {
+                lastError = "Roku rejected app launch (HTTP 403) — enable Settings → System → Advanced → Control by mobile apps → Permissive";
+            } else {
+                lastError = "Roku returned HTTP " + response.code;
+            }
+            return false;
         } catch (IOException e) {
+            lastError = e.getMessage() != null ? e.getMessage() : "Could not reach Roku at " + host;
             reachable = false;
             return false;
         }
@@ -202,8 +217,18 @@ final class RokuClient {
             LanHttp.Response response = LanHttp.post(
                     "http://" + host + ":" + PORT + "/keypress/" + key,
                     new byte[0], "text/plain");
-            return response.isSuccess();
+            if (response.isSuccess()) {
+                lastError = "";
+                return true;
+            }
+            if (response.code == 403) {
+                lastError = "Roku rejected the key (HTTP 403) — enable Settings → System → Advanced → Control by mobile apps → Permissive";
+            } else {
+                lastError = "Roku returned HTTP " + response.code;
+            }
+            return false;
         } catch (IOException e) {
+            lastError = e.getMessage() != null ? e.getMessage() : "Could not reach Roku at " + host;
             reachable = false;
             return false;
         }

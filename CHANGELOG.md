@@ -1,5 +1,47 @@
 # Changelog
 
+## 2.3.1 — version code 12
+
+### Fixed & Changed
+
+- **Screenshot-faithful Remote & Dialog UI (`activity_main.xml`, `MainActivity`).**
+  Redesigned the main remote screen and dialogs to match the published preview
+  screenshots (`docs/screenshots/remote.svg`, `choose-tv.svg`, `find-tv.svg`,
+  `ir-map.svg`): dark gradient header with `U-MOTE` logo badge and `IR ✓` +
+  `READY` status pills, hero device status card with inline `POWER` and
+  `FIND TV` buttons, circular two-ring D-pad (`bg_dpad_outer`, `bg_dpad_inner`)
+  with a high-contrast white circular `OK` button (`btn_dpad_ok`), vertical
+  capsule `VOL` and `CH` rockers (`bg_rocker_pill`) flanking the D-pad, a clean
+  numpad card, a 4-item bottom dock (`REMOTES`, `FIND TV`, `TEST VOL+`,
+  `MORE KEYS`), and a collapsible `TOOLS ▾` drawer for advanced IP/pairing/layout
+  controls.
+- **Infrared permission & carrier-frequency tolerance (`AndroidManifest.xml`,
+  `IrTransmitter`).** Added `<uses-permission android:name="android.permission.TRANSMIT_IR" />`
+  required by `ConsumerIrManager.transmit`, widened carrier frequency matching
+  to ±4,000 Hz (`nearestSupported(carrierHz, 4_000)`) so 36 kHz RC5/RC6 and
+  40 kHz Sony SIRC/Pioneer codes transmit on phones whose IR HAL reports only a
+  38,000 Hz range, and added a 38,000 Hz fallback retry if `ConsumerIrManager`
+  throws `IllegalArgumentException`.
+- **Vestel / JVC / Toshiba / Hitachi / Bush / TiVo SmartCenter & VirtualRemote
+  support (`VestelClient`, `LocalNetwork`, `MainActivity`).** Expanded port
+  probing and `LocalNetwork` allowlist to cover ports `56789`, `56790`, `56791`,
+  and `56792` (plus UPnP/DIAL description ports), added multi-target SSDP
+  discovery and brand recognition (`vestel`, `jvc`, `toshiba`, `hitachi`,
+  `bush`, `finlux`, `telefunken`, `medion`, `techwood`, `daewoo`, `regal`,
+  `tivo`), added automatic fallback between `/apps/vr/remote` and
+  `/apps/SmartCenter` with `application/x-www-form-urlencoded` and
+  `text/plain; charset=ISO-8859-1` content-type fallback, and surfaced clear
+  HTTP 403 guidance when *Settings → System / More → Virtual Remote* is disabled
+  on the TV.
+- **Roku ECP, Samsung Tizen & Android TV error diagnostics and pairing fallback
+  (`RokuClient`, `AndroidTvClient`, `MainActivity`).** Added `lastError()` on
+  `RokuClient` and `VestelClient` so button failures display the exact reason
+  (such as Roku HTTP 403 when *Control by mobile apps* is not set to
+  *Permissive*), added automatic WS port `8001` fallback when Samsung WSS port
+  `8002` rejects the connection, and updated `AndroidTvClient` to automatically
+  initiate TLS pairing on port `6467` when port `6466` reports an unpaired
+  client certificate.
+
 ## 2.3.0 — version code 11
 
 ### Added

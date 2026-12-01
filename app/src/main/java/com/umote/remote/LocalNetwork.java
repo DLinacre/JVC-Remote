@@ -44,15 +44,22 @@ public final class LocalNetwork {
         Set<Integer> ports = new HashSet<>();
         Collections.addAll(ports,
                 80,                 // DIAL descriptions, Sony IRCC-IP, Samsung
+                1986,               // Vestel legacy TCP command port
+                2869, 2870,         // DLNA / UPnP media renderer descriptions
                 3000, 3001,         // LG webOS SSAP (ws / wss)
                 5555,               // Fire TV ADB
                 6466, 6467,         // Android TV Remote v2
+                7676, 7681,         // Samsung UPnP / Vestel WebSocket
                 8001, 8002,         // Samsung Tizen (ws / wss)
                 8008, 8009, 8080,   // DIAL / Cast descriptions
                 8060,               // Roku ECP
+                8443,               // Cast TLS
                 9080, 9197,         // DIAL variants
-                56789, 56790,       // DIAL variants
-                56791, 56792);      // Vestel SmartCenter
+                12345,              // JVC / Vestel MB180 Vewd DIAL description
+                49152, 49153, 49154,// Standard UPnP description ports
+                52235, 55000,       // Samsung UPnP / legacy remote ports
+                56789, 56790,       // Vestel / JVC / TiVo OS SmartCenter & dd.xml
+                56791, 56792);      // Vestel SmartCenter & dd.xml
         TV_PORTS = Collections.unmodifiableSet(ports);
     }
 

@@ -269,6 +269,50 @@ public class NetworkControllersTest {
         }
     }
 
+    @Test
+    public void vestelClientFallsBackToSmartCenterEndpointAndSurfaces403VirtualRemoteError() throws Exception {
+        final List<String> capturedRequests = new ArrayList<>();
+        try (ServerSocket server = new ServerSocket(0)) {
+            final int port = server.getLocalPort();
+            Thread fakeVestel = new Thread(() -> {
+                try {
+                    // 1. First request to /apps/vr/remote -> 404 (like a 56789 JVC/Toshiba SmartCenter TV)
+                    try (Socket s1 = server.accept()) {
+                        capturedRequests.add(readFullHttpRequest(s1.getInputStream()));
+                        writeHttpResponse(s1.getOutputStream(), 404, "text/plain", "Not Found");
+                    }
+                    // 2. Fallback request to /apps/SmartCenter -> 200 OK
+                    try (Socket s2 = server.accept()) {
+                        capturedRequests.add(readFullHttpRequest(s2.getInputStream()));
+                        writeHttpResponse(s2.getOutputStream(), 200, "text/plain", "OK");
+                    }
+                    // 3. Subsequent key press reuses cached /apps/SmartCenter directly -> 403 Forbidden
+                    try (Socket s3 = server.accept()) {
+                        capturedRequests.add(readFullHttpRequest(s3.getInputStream()));
+                        writeHttpResponse(s3.getOutputStream(), 403, "text/plain", "Forbidden");
+                    }
+                } catch (Throwable ignored) { }
+            }, "fake-vestel");
+            fakeVestel.start();
+
+            VestelClient client = new VestelClient("127.0.0.1", "http://127.0.0.1:" + port + "/apps/");
+            assertEquals("<?xml version=\"1.0\" ?><remote><key code=\"1016\"/></remote>",
+                    VestelClient.buildRemoteXml(1016));
+            assertTrue("Should fall back from /apps/vr/remote (404) to /apps/SmartCenter (200)",
+                    client.sendKey(1016));
+            assertFalse("HTTP 403 on cached endpoint must return false", client.sendKey(1017));
+            assertTrue("HTTP 403 must explain enabling Virtual Remote in TV settings",
+                    client.lastError().contains("Virtual Remote"));
+
+            fakeVestel.join(3000);
+            assertEquals(3, capturedRequests.size());
+            assertTrue(capturedRequests.get(0).contains("POST /apps/vr/remote HTTP/1.1"));
+            assertTrue(capturedRequests.get(1).contains("POST /apps/SmartCenter HTTP/1.1"));
+            assertTrue(capturedRequests.get(1).contains("<remote><key code=\"1016\"/></remote>"));
+            assertTrue(capturedRequests.get(2).contains("POST /apps/SmartCenter HTTP/1.1"));
+        }
+    }
+
     // ---- Fake server helpers ----
 
     private static String readHttpRequestHeaders(InputStream in) throws IOException {
