@@ -140,7 +140,15 @@ final class AndroidTvClient {
             readThread.setDaemon(true);
             readThread.start();
         } catch (Exception e) {
-            notifyDisconnected("Cannot reach Android TV at " + host + ":6466 (" + shortMsg(e) + ")");
+            String msg = shortMsg(e);
+            String lower = msg.toLowerCase(Locale.ROOT);
+            if (lower.contains("not paired yet") || lower.contains("handshake")
+                    || lower.contains("bad_certificate") || lower.contains("certificate_unknown")) {
+                certStore.discardPendingPin(host, PAIR_PORT);
+                doPair(host, "U-Mote");
+                return;
+            }
+            notifyDisconnected("Cannot reach Android TV at " + host + ":6466 (" + msg + ")");
         }
     }
 
