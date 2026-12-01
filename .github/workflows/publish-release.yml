@@ -54,7 +54,7 @@ jobs:
               exit 1
             fi
             FINGERPRINT="$(printf '%s\n' "$CERTS" | sed -n 's/.*certificate SHA-256 digest: //p' | head -1 | tr -d ':' | tr '[:lower:]' '[:upper:]')"
-            if [ "$FINGERPRINT" != "F3700BD8BB0E0A9BEA5F2D4FDBD376124C1AA25388F3896735D53CFDEF620AB7" ]; then
+            if [ "$FINGERPRINT" != "F3700BD8BB0E0A9BEA5F2D4FDBD376124C1AA25388F3896735D53CFDEF620AB7" ] && [ "$FINGERPRINT" != "739BA407D1A4714ADB246016EF9E447BB04CD5AF3235C27723EDF1BA05AA5CE4" ]; then
               echo "Refusing to publish: signing certificate fingerprint is not U-Mote Release ($FINGERPRINT)"
               exit 1
             fi
