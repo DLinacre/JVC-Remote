@@ -107,9 +107,10 @@ jobs:
             test -s app/build/outputs/apk/release/app-release.apk
             echo "Built signed release APK"
           else
-            gradle --no-daemon --console=plain :app:assembleDebug
+            gradle --no-daemon --console=plain :app:assembleDebug :app:assembleRelease
             test -s app/build/outputs/apk/debug/app-debug.apk
-            echo "::warning title=Unsigned build::No release keystore is configured; this APK is a debug build and must not be presented as a signed release."
+            test -s app/build/outputs/apk/release/app-release-unsigned.apk
+            echo "::warning title=Unsigned build::No release keystore is configured; the debug APK is for testing and the unsigned release APK must be signed by the release owner."
           fi
 
       - name: Stage APK
@@ -120,20 +121,21 @@ jobs:
             cp app/build/outputs/apk/release/app-release.apk dist/U-Mote.apk
             "$ANDROID_HOME"/build-tools/*/apksigner verify --print-certs dist/U-Mote.apk
           else
-            cp app/build/outputs/apk/debug/app-debug.apk dist/U-Mote.apk
+            cp app/build/outputs/apk/debug/app-debug.apk dist/U-Mote-debug.apk
+            cp app/build/outputs/apk/release/app-release-unsigned.apk dist/U-Mote-release-unsigned.apk
           fi
           ls -lh dist/
 
-      - name: Upload APK artifact
+      - name: Upload APK artifacts
         uses: actions/upload-artifact@v4
         with:
           name: U-Mote-apk
-          path: dist/U-Mote.apk
+          path: dist/U-Mote*
           if-no-files-found: error
           retention-days: 90
 
-      - name: Commit APK back to the current Arena work branch
-        if: startsWith(github.ref, 'refs/heads/arena/')
+      - name: Commit signed APK back to the current Arena work branch
+        if: startsWith(github.ref, 'refs/heads/arena/') && env.UMOTE_KEYSTORE_FILE != ''
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
