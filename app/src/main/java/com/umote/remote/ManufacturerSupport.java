@@ -247,6 +247,8 @@ public final class ManufacturerSupport {
 
             case "firetv": {
                 Set<String> fireActions = new LinkedHashSet<>(FireTvClient.keycodes().keySet());
+                fireActions.add("netflix");
+                fireActions.add("youtube");
                 return new NetworkController.Capabilities(
                         "firetv",
                         "Fire TV ADB",
@@ -254,8 +256,8 @@ public final class ManufacturerSupport {
                         NetworkController.PairingModel.ADB_RSA_PROMPT,
                         fireActions,
                         true, true, true, true,
-                        false, // Fire TV launcher intents vary by model; never guess a deep link
-                        Collections.<String>emptyList(),
+                        true,
+                        Arrays.asList("netflix", "youtube"),
                         false,
                         true, true);
             }

@@ -84,6 +84,8 @@ public final class IrBrowserFilter {
         if (queryLower == null || queryLower.isEmpty()) return true;
         String haystack = (
                 (profile.label == null ? "" : profile.label) + " "
+                + displayTitle(profile) + " "
+                + seriesAliases(profile) + " "
                 + (profile.id == null ? "" : profile.id) + " "
                 + (profile.source == null ? "" : profile.source) + " "
                 + (profile.notes == null ? "" : profile.notes) + " "
@@ -95,6 +97,107 @@ public final class IrBrowserFilter {
             }
         }
         return true;
+    }
+
+    /**
+     * Human-friendly display title in the brand picker so owners looking for TV
+     * model numbers (e.g. Samsung UE40J5...) immediately spot the matching
+     * universal/series remote map rather than only PCB part numbers (BN59/AA59).
+     */
+    public static String displayTitle(IrProfile p) {
+        if (p == null || p.label == null) return "";
+        String id = p.id == null ? "" : p.id;
+        if ("samsung-samsung-ue48ju6490u-264".equals(id)) {
+            return "\u2605 Samsung Universal & J-Series (UE40J5 / JU6 / All UE\u00B7UN\u00B7QN TVs)";
+        }
+        if ("samsung-samsung-tv-full-260".equals(id)) {
+            return "\u2605 Samsung Smart TV — Full Universal Map (QLED / Crystal / Tizen)";
+        }
+        if ("samsung-samsung-bn59-01199f-243".equals(id)) {
+            return "\u2605 Samsung BN59-01199F (UE40J5000 / J5100 / J5200 / J5500 / H / F Series)";
+        }
+        if ("samsung-samsung-aa59-00741a-229".equals(id)) {
+            return "\u2605 Samsung AA59-00741A (Standard Samsung LED TV Remote)";
+        }
+        if ("samsung-samsung-214".equals(id)) {
+            return "\u2605 Samsung Universal TV (Standard 0x07 Code Set)";
+        }
+        if ("jvc_16bit_0x03".equals(id)) {
+            return "\u2605 " + p.label;
+        }
+        if (isRecommendedUniversal(p)) {
+            return "\u2605 " + p.label;
+        }
+        return p.label;
+    }
+
+    /**
+     * Searchable model/series aliases for common television families that share
+     * an identical IR protocol and custom address (such as Samsung32 0x07).
+     */
+    public static String seriesAliases(IrProfile p) {
+        if (p == null || p.id == null) return "";
+        if (p.id.startsWith("samsung-")) {
+            return "samsung ue40j5 ue40j5000 ue40j5100 ue40j5200 ue40j5500 ue40j5600 "
+                    + "j5000 j5100 j5200 j5500 j-series ju6000 ju6400 ue32j ue40j ue43j ue48j ue50j ue55j "
+                    + "h-series f-series k-series mu-series nu-series ru-series tu-series au-series "
+                    + "bu-series cu-series du-series qled neo-qled crystal-uhd the-frame universal";
+        }
+        if (p.id.startsWith("jvc") || p.id.startsWith("vestel-") || p.id.startsWith("bush-")
+                || p.id.startsWith("hitachi-") || p.id.startsWith("toshiba-")) {
+            return "smart-tv fire-edition roku-tv freeview";
+        }
+        return "";
+    }
+
+    public static boolean isFeaturedMap(IrProfile p) {
+        if (p == null || p.id == null) return false;
+        return "samsung-samsung-ue48ju6490u-264".equals(p.id)
+                || "samsung-samsung-tv-full-260".equals(p.id)
+                || "samsung-samsung-bn59-01199f-243".equals(p.id)
+                || "samsung-samsung-aa59-00741a-229".equals(p.id)
+                || "samsung-samsung-214".equals(p.id)
+                || "jvc_16bit_0x03".equals(p.id);
+    }
+
+    public static boolean isRecommendedUniversal(IrProfile p) {
+        if (p == null) return false;
+        if (isFeaturedMap(p)) return true;
+        return p.commands.size() >= 25
+                && p.supports("power")
+                && p.supports("vol_up")
+                && p.supports("vol_down")
+                && p.supports("up")
+                && p.supports("down")
+                && p.supports("left")
+                && p.supports("right")
+                && p.supports("ok");
+    }
+
+    /**
+     * Sorts a brand's IR maps so featured universal/series maps and complete
+     * full-keypad remotes appear at the top of the list ahead of partial maps.
+     */
+    public static List<IrProfile> sortForBrand(List<IrProfile> profiles) {
+        if (profiles == null) return Collections.emptyList();
+        List<IrProfile> copy = new ArrayList<>(profiles);
+        Collections.sort(copy, (a, b) -> {
+            boolean fa = isFeaturedMap(a);
+            boolean fb = isFeaturedMap(b);
+            if (fa != fb) return fa ? -1 : 1;
+            boolean ra = isRecommendedUniversal(a);
+            boolean rb = isRecommendedUniversal(b);
+            if (ra != rb) return ra ? -1 : 1;
+            boolean va = a.supports("vol_up") && a.supports("power");
+            boolean vb = b.supports("vol_up") && b.supports("power");
+            if (va != vb) return va ? -1 : 1;
+            int cmp = Integer.compare(b.commands.size(), a.commands.size());
+            if (cmp != 0) return cmp;
+            String la = a.label == null ? "" : a.label;
+            String lb = b.label == null ? "" : b.label;
+            return la.compareToIgnoreCase(lb);
+        });
+        return copy;
     }
 
     public static boolean matchesControlFilter(IrProfile p, ControlFilter filter) {

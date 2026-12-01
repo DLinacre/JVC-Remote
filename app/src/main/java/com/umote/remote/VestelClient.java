@@ -36,12 +36,18 @@ final class VestelClient {
 
     private static final String[] SSDP_TARGETS = {
             "urn:dial-multiscreen-org:service:dial:1",
-            "urn:schemas-upnp-org:device:MediaRenderer:1"
+            "urn:schemas-upnp-org:device:MediaRenderer:1",
+            "urn:samsung.com:device:RemoteControlReceiver:1",
+            "urn:lge-com:service:webos-second-screen:1",
+            "upnp:rootdevice",
+            "ssdp:all"
     };
 
     private static final String[] VESTEL_BRANDS = {
             "vestel", "jvc", "toshiba", "hitachi", "bush", "finlux",
-            "telefunken", "medion", "techwood", "daewoo", "regal", "tivo"
+            "telefunken", "medion", "techwood", "daewoo", "regal", "tivo",
+            "logik", "digihome", "celcus", "luxor", "goodmans", "linsar",
+            "polaroid", "blaupunkt"
     };
 
     static final class DiscoveryResult {
@@ -112,15 +118,17 @@ final class VestelClient {
             socket.setSoTimeout(400);
 
             InetAddress group = InetAddress.getByName("239.255.255.250");
-            for (String target : SSDP_TARGETS) {
-                String message = "M-SEARCH * HTTP/1.1\r\n"
-                        + "HOST: 239.255.255.250:1900\r\n"
-                        + "MAN: \"ssdp:discover\"\r\n"
-                        + "MX: 2\r\n"
-                        + "ST: " + target + "\r\n"
-                        + "\r\n";
-                byte[] payload = message.getBytes(StandardCharsets.UTF_8);
-                socket.send(new DatagramPacket(payload, payload.length, group, 1900));
+            for (int round = 0; round < 2; round++) {
+                for (String target : SSDP_TARGETS) {
+                    String message = "M-SEARCH * HTTP/1.1\r\n"
+                            + "HOST: 239.255.255.250:1900\r\n"
+                            + "MAN: \"ssdp:discover\"\r\n"
+                            + "MX: 2\r\n"
+                            + "ST: " + target + "\r\n"
+                            + "\r\n";
+                    byte[] payload = message.getBytes(StandardCharsets.UTF_8);
+                    socket.send(new DatagramPacket(payload, payload.length, group, 1900));
+                }
             }
 
             long deadline = System.currentTimeMillis() + timeoutMillis;
@@ -175,7 +183,7 @@ final class VestelClient {
                     || !LocalNetwork.sameHost(locationUri.getHost(), host)) {
                 return null;
             }
-            LanHttp.Response response = LanHttp.get(location);
+            LanHttp.Response response = LanHttp.getUpnpDescription(location);
             if (response.code != 200) return null;
             String xml = response.bodyText();
             String appUrl = response.header("Application-URL");
@@ -193,8 +201,11 @@ final class VestelClient {
             String identity = (manufacturer + " " + model + " " + valueOrEmpty(name)).toLowerCase(Locale.ROOT);
 
             if (identity.contains("amazon") || identity.contains("fire tv")
-                    || identity.contains("firetv")) {
-                return new DiscoveryResult(host, null, name, mac, "firetv");
+                    || identity.contains("firetv") || model.toUpperCase(Locale.ROOT).startsWith("AFT")) {
+                String friendly = (name != null && !name.isEmpty() && !name.toUpperCase(Locale.ROOT).startsWith("AFT"))
+                        ? name
+                        : FireTvClient.friendlyModelName(!model.isEmpty() ? model : name);
+                return new DiscoveryResult(host, null, friendly, mac, "firetv");
             }
             if (identity.contains("samsung")) {
                 try {
@@ -202,8 +213,16 @@ final class VestelClient {
                     return new DiscoveryResult(host, null, info.name,
                             !info.wifiMac.isEmpty() ? info.wifiMac : mac, "samsung");
                 } catch (Exception ignored) {
-                    // Only report Samsung sets that answer Tizen /api/v2/
+                    // Older J/H/F-series Samsung Smart TVs (or Tizen sets with 8001 disabled)
+                    String samLabel = (name != null && !name.isEmpty())
+                            ? name
+                            : (!model.isEmpty() ? "Samsung TV (" + model + ")" : "Samsung Smart TV");
+                    return new DiscoveryResult(host, null, samLabel, mac, "samsung");
                 }
+            }
+            if (identity.contains("roku")) {
+                return new DiscoveryResult(host, null,
+                        name != null && !name.isEmpty() ? name : "Roku TV", mac, "roku");
             }
             if (identity.contains("lg electronics") || identity.contains("webos")
                     || xml.contains("lge-com")) {
@@ -233,6 +252,23 @@ final class VestelClient {
         } catch (Exception e) {
             return null;
         }
+    }
+
+    /** Attempts to read the TV's friendlyName from known Vestel DIAL description endpoints. */
+    static String fetchFriendlyName(String host) {
+        int[] descPorts = {56790, 56792, 56789, 56791, 12345};
+        for (int p : descPorts) {
+            try {
+                LanHttp.Response resp = LanHttp.getUpnpDescription("http://" + host + ":" + p + "/dd.xml");
+                if (resp.code == 200) {
+                    String xml = resp.bodyText();
+                    String name = extractXmlTag(xml, "friendlyName");
+                    if (name == null || name.isEmpty()) name = extractXmlTag(xml, "modelName");
+                    if (name != null && !name.isEmpty()) return name;
+                }
+            } catch (Exception ignored) { }
+        }
+        return "Smart TV (JVC / Vestel)";
     }
 
     private static String valueOrEmpty(String value) {

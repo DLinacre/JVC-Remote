@@ -147,9 +147,15 @@ final class DiscoveryManager {
                                 null));
                     } else if ("samsung".equals(r.kind)) {
                         devices.putIfAbsent(r.host, new Device(r.host, r.name, "samsung", r.mac,
-                                "Samsung", null, "Wi-Fi remote (Samsung Tizen WSS 8002)",
+                                "Samsung", null, "Wi-Fi remote (Samsung Tizen / SmartView)",
                                 "Approve 'U-Mote' on the Samsung TV screen when prompted",
-                                "SSDP DIAL + Tizen /api/v2/ descriptor verified",
+                                "SSDP DIAL + Samsung descriptor verified",
+                                null));
+                    } else if ("roku".equals(r.kind)) {
+                        devices.putIfAbsent(r.host, new Device(r.host, r.name, "roku", r.mac,
+                                "Roku", null, "Wi-Fi remote (Roku ECP)",
+                                "Settings → System → Advanced → Control by mobile apps",
+                                "SSDP DIAL description identifies a Roku TV",
                                 null));
                     } else if ("lg".equals(r.kind)) {
                         devices.putIfAbsent(r.host, new Device(r.host, r.name, "lg", r.mac,
@@ -171,11 +177,14 @@ final class DiscoveryManager {
                     }
                 }
             }, "umote-discovery-dial");
+            Thread subnetThread = new Thread(() -> sweepLocalSubnet(devices), "umote-discovery-subnet");
             rokuThread.start();
             vestelThread.start();
+            subnetThread.start();
             try {
                 rokuThread.join(SSDP_WINDOW_MS + 1500);
                 vestelThread.join(SSDP_WINDOW_MS + 1500);
+                subnetThread.join(SSDP_WINDOW_MS + 1800);
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
             }
@@ -230,6 +239,10 @@ final class DiscoveryManager {
                             if (addr == null) return;
                             String host = addr.getHostAddress();
                             String label = sanitizeName(s.getServiceName());
+                            if ("firetv".equals(kind) && label != null
+                                    && label.toUpperCase(java.util.Locale.ROOT).startsWith("AFT")) {
+                                label = FireTvClient.friendlyModelName(label);
+                            }
                             String brand = "firetv".equals(kind) ? "Amazon" : null;
                             devices.putIfAbsent(host, new Device(host, label, kind, null,
                                     brand, null, method, requirement, evidence, null));
@@ -265,6 +278,157 @@ final class DiscoveryManager {
         if (raw == null) return null;
         String name = raw.replace('_', ' ').trim();
         return name.isEmpty() ? null : name;
+    }
+
+    /**
+     * Unicast TCP /24 subnet sweep so Smart TVs on the LAN (including upstairs TVs
+     * behind mesh nodes, Wi-Fi extenders, or band-isolated routers that drop SSDP/mDNS
+     * multicast) are reliably discovered.
+     */
+    private static void sweepLocalSubnet(final Map<String, Device> devices) {
+        if (!LocalNetwork.hasPermission()) return;
+        List<String> localIps = localIpv4Addresses();
+        if (localIps.isEmpty()) return;
+        String myIp = localIps.get(0);
+        int lastDot = myIp.lastIndexOf('.');
+        if (lastDot <= 0) return;
+        final String prefix = myIp.substring(0, lastDot + 1);
+
+        java.util.concurrent.ExecutorService pool =
+                java.util.concurrent.Executors.newFixedThreadPool(48);
+        for (int hostNum = 1; hostNum <= 254; hostNum++) {
+            final String ip = prefix + hostNum;
+            if (ip.equals(myIp)) continue;
+            pool.execute(() -> {
+                if (devices.containsKey(ip)) return;
+                probeSubnetIp(ip, devices);
+            });
+        }
+        pool.shutdown();
+        try {
+            pool.awaitTermination(3800, java.util.concurrent.TimeUnit.MILLISECONDS);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        } finally {
+            pool.shutdownNow();
+        }
+    }
+
+    /**
+     * Returns 1 if port is open, 0 if host is alive (sent TCP RST), -1 on timeout/unreachable.
+     */
+    private static int knockTcp(String ip, int port, int timeoutMs) {
+        try (java.net.Socket s = new java.net.Socket()) {
+            s.connect(new java.net.InetSocketAddress(ip, port), timeoutMs);
+            return 1;
+        } catch (java.net.ConnectException e) {
+            // Connection refused (TCP RST): proves a live device is at this IP!
+            return 0;
+        } catch (Exception e) {
+            return -1;
+        }
+    }
+
+    private static void probeSubnetIp(String ip, Map<String, Device> devices) {
+        boolean hostAlive = false;
+
+        // 1. Primary knock on the most common TV ports (Samsung 8001, Vestel 56791, Roku 8060)
+        int[] primary = {8001, 56791, 8060};
+        for (int p : primary) {
+            int r = knockTcp(ip, p, 120);
+            if (r == 1) {
+                registerOpenPort(ip, p, devices);
+                return;
+            }
+            if (r == 0) hostAlive = true;
+        }
+
+        if (!hostAlive) return;
+
+        // 2. Host is alive on the LAN (replied with TCP RST in <10ms), so check remaining TV ports
+        int[] secondary = {56789, 55000, 8002, 3000, 3001, 6466, 5555};
+        for (int p : secondary) {
+            if (knockTcp(ip, p, 120) == 1) {
+                registerOpenPort(ip, p, devices);
+                return;
+            }
+        }
+    }
+
+    private static void registerOpenPort(String ip, int port, Map<String, Device> devices) {
+        if (devices.containsKey(ip)) return;
+        switch (port) {
+            case 8001:
+            case 8002:
+            case 55000: {
+                String name = "Samsung Smart TV";
+                String model = null;
+                String mac = null;
+                try {
+                    SamsungTizenClient.DeviceInfo info = SamsungTizenClient.fetchDeviceInfo(ip, 8001);
+                    if (info.name != null && !info.name.isEmpty()) name = info.name;
+                    if (info.modelName != null && !info.modelName.isEmpty()) model = info.modelName;
+                    if (info.wifiMac != null && !info.wifiMac.isEmpty()) mac = info.wifiMac;
+                } catch (Exception ignored) { }
+                devices.putIfAbsent(ip, new Device(
+                        ip, name, "samsung", mac, "Samsung", model,
+                        port == 55000
+                                ? "Wi-Fi remote (Samsung Legacy TCP 55000)"
+                                : "Wi-Fi remote (Samsung Tizen SmartView)",
+                        "Approve 'U-Mote' on the Samsung TV screen when prompted",
+                        "Subnet probe matched Samsung remote port " + port, null));
+                break;
+            }
+            case 56791:
+            case 56789: {
+                String name = VestelClient.fetchFriendlyName(ip);
+                String appUrl = "http://" + ip + ":" + port + "/apps/";
+                devices.putIfAbsent(ip, new Device(
+                        ip, name, "vestel", null, "Vestel", null,
+                        "Wi-Fi remote (SmartCenter HTTP " + port + ")",
+                        "Ensure Virtual Remote is enabled in TV Settings",
+                        "Subnet probe matched Vestel SmartCenter port " + port, appUrl));
+                break;
+            }
+            case 8060: {
+                RokuClient roku = new RokuClient(ip);
+                if (roku.connect()) {
+                    devices.putIfAbsent(ip, new Device(
+                            ip, roku.getDeviceName(), "roku", null, "Roku", roku.getModelName(),
+                            "Wi-Fi remote (Roku ECP)",
+                            "Settings → System → Advanced → Control by mobile apps",
+                            "Subnet probe verified Roku /query/device-info", null));
+                }
+                break;
+            }
+            case 3000:
+            case 3001: {
+                devices.putIfAbsent(ip, new Device(
+                        ip, "LG webOS Smart TV", "lg", null, "LG", null,
+                        "Wi-Fi remote (LG webOS SSAP " + port + ")",
+                        "Accept the pairing prompt on the LG TV screen",
+                        "Subnet probe matched LG webOS SSAP port " + port, null));
+                break;
+            }
+            case 6466: {
+                devices.putIfAbsent(ip, new Device(
+                        ip, "Android TV / Google TV", "androidtv", null, "Google", null,
+                        "Wi-Fi remote (Android TV Remote v2)",
+                        "Enter the 6-character pairing code shown on the TV",
+                        "Subnet probe matched Android TV Remote port 6466", null));
+                break;
+            }
+            case 5555: {
+                devices.putIfAbsent(ip, new Device(
+                        ip, "Amazon Fire TV", "firetv", null, "Amazon", null,
+                        "Wi-Fi remote (Fire TV network ADB)",
+                        "Approve USB/ADB debugging on the Fire TV screen",
+                        "Subnet probe matched ADB port 5555", null));
+                break;
+            }
+            default:
+                break;
+        }
     }
 
     static List<String> localIpv4Addresses() {

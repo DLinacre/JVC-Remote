@@ -60,28 +60,45 @@ final class LanHttp {
 
     static Response get(String url) throws IOException {
         return request("GET", url, null, null, null, DEFAULT_CONNECT_TIMEOUT_MS,
-                DEFAULT_READ_TIMEOUT_MS);
+                DEFAULT_READ_TIMEOUT_MS, false);
+    }
+
+    /**
+     * Fetches an SSDP/UPnP XML description URL advertised by a verified local
+     * LAN responder. Many Smart TVs (LG webOS, Samsung, Vestel, Sony) bind their
+     * UPnP description XML to a dynamic unprivileged port (>= 1024).
+     */
+    static Response getUpnpDescription(String url) throws IOException {
+        return request("GET", url, null, null, null, 1500, 2000, true);
     }
 
     static Response post(String url, byte[] body, String contentType) throws IOException {
         return request("POST", url, body, contentType, null,
-                DEFAULT_CONNECT_TIMEOUT_MS, DEFAULT_READ_TIMEOUT_MS);
+                DEFAULT_CONNECT_TIMEOUT_MS, DEFAULT_READ_TIMEOUT_MS, false);
     }
 
     static Response post(String url, byte[] body, String contentType,
                          Map<String, String> extraHeaders) throws IOException {
         return request("POST", url, body, contentType, extraHeaders,
-                DEFAULT_CONNECT_TIMEOUT_MS, DEFAULT_READ_TIMEOUT_MS);
+                DEFAULT_CONNECT_TIMEOUT_MS, DEFAULT_READ_TIMEOUT_MS, false);
     }
 
     static Response request(String method, String url, byte[] body, String contentType,
                             int connectTimeoutMs, int readTimeoutMs) throws IOException {
-        return request(method, url, body, contentType, null, connectTimeoutMs, readTimeoutMs);
+        return request(method, url, body, contentType, null, connectTimeoutMs, readTimeoutMs, false);
     }
 
     static Response request(String method, String url, byte[] body, String contentType,
                             Map<String, String> extraHeaders,
                             int connectTimeoutMs, int readTimeoutMs) throws IOException {
+        return request(method, url, body, contentType, extraHeaders,
+                connectTimeoutMs, readTimeoutMs, false);
+    }
+
+    private static Response request(String method, String url, byte[] body, String contentType,
+                            Map<String, String> extraHeaders,
+                            int connectTimeoutMs, int readTimeoutMs,
+                            boolean allowDynamicUpnpPort) throws IOException {
         if (method == null || !method.matches("[A-Z]{3,8}")) {
             throw new IOException("Unsupported HTTP method");
         }
@@ -106,7 +123,9 @@ final class LanHttp {
         if (port < 1 || port > 65535) throw new IOException("Invalid local port");
 
         InetAddress address = LocalNetwork.resolveLocal(host);
-        if (!LocalNetwork.isAllowedPort(port, address)) {
+        boolean portOk = LocalNetwork.isAllowedPort(port, address)
+                || (allowDynamicUpnpPort && (port == 80 || port >= 1024));
+        if (!portOk) {
             throw new IOException("Port " + port + " is not a supported local TV port");
         }
 

@@ -1,7 +1,13 @@
 package com.umote.remote;
 
+import java.io.ByteArrayOutputStream;
 import java.io.Closeable;
 import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.InetAddress;
+import java.net.InetSocketAddress;
+import java.net.Socket;
 import java.nio.charset.StandardCharsets;
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -29,6 +35,7 @@ public final class SamsungTizenClient implements NetworkController, Closeable {
 
     public static final int PORT_WS = 8001;
     public static final int PORT_WSS = 8002;
+    public static final int PORT_LEGACY = 55000;
     public static final String SECRET_KIND = "samsung_tizen";
 
     private static final String CLIENT_NAME_B64 =
@@ -206,11 +213,18 @@ public final class SamsungTizenClient implements NetworkController, Closeable {
             lastError = "Missing Samsung TV IP address";
             return false;
         }
+        if (wsPort == PORT_LEGACY && state == ConnectionState.CONNECTED) {
+            return true;
+        }
         if (webSocket != null && webSocket.isOpen() && state == ConnectionState.CONNECTED) {
             return true;
         }
         close();
         state = ConnectionState.CONNECTING;
+
+        if (wsPort == PORT_LEGACY) {
+            return connectLegacy();
+        }
 
         try {
             DeviceInfo info = fetchDeviceInfo(host, wsPort == PORT_WSS ? PORT_WS : wsPort);
@@ -371,6 +385,9 @@ public final class SamsungTizenClient implements NetworkController, Closeable {
         if (!ensureConnected()) {
             return false;
         }
+        if (wsPort == PORT_LEGACY) {
+            return sendLegacyKey(key);
+        }
         try {
             webSocket.sendText(buildKeyPayload(key, cmdType));
             return true;
@@ -471,10 +488,101 @@ public final class SamsungTizenClient implements NetworkController, Closeable {
     }
 
     private boolean ensureConnected() {
+        if (wsPort == PORT_LEGACY && state == ConnectionState.CONNECTED) {
+            return true;
+        }
         if (webSocket != null && webSocket.isOpen() && state == ConnectionState.CONNECTED) {
             return true;
         }
         return connectOrPair(true);
+    }
+
+    /**
+     * Samsung Legacy Network Remote TCP protocol (port 55000) used by 2010–2015
+     * Samsung Smart TVs (C, D, E, F, H, and J5 series such as UE40J5200 / UE40J5500).
+     */
+    private boolean connectLegacy() {
+        try {
+            InetAddress addr = LocalNetwork.resolveLocal(host);
+            try (Socket s = new Socket()) {
+                s.connect(new InetSocketAddress(addr, PORT_LEGACY), CONNECT_TIMEOUT_MS);
+                s.setSoTimeout(8000);
+                OutputStream out = s.getOutputStream();
+                InputStream in = s.getInputStream();
+                out.write(buildLegacyAuthPacket());
+                out.flush();
+                byte[] reply = new byte[128];
+                int n = in.read(reply);
+                if (n <= 0) {
+                    state = ConnectionState.ERROR;
+                    lastError = "Samsung TV (port 55000) closed connection during pairing";
+                    return false;
+                }
+            }
+            if (modelName.isEmpty()) modelName = "Smart TV";
+            state = ConnectionState.CONNECTED;
+            lastError = "";
+            return true;
+        } catch (IOException e) {
+            state = ConnectionState.ERROR;
+            lastError = "Samsung Legacy (port 55000) connection failed: " + e.getMessage();
+            return false;
+        }
+    }
+
+    private boolean sendLegacyKey(String keyCode) {
+        try {
+            InetAddress addr = LocalNetwork.resolveLocal(host);
+            try (Socket s = new Socket()) {
+                s.connect(new InetSocketAddress(addr, PORT_LEGACY), CONNECT_TIMEOUT_MS);
+                s.setSoTimeout(READ_TIMEOUT_MS);
+                OutputStream out = s.getOutputStream();
+                out.write(buildLegacyAuthPacket());
+                out.write(buildLegacyKeyPacket(keyCode));
+                out.flush();
+                lastError = "";
+                return true;
+            }
+        } catch (IOException e) {
+            lastError = "Failed to send Samsung key on port 55000: " + e.getMessage();
+            return false;
+        }
+    }
+
+    static byte[] buildLegacyAuthPacket() throws IOException {
+        ByteArrayOutputStream payload = new ByteArrayOutputStream();
+        payload.write(0x64);
+        payload.write(0x00);
+        writeLegacyChunk(payload, CertStore.base64Encode("127.0.0.1".getBytes(StandardCharsets.UTF_8)));
+        writeLegacyChunk(payload, CertStore.base64Encode("u-mote".getBytes(StandardCharsets.UTF_8)));
+        writeLegacyChunk(payload, CertStore.base64Encode("U-Mote".getBytes(StandardCharsets.UTF_8)));
+        return wrapLegacyPacket(0x00, payload.toByteArray());
+    }
+
+    static byte[] buildLegacyKeyPacket(String keyCode) throws IOException {
+        ByteArrayOutputStream payload = new ByteArrayOutputStream();
+        payload.write(0x00);
+        payload.write(0x00);
+        payload.write(0x00);
+        writeLegacyChunk(payload, CertStore.base64Encode(keyCode.getBytes(StandardCharsets.UTF_8)));
+        return wrapLegacyPacket(0x00, payload.toByteArray());
+    }
+
+    private static byte[] wrapLegacyPacket(int headerByte, byte[] payload) throws IOException {
+        ByteArrayOutputStream pkt = new ByteArrayOutputStream();
+        pkt.write(headerByte);
+        writeLegacyChunk(pkt, "iphone.iapp.samsung");
+        pkt.write(payload.length & 0xFF);
+        pkt.write((payload.length >> 8) & 0xFF);
+        pkt.write(payload);
+        return pkt.toByteArray();
+    }
+
+    private static void writeLegacyChunk(ByteArrayOutputStream out, String s) throws IOException {
+        byte[] bytes = s.getBytes(StandardCharsets.UTF_8);
+        out.write(bytes.length & 0xFF);
+        out.write((bytes.length >> 8) & 0xFF);
+        out.write(bytes);
     }
 
     @Override
