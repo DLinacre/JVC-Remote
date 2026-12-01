@@ -59,3 +59,19 @@ All **150 JUnit tests** across 14 test suites pass:
 - `com.umote.remote.NetworkControllersTest` (4 tests) — Local fake-server tests for Samsung Tizen (REST + WSS pairing token + `SendRemoteKey` + Base64 `SendInputString`), LG webOS (two-socket SSAP + pointer socket buttons and `move`/`click`), Sony BRAVIA (SOAP `X_SendIRCC` + `X-Auth-PSK` + JSON-RPC), and `ManufacturerSupport` matrix validation.
 - `com.umote.remote.UxAndIrBrowserTest` (8 tests) — `TextInputValidator` per-protocol rules, `RokuClient.supportedKeyActions()`, `RemoteLayoutMode` touchpad gating, `MacroStore` persistence & disruptive-action detection, `ThemeManager` WCAG contrast verification, `VoiceInputHelper` command/text resolution, `IrBrowserFilter` search/protocol/control filtering & waveform inspection, and `DiagnosticsBuilder` secret redaction.
 - Existing 10 suites (129 tests): `AdbProtocolTest`, `DeviceStoreTest`, `LanHttpTest`, `LocalNetworkPolicyTest`, `RokuClientTest`, `TlsPinPolicyTest`, `IrCodeDatabaseTest`, `IrProtocolsTest`, `IrTransmitterTest`, `UniversalEncoderFixtureTest`, and `VersionMetadataTest`.
+
+---
+
+## 6. Build, CI, and Release Signing Status
+
+| Field | Value |
+|---|---|
+| Branch | `arena/eab8c81f-u-mote` |
+| Package | `com.umote.remote` |
+| Version | `2.3.0` (`versionCode 11`) |
+| `minSdk` / `targetSdk` | `24` / `37` (Android 7.0 – Android 17) |
+| CI Build APK Runs | `46701950398` (push) & `46702510124` (`handoff_unsigned=true`) — catalogue audit, 150 JUnit tests, Android lint (`lintDebug`), `assembleDebug`, and `assembleRelease` all **PASSED** |
+| Staged Unsigned Release APK | `apk/U-Mote-release-unsigned.apk` (`3,712,126` bytes, SHA-256 `c1578d2b403f2c98e04977da634e22b55e9ffa9d8390d9bb30a39a1c4679b76b`), verified with `androguard` (`versionCode=11`, `versionName=2.3.0`, `minSdk=24`, `targetSdk=37`, `ACCESS_LOCAL_NETWORK` declared) |
+| Release Signing Key Status | The 4 GitHub Actions signing secrets (`UMOTE_KEYSTORE_BASE64`, `UMOTE_KEYSTORE_PASSWORD`, `UMOTE_KEY_ALIAS`, `UMOTE_KEY_PASSWORD`) are not configured in repository secrets (`gh secret set` returns HTTP 403 for the automation token) and `signing/umote-release.p12` (`CN=U-Mote Release`, SHA-256 `F3:70:0B:D8:BB:0E:0A:9B:EA:5F:2D:4F:DB:D3:76:12:4C:1A:A2:53:88:F3:89:67:35:D5:3C:FD:EF:62:0A:B7`) is held offline by the repository owner outside Git and connected cloud drives. Per `docs/RELEASE_SIGNING.md`, the signing identity is never regenerated or replaced with an ad-hoc or debug key. |
+| Physical TV Hardware Verification | **`NOT RUN`** across all 8 device classes (documented in `docs/PHYSICAL_VALIDATION_PLAN.md`). |
+
