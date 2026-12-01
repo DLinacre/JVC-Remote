@@ -699,7 +699,7 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
                 + "2. Highlight 'Your TV' / device name and press OK 7 times until 'You are now a developer' appears.\n\n"
                 + "3. Press Back, open Developer Options, and turn ADB Debugging ON.\n\n"
                 + "4. Tap RETRY below, then tick 'Always allow from this computer' and select Allow on the TV screen.";
-        AlertDialog dialog = new AlertDialog.Builder(this, R.style.UMoteDialogTheme)
+        AlertDialog dialog = new AlertDialog.Builder(this)
                 .setTitle("Enable Fire TV ADB (" + host + ")")
                 .setMessage(msg)
                 .setPositiveButton("RETRY CONNECTION", (d, w) -> connectTo(host, "firetv", false))
