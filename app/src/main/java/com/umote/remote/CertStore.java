@@ -116,22 +116,26 @@ final class CertStore {
         return hex.toString();
     }
 
-    String pinnedFingerprint(String host) {
-        return pins.getString(pinKey(host), null);
+    String pinnedFingerprint(String host, int port) {
+        return pins.getString(pinKey(host, port), null);
     }
 
-    void pin(String host, String fingerprint) {
+    void pin(String host, int port, String fingerprint) {
         if (host == null || fingerprint == null || fingerprint.isEmpty()) return;
-        pins.edit().putString(pinKey(host), fingerprint).apply();
+        pins.edit().putString(pinKey(host, port), fingerprint).apply();
     }
 
+    /** Clear both the pairing and remote-service pins for a TV. */
     void clearPin(String host) {
         if (host == null) return;
-        pins.edit().remove(pinKey(host)).apply();
+        pins.edit()
+                .remove(pinKey(host, AndroidTvClient.PAIR_PORT))
+                .remove(pinKey(host, AndroidTvClient.API_PORT))
+                .apply();
     }
 
-    private static String pinKey(String host) {
-        return host == null ? "" : host.trim().toLowerCase(Locale.US);
+    private static String pinKey(String host, int port) {
+        return (host == null ? "" : host.trim().toLowerCase(Locale.US)) + ":" + port;
     }
 
     /**
@@ -143,7 +147,7 @@ final class CertStore {
      * is used only for an explicit pairing request, which is how the user
      * recovers from a TV reset without weakening normal connections.
      */
-    SSLContext createSslContext(String host, boolean replacePin) throws Exception {
+    SSLContext createSslContext(String host, int port, boolean replacePin) throws Exception {
         ensure();
 
         KeyStore ks = KeyStore.getInstance("PKCS12");
@@ -174,14 +178,19 @@ final class CertStore {
                 } catch (Exception e) {
                     throw new CertificateException("Could not read TV certificate", e);
                 }
-                String expected = pinnedFingerprint(host);
-                if (expected == null) {
-                    // First contact: remember it, then require this exact cert.
-                    pin(host, actual);
+                String expected = pinnedFingerprint(host, port);
+                if (expected == null && replacePin) {
+                    // Only an explicit pairing handshake may establish the first pin.
+                    pin(host, port, actual);
                     return;
                 }
+                if (expected == null) {
+                    throw new CertificateException(
+                            "TV is not paired with this phone. Tap LINK TV and enter the "
+                                    + "pairing code shown on the TV.");
+                }
                 if (replacePin) {
-                    pin(host, actual);
+                    pin(host, port, actual);
                     return;
                 }
                 if (!expected.equalsIgnoreCase(actual)) {

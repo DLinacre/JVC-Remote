@@ -45,8 +45,8 @@ final class AndroidTvClient {
         void onPairingFailed(String reason);
     }
 
-    private static final int API_PORT = 6466;
-    private static final int PAIR_PORT = 6467;
+    static final int API_PORT = 6466;
+    static final int PAIR_PORT = 6467;
 
     // Feature bits we request (PING|KEY|IME|POWER|VOLUME|APP_LINK = 1+2+4+32+64+512)
     private static final int ACTIVE_FEATURES = 615;
@@ -109,7 +109,7 @@ final class AndroidTvClient {
     private void doConnect() {
         closeRemoteSocket();
         try {
-            SSLSocketFactory factory = certStore.createSslContext(host, false).getSocketFactory();
+            SSLSocketFactory factory = certStore.createSslContext(host, API_PORT, false).getSocketFactory();
             SSLSocket s = (SSLSocket) factory.createSocket();
             s.setEnabledProtocols(new String[]{"TLSv1.2", "TLSv1.3"});
             s.setEnabledCipherSuites(s.getSupportedCipherSuites());
@@ -468,7 +468,7 @@ final class AndroidTvClient {
         closePairingSocket();
         pairingInProgress = false;
         try {
-            SSLSocketFactory factory = certStore.createSslContext(host, true).getSocketFactory();
+            SSLSocketFactory factory = certStore.createSslContext(host, PAIR_PORT, true).getSocketFactory();
             SSLSocket s = (SSLSocket) factory.createSocket();
             s.setEnabledProtocols(new String[]{"TLSv1.2", "TLSv1.3"});
             s.connect(new InetSocketAddress(host, PAIR_PORT), 5000);

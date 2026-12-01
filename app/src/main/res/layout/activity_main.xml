@@ -87,7 +87,7 @@
             android:textSize="24sp"
             android:padding="0dp"
             android:minWidth="0dp"
-            android:minHeight="0dp" />
+            android:minHeight="0dp" android:contentDescription="Power" />
       </LinearLayout>
 
       <!-- IP + Connect row -->
@@ -246,10 +246,10 @@
             android:layout_width="72dp"
             android:layout_height="wrap_content"
             android:orientation="vertical">
-          <Button android:id="@+id/btnVolUp" style="@style/RemoteBigButton" android:text="+" />
+          <Button android:id="@+id/btnVolUp" style="@style/RemoteBigButton" android:text="+" android:contentDescription="Volume up" />
           <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_gravity="center" android:text="VOL" android:textColor="@color/text_secondary" android:textSize="11sp" android:layout_marginTop="4dp" android:layout_marginBottom="4dp" />
-          <Button android:id="@+id/btnVolDown" style="@style/RemoteBigButton" android:text="−" />
-          <Button android:id="@+id/btnMute" style="@style/RemoteSmallButton" android:text="MUTE" android:layout_marginTop="8dp" android:textSize="11sp" />
+          <Button android:id="@+id/btnVolDown" style="@style/RemoteBigButton" android:text="−" android:contentDescription="Volume down" />
+          <Button android:id="@+id/btnMute" style="@style/RemoteSmallButton" android:text="MUTE" android:layout_marginTop="8dp" android:textSize="11sp" android:contentDescription="Mute" />
         </LinearLayout>
 
         <!-- dpad -->
@@ -259,13 +259,13 @@
             android:layout_weight="1"
             android:orientation="vertical"
             android:gravity="center">
-          <Button android:id="@+id/btnUp" style="@style/DpadButton" android:text="▲" />
+          <Button android:id="@+id/btnUp" style="@style/DpadButton" android:text="▲" android:contentDescription="Navigate up" />
           <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical">
-            <Button android:id="@+id/btnLeft" style="@style/DpadButton" android:text="◀" />
-            <Button android:id="@+id/btnOk" style="@style/DpadOkButton" android:text="OK" android:layout_marginStart="6dp" android:layout_marginEnd="6dp" />
-            <Button android:id="@+id/btnRight" style="@style/DpadButton" android:text="▶" />
+            <Button android:id="@+id/btnLeft" style="@style/DpadButton" android:text="◀" android:contentDescription="Navigate left" />
+            <Button android:id="@+id/btnOk" style="@style/DpadOkButton" android:text="OK" android:layout_marginStart="6dp" android:layout_marginEnd="6dp" android:contentDescription="OK" />
+            <Button android:id="@+id/btnRight" style="@style/DpadButton" android:text="▶" android:contentDescription="Navigate right" />
           </LinearLayout>
-          <Button android:id="@+id/btnDown" style="@style/DpadButton" android:text="▼" />
+          <Button android:id="@+id/btnDown" style="@style/DpadButton" android:text="▼" android:contentDescription="Navigate down" />
         </LinearLayout>
 
         <!-- channel column -->
@@ -273,9 +273,9 @@
             android:layout_width="72dp"
             android:layout_height="wrap_content"
             android:orientation="vertical">
-          <Button android:id="@+id/btnChUp" style="@style/RemoteBigButton" android:text="+" />
+          <Button android:id="@+id/btnChUp" style="@style/RemoteBigButton" android:text="+" android:contentDescription="Channel up" />
           <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_gravity="center" android:text="CH" android:textColor="@color/text_secondary" android:textSize="11sp" android:layout_marginTop="4dp" android:layout_marginBottom="4dp" />
-          <Button android:id="@+id/btnChDown" style="@style/RemoteBigButton" android:text="−" />
+          <Button android:id="@+id/btnChDown" style="@style/RemoteBigButton" android:text="−" android:contentDescription="Channel down" />
           <Button android:id="@+id/btnLastCh" style="@style/RemoteSmallButton" android:text="LAST" android:layout_marginTop="8dp" android:textSize="11sp" />
         </LinearLayout>
       </LinearLayout>
@@ -329,9 +329,9 @@
         <Button android:id="@+id/btnNum7" style="@style/NumberButton" android:text="7" />
         <Button android:id="@+id/btnNum8" style="@style/NumberButton" android:text="8" />
         <Button android:id="@+id/btnNum9" style="@style/NumberButton" android:text="9" />
-        <Button android:id="@+id/btnSearch" style="@style/NumberButton" android:text="🔍" android:textSize="18sp" />
+        <Button android:id="@+id/btnSearch" style="@style/NumberButton" android:text="🔍" android:textSize="18sp" android:contentDescription="Search" />
         <Button android:id="@+id/btnNum0" style="@style/NumberButton" android:text="0" />
-        <Button android:id="@+id/btnSettings" style="@style/NumberButton" android:text="⚙" android:textSize="18sp" />
+        <Button android:id="@+id/btnSettings" style="@style/NumberButton" android:text="⚙" android:textSize="18sp" android:contentDescription="Settings" />
       </GridLayout>
 
       <!-- media row -->
@@ -340,11 +340,11 @@
           android:layout_height="wrap_content"
           android:orientation="horizontal"
           android:layout_marginTop="12dp">
-        <Button android:id="@+id/btnRewind" style="@style/RemoteMediaButton" android:text="⏮" />
-        <Button android:id="@+id/btnPlayPause" style="@style/RemoteMediaButton" android:text="⏯" android:layout_marginStart="6dp" />
-        <Button android:id="@+id/btnStop" style="@style/RemoteMediaButton" android:text="⏹" android:layout_marginStart="6dp" />
-        <Button android:id="@+id/btnFastForward" style="@style/RemoteMediaButton" android:text="⏭" android:layout_marginStart="6dp" />
-        <Button android:id="@+id/btnRecord" style="@style/RemoteMediaButton" android:text="⏺" android:textColor="@color/accent" android:layout_marginStart="6dp" />
+        <Button android:id="@+id/btnRewind" style="@style/RemoteMediaButton" android:text="⏮" android:contentDescription="Rewind" />
+        <Button android:id="@+id/btnPlayPause" style="@style/RemoteMediaButton" android:text="⏯" android:layout_marginStart="6dp" android:contentDescription="Play or pause" />
+        <Button android:id="@+id/btnStop" style="@style/RemoteMediaButton" android:text="⏹" android:layout_marginStart="6dp" android:contentDescription="Stop" />
+        <Button android:id="@+id/btnFastForward" style="@style/RemoteMediaButton" android:text="⏭" android:layout_marginStart="6dp" android:contentDescription="Fast forward" />
+        <Button android:id="@+id/btnRecord" style="@style/RemoteMediaButton" android:text="⏺" android:textColor="@color/accent" android:layout_marginStart="6dp" android:contentDescription="Record" />
       </LinearLayout>
 
       <!-- colour buttons -->
