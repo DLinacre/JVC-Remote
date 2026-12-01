@@ -141,7 +141,14 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           mkdir -p apk
           if [ -z "${UMOTE_KEYSTORE_FILE:-}" ]; then
-            echo "No signing key in CI; the unsigned APK stays an artifact for the release owner."
+            cp dist/U-Mote-release-unsigned.apk apk/U-Mote-release-unsigned.apk
+            git add apk/U-Mote-release-unsigned.apk
+            if git diff --cached --quiet; then
+              echo "Unsigned APK unchanged"
+              exit 0
+            fi
+            git commit -m "[skip ci] CI unsigned 2.2.0 APK for owner signing"
+            git push origin "${GITHUB_REF_NAME}"
             exit 0
           fi
           cp dist/U-Mote.apk apk/U-Mote.apk
