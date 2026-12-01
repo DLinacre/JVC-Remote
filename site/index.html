@@ -72,7 +72,7 @@ footer a{color:var(--accent2)}
   <h1>One remote.<br><span class="ir">Every TV.</span> Honest evidence.</h1>
   <p class="sub">397 TV maps across 117 brands from Flipper-IRDB, grouped by brand and searchable in the app. Infrared first — no WiFi, account or cloud needed. Five curated JVC maps keep their capture-level evidence, but no brand — JVC included — is selected for you.<br>IR requires an Android phone with a supported consumer IR transmitter; ordinary browser hardware cannot emit IR.</p>
   <div class="cta">
-    <a class="btn btn-primary" href="https://github.com/DLinacre/u-mote/releases/download/v2.3.4/U-Mote.apk">⬇ Download APK (v2.3.4)</a>
+    <a class="btn btn-primary" href="https://github.com/DLinacre/u-mote/releases/download/v2.3.5/U-Mote.apk">⬇ Download APK (v2.3.5)</a>
     <a class="btn btn-ghost" href="https://github.com/DLinacre/u-mote/releases/latest">Release notes</a>
     <a class="btn btn-ghost" href="https://github.com/DLinacre/u-mote">GitHub</a>
   </div>
@@ -92,7 +92,7 @@ footer a{color:var(--accent2)}
 </section>
 
 <section id="new">
-  <h2>What changed in 2.3.3<span class="tag">UNIVERSAL</span></h2>
+  <h2>What changed in 2.3.5<span class="tag">UNIVERSAL</span></h2>
   <div class="grid">
     <div class="card"><h3>Samsung Tizen, LG webOS &amp; Sony BRAVIA</h3><p>Genuine local-network controllers: Samsung SmartView WSS (port 8002, pinned TLS + encrypted token), LG webOS SSAP (port 3001/3000 + secondary pointer socket for buttons &amp; 2D touchpad), and Sony BRAVIA IP Control (SOAP <code>/sony/ircc</code> + JSON-RPC with encrypted <code>X-Auth-PSK</code>).</p></div>
     <div class="card"><h3>AndroidKeyStore AES-256-GCM key protection</h3><p>Android TV (<code>atv_client.key.enc</code>), Fire TV ADB (<code>adb_key.pk8.enc</code>) and pairing tokens are wrapped with a hardware-backed AndroidKeyStore key. Existing 2.2.1 pairings migrate in-place and zero-wipe plaintext keys.</p></div>
@@ -108,7 +108,7 @@ footer a{color:var(--accent2)}
 </section>
 
 <section id="honesty">
-  <h2>Honest by design<span class="tag">2.3.3</span></h2>
+  <h2>Honest by design<span class="tag">2.3.5</span></h2>
   <p>A capture, a database entry, a passing unit test, and a TV responding are four different claims. Community maps are labelled as such; <b>no physical-TV verification is recorded for U-Mote</b>.</p>
   <table>
     <thead><tr><th>Map / Controller</th><th>Evidence</th><th>Status</th></tr></thead>
@@ -155,10 +155,10 @@ footer a{color:var(--accent2)}
     <li><b>Samsung Tizen (2016+)</b> — SmartView REST (<code>:8001/api/v2/</code>) and Secure WebSocket (<code>WSS :8002</code>) with pinned TLS certificate and Keystore-encrypted pairing token. Approve the on-TV prompt once.</li>
     <li><b>LG webOS</b> — SSAP over <code>WSS :3001</code> / <code>WS :3000</code> with Keystore-encrypted <code>client-key</code> plus secondary pointer socket for remote buttons and 2D touchpad cursor control.</li>
     <li><b>Sony BRAVIA</b> — Official IP Control over <code>POST /sony/ircc</code> SOAP and <code>/sony/*</code> JSON-RPC authenticated with a Keystore-encrypted Pre-Shared Key (<code>X-Auth-PSK</code>).</li>
-    <li><b>Amazon Fire TV / Cube</b> — network ADB on 5555. Enable Developer Options (Settings → My Fire TV → About → tap the device name 7×), turn on <b>ADB debugging</b>, then approve the on-TV prompt.</li>
+    <li><b>Amazon Fire TV / Cube / Toshiba Fire TV</b> — network ADB on 5555 + DIAL discovery on 8009. Enable Developer Options (Settings → My Fire TV / Device &amp; Software → About → tap the device name 7×), turn on <b>ADB debugging</b>, then approve the on-TV prompt.</li>
     <li><b>Roku</b> — ECP on port 8060. Enable Settings → System → Advanced → Control by mobile apps.</li>
     <li><b>Vestel-based Smart TV / Freeview Play</b> — HTTP DIAL + VirtualRemote XML when supported by the exact TV/firmware.</li>
-    <li>Wake-on-LAN, SSDP + mDNS discovery, Netflix &amp; YouTube launch, validated type-to-TV, and 6 layout modes.</li>
+    <li>Wake-on-LAN, SSDP + mDNS + /24 subnet discovery, Netflix, YouTube, Stremio &amp; SmartTube launch, validated type-to-TV, and 6 layout modes.</li>
     <li>MODE cycles <b>IR → WIFI → AUTO</b>. WiFi never gates IR; IR never needs WiFi. MORE KEYS deliberately uses IR because those are IR-profile functions.</li>
   </ul>
 </section>
@@ -166,10 +166,10 @@ footer a{color:var(--accent2)}
 <section id="install">
   <h2>Get it</h2>
   <div class="links">
-    <a href="https://github.com/DLinacre/u-mote/releases/download/v2.3.4/U-Mote.apk">⬇️ Latest release APK (v2.3.4)</a>
+    <a href="https://github.com/DLinacre/u-mote/releases/download/v2.3.5/U-Mote.apk">⬇️ Latest release APK (v2.3.5)</a>
     <a href="https://github.com/DLinacre/u-mote/blob/main/docs/RELEASE_2.3.0_REPORT.md">📦 v2.3.x release &amp; audit report</a>
     <a href="https://github.com/DLinacre/u-mote/releases/latest/download/U-Mote.apk">↘ Raw APK fallback</a>
-    <a href="https://github.com/DLinacre/u-mote">💻 Source, README, docs &amp; test suite</a>
+    <a href="https://github.com/DLinacre/u-mote/tree/main">💻 Source, README, docs &amp; test suite</a>
     <a href="https://github.com/DLinacre/u-mote/blob/main/docs/REMOTES.md">📡 Remote catalogue and provenance</a>
     <a href="https://github.com/DLinacre/u-mote/blob/main/docs/COMPATIBILITY.md">📋 Compatibility evidence and manufacturer matrix</a>
     <a href="https://github.com/DLinacre/u-mote/blob/main/docs/PHYSICAL_VALIDATION_PLAN.md">🧪 Physical validation plan (8 device classes)</a>
@@ -178,7 +178,7 @@ footer a{color:var(--accent2)}
 </section>
 
 <footer>
-  <a href="https://u-mote.vercel.app">u-mote.vercel.app</a> · <a href="https://github.com/DLinacre/u-mote">source on GitHub</a> · v2.3.4 · no account, no cloud, no ads<br>
+  <a href="https://u-mote.vercel.app">u-mote.vercel.app</a> · <a href="https://github.com/DLinacre/u-mote">source on GitHub</a> · v2.3.5 · no account, no cloud, no ads<br>
   IR data: Flipper-IRDB (CC0-1.0) · encoders ported from libwiiir (Apache-2.0) · WiFi: Android TV / Samsung Tizen / LG webOS / Sony BRAVIA / Fire TV ADB / Roku ECP / Vestel documented protocols<br>
   <a href="https://github.com/DLinacre/u-mote">github.com/DLinacre/u-mote</a>
 </footer>

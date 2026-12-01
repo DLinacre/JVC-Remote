@@ -193,8 +193,17 @@ public class UxAndIrBrowserTest {
         List<IrProfile> sortedSamsung = IrBrowserFilter.sortForBrand(ue40j5);
         assertTrue(IrBrowserFilter.displayTitle(sortedSamsung.get(0)).contains("UE40J5"));
 
-        // Verify Amazon Fire TV model code translation and complete key coverage
+        // Verify Amazon & Toshiba Fire TV model code translation, Stremio & SmartTube app shortcuts, and key coverage
         assertEquals("Amazon Fire TV Cube (3rd Gen)", FireTvClient.friendlyModelName("AFTGAZL"));
+        assertEquals("Toshiba Fire TV Edition", FireTvClient.friendlyModelName("AFTTB"));
+        assertEquals("Toshiba 4K Fire TV Edition", FireTvClient.friendlyModelName("AFTEAMR311"));
+        assertTrue(RemoteActions.isAppShortcut("stremio"));
+        assertTrue(RemoteActions.isAppShortcut("smarttube"));
+        assertEquals("Stremio", RemoteActions.label("stremio"));
+        assertEquals("SmartTube", RemoteActions.label("smarttube"));
+        NetworkController.Capabilities fireCaps = ManufacturerSupport.capabilitiesFor("firetv", false, false, false);
+        assertTrue(fireCaps.supportsApp("stremio"));
+        assertTrue(fireCaps.supportsApp("smarttube"));
         assertTrue(FireTvClient.keycodes().containsKey("exit"));
         assertTrue(FireTvClient.keycodes().containsKey("vol_up"));
         assertTrue(FireTvClient.keycodes().containsKey("source"));

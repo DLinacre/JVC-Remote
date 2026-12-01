@@ -73,8 +73,11 @@ public final class FireTvClient {
         String upper = trimmed.toUpperCase(java.util.Locale.ROOT);
         String mapped = AMAZON_MODELS.get(upper);
         if (mapped != null) return mapped;
-        if (upper.startsWith("AMAZON ") || upper.startsWith("FIRE TV")) {
+        if (upper.startsWith("AMAZON ") || upper.startsWith("FIRE TV") || upper.startsWith("TOSHIBA ") || upper.startsWith("INSIGNIA ")) {
             return trimmed;
+        }
+        if (upper.contains("TOSHIBA")) {
+            return "Toshiba Fire TV (" + trimmed + ")";
         }
         return "Fire TV (" + trimmed + ")";
     }
@@ -102,8 +105,15 @@ public final class FireTvClient {
             everConnected = true;
             try {
                 String raw = connection.shell("getprop ro.product.model").trim();
+                String brand = connection.shell("getprop ro.product.brand").trim();
                 if (!raw.isEmpty()) {
-                    model = raw;
+                    if (!brand.isEmpty()
+                            && !"amazon".equalsIgnoreCase(brand)
+                            && !raw.toLowerCase(java.util.Locale.ROOT).contains(brand.toLowerCase(java.util.Locale.ROOT))) {
+                        model = brand + " " + raw;
+                    } else {
+                        model = raw;
+                    }
                 }
             } catch (IOException ignored) {
                 // The shell call is optional; the handshake already succeeded.
@@ -122,14 +132,18 @@ public final class FireTvClient {
 
     /** Human-readable reason to show when connect() returns false. */
     public String failureHint() {
-        return "Fire TV did not accept the connection. On the TV open Settings > My Fire TV > "
-                + "About, tap the device name seven times to unlock Developer Options, then turn on "
-                + "ADB debugging and keep the TV awake. If a dialog appeared on the TV, choose "
-                + "Always allow and Allow, then reconnect.";
+        return "Fire TV did not accept the connection. On Fire TV Stick/Cube open Settings > My Fire TV > "
+                + "About (on Toshiba/Smart Fire TV Edition open Settings > Device & Software > About), "
+                + "tap the TV/device name 7 times to unlock Developer Options, turn on ADB debugging, "
+                + "and choose 'Always allow from this computer' on the TV screen.";
     }
 
     public boolean supports(String action) {
-        return KEYCODES.containsKey(action);
+        return KEYCODES.containsKey(action)
+                || "netflix".equals(action)
+                || "youtube".equals(action)
+                || "stremio".equals(action)
+                || "smarttube".equals(action);
     }
 
     public static Map<String, Integer> keycodes() {
@@ -139,14 +153,35 @@ public final class FireTvClient {
     /**
      * Send one remote action as an Android key event. Retries once on a fresh
      * ADB socket if Fire OS closed an idle connection.
+     *
+     * For volume and mute actions, also invokes Fire OS media_session / audio
+     * service volume adjustments alongside KEYCODE_VOLUME_* so both Fire TV
+     * Edition built-in speakers (e.g. Toshiba Fire TV) and Fire TV Cube
+     * HDMI-CEC / Equipment Control respond reliably.
      */
     public synchronized boolean sendKey(String action) {
         Integer keycode = KEYCODES.get(action);
         if (keycode == null) return false;
+        if ("vol_up".equals(action)) {
+            return runShellWithRetry("input keyevent 24; "
+                    + "media volume --show --adj raise >/dev/null 2>&1; "
+                    + "cmd media_session volume --show --adj raise >/dev/null 2>&1; "
+                    + "cmd audio adjStreamVolume 3 1 1 >/dev/null 2>&1 || true");
+        }
+        if ("vol_down".equals(action)) {
+            return runShellWithRetry("input keyevent 25; "
+                    + "media volume --show --adj lower >/dev/null 2>&1; "
+                    + "cmd media_session volume --show --adj lower >/dev/null 2>&1; "
+                    + "cmd audio adjStreamVolume 3 -1 1 >/dev/null 2>&1 || true");
+        }
+        if ("mute".equals(action)) {
+            return runShellWithRetry("input keyevent 164; "
+                    + "cmd audio adjMute toggle >/dev/null 2>&1 || true");
+        }
         return runShellWithRetry("input keyevent " + keycode);
     }
 
-    /** Launch a streaming app on Fire OS via package monkey / view intent. */
+    /** Launch a streaming app on Fire OS via package monkey / leanback launcher intent. */
     public synchronized boolean launchApp(String app) {
         if (!LocalNetwork.hasPermission() || app == null) return false;
         String clean = app.trim().toLowerCase(java.util.Locale.ROOT);
@@ -155,7 +190,19 @@ public final class FireTvClient {
             cmd = "monkey -p com.netflix.ninja -c android.intent.category.LAUNCHER 1";
         } else if ("youtube".equals(clean)) {
             cmd = "monkey -p com.amazon.firetv.youtube -c android.intent.category.LAUNCHER 1 "
-                    + "|| monkey -p com.google.android.youtube.tv -c android.intent.category.LAUNCHER 1";
+                    + "|| monkey -p com.google.android.youtube.tv -c android.intent.category.LAUNCHER 1 "
+                    + "|| monkey -p com.liskovsoft.smarttubetv.beta -c android.intent.category.LAUNCHER 1 "
+                    + "|| monkey -p com.liskovsoft.smarttubetv -c android.intent.category.LAUNCHER 1";
+        } else if ("stremio".equals(clean)) {
+            cmd = "monkey -p com.stremio.one -c android.intent.category.LAUNCHER 1 "
+                    + "|| monkey -p com.stremio.tv -c android.intent.category.LAUNCHER 1 "
+                    + "|| monkey -p com.stremio -c android.intent.category.LAUNCHER 1 "
+                    + "|| am start -a android.intent.action.MAIN -c android.intent.category.LEANBACK_LAUNCHER -n com.stremio.one/com.stremio.MainActivity";
+        } else if ("smarttube".equals(clean)) {
+            cmd = "monkey -p com.liskovsoft.smarttubetv.beta -c android.intent.category.LAUNCHER 1 "
+                    + "|| monkey -p com.liskovsoft.smarttubetv -c android.intent.category.LAUNCHER 1 "
+                    + "|| monkey -p org.smarttube.beta -c android.intent.category.LAUNCHER 1 "
+                    + "|| monkey -p org.smarttube.stable -c android.intent.category.LAUNCHER 1";
         } else {
             return false;
         }
@@ -204,6 +251,10 @@ public final class FireTvClient {
         m.put("AFTJMST12", "Amazon Fire TV Omni Series");
         m.put("AFTWMST22", "Amazon Fire TV Omni QLED");
         m.put("AFTDEC012", "Amazon Fire TV 4-Series");
+        m.put("AFTTB", "Toshiba Fire TV Edition");
+        m.put("AFTBAMR311", "Toshiba 4K Fire TV Edition");
+        m.put("AFTEAMR311", "Toshiba 4K Fire TV Edition");
+        m.put("AFTKMST12", "Toshiba / Insignia Fire TV Edition");
         return Collections.unmodifiableMap(m);
     }
 

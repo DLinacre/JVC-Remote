@@ -65,7 +65,8 @@ public class ManifestTest {
                 "btnSource", "btnLastCh", "btnInfo", "btnSubtitle", "btnSearch", "btnSettings",
                 "btnRewind", "btnPlayPause", "btnStop", "btnFastForward", "btnRecord",
                 "btnRed", "btnGreen", "btnYellow", "btnBlue",
-                "btnNetflix", "btnYoutube", "seekVolume", "inputText", "btnSendText", "textInputHint"
+                "btnNetflix", "btnYoutube", "btnStremio", "btnSmartTube",
+                "seekVolume", "inputText", "btnSendText", "textInputHint"
         };
         for (String id : requiredIds) {
             assertTrue("activity_main.xml must declare @+id/" + id,

@@ -1,6 +1,6 @@
 {
-  "version_code": 15,
-  "version_name": "2.3.4",
-  "download_url": "https://github.com/DLinacre/u-mote/releases/download/v2.3.4/U-Mote.apk",
-  "notes": "U-Mote 2.3.4 fixes the issue where connecting to a Wi-Fi device (such as Amazon Fire TV Cube / ADB) left the remote in IR-only mode and disabled all buttons, translates Amazon hardware codes like AFTGAZL into friendly names (Amazon Fire TV Cube 3rd Gen) with full key & app coverage and automatic ADB socket reconnect, adds a parallel /24 local subnet TCP sweep + dynamic UPnP port support + Samsung Legacy TCP 55000 support to find upstairs and older Smart TVs, and pins Samsung Universal & J-Series (UE40J5 / J5000 / J5100 / J5200 / J5500) maps with a live model filter at the top of the brand picker."
+  "version_code": 16,
+  "version_name": "2.3.5",
+  "download_url": "https://github.com/DLinacre/u-mote/releases/download/v2.3.5/U-Mote.apk",
+  "notes": "U-Mote 2.3.5 adds dedicated STREMIO and SMARTTUBE app launch buttons (visible right on the Standard remote screen alongside NETFLIX and YOUTUBE), enhances Fire TV & Toshiba Fire TV volume control with multi-path ADB media_session/audio volume + hybrid IR fallback, and fixes /24 subnet discovery so Toshiba Fire TV Edition sets (ports 8009 & 5555) are discovered even when Fire OS drops packets on closed ports or before ADB debugging is enabled."
 }
