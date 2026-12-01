@@ -12,6 +12,7 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.inputmethod.EditorInfo;
 import android.widget.ArrayAdapter;
@@ -102,8 +103,14 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
     private static final int COLOR_BAD = Color.parseColor("#FF5A4E");
     private static final int COLOR_IDLE = Color.parseColor("#5A6675");
 
+    private static final long REPEAT_INITIAL_DELAY_MS = 450L;
+    private static final long REPEAT_INTERVAL_MS = 150L;
+
     private final ExecutorService worker = Executors.newCachedThreadPool();
     private final Handler ui = new Handler(Looper.getMainLooper());
+    private Runnable repeatTick;
+    private boolean repeatFired;
+    private boolean suppressNextClick;
 
     private SharedPreferences prefs;
     private AndroidTvClient atvClient;
@@ -206,7 +213,14 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
     }
 
     @Override
+    protected void onPause() {
+        stopRepeat();
+        super.onPause();
+    }
+
+    @Override
     protected void onDestroy() {
+        stopRepeat();
         atvClient.shutdown();
         worker.shutdownNow();
         super.onDestroy();
@@ -226,8 +240,35 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
         seekVolume = findViewById(R.id.seekVolume);
     }
 
+    private void startRepeat(View view, String action) {
+        stopRepeat();
+        repeatFired = false;
+        tapFeedback(view);
+        sendAction(action);
+        repeatTick = new Runnable() {
+            @Override
+            public void run() {
+                repeatFired = true;
+                sendAction(action);
+                ui.postDelayed(this, REPEAT_INTERVAL_MS);
+            }
+        };
+        ui.postDelayed(repeatTick, REPEAT_INITIAL_DELAY_MS);
+    }
+
+    private void stopRepeat() {
+        if (repeatTick != null) {
+            ui.removeCallbacks(repeatTick);
+            repeatTick = null;
+        }
+    }
+
     private void wireRemoteButtons() {
         View.OnClickListener listener = v -> {
+            if (suppressNextClick) {
+                suppressNextClick = false;
+                return;
+            }
             Object tag = v.getTag();
             if (tag instanceof String) {
                 tapFeedback(v);
@@ -236,8 +277,35 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
         };
         for (int i = 0; i < REMOTE_BUTTON_IDS.length; i++) {
             View button = findViewById(REMOTE_BUTTON_IDS[i]);
-            button.setTag(REMOTE_ACTIONS[i]);
+            String action = REMOTE_ACTIONS[i];
+            button.setTag(action);
             button.setOnClickListener(listener);
+            if (RemoteActions.isHoldable(action)) {
+                button.setOnTouchListener((v, event) -> {
+                    int ev = event.getActionMasked();
+                    if (ev == MotionEvent.ACTION_DOWN) {
+                        v.setPressed(true);
+                        startRepeat(v, action);
+                        return true;
+                    }
+                    if (ev == MotionEvent.ACTION_UP) {
+                        v.setPressed(false);
+                        boolean repeated = repeatFired;
+                        stopRepeat();
+                        if (!repeated) {
+                            suppressNextClick = true;
+                            v.performClick();
+                        }
+                        return true;
+                    }
+                    if (ev == MotionEvent.ACTION_CANCEL) {
+                        v.setPressed(false);
+                        stopRepeat();
+                        return true;
+                    }
+                    return false;
+                });
+            }
         }
 
         findViewById(R.id.btnSendText).setOnClickListener(v -> sendTypedText());

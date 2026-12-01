@@ -12,6 +12,7 @@ import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 
 /**
  * Client for Vestel "SmartCenter" TVs — the platform underneath most
@@ -156,7 +157,7 @@ final class VestelClient {
             if (name == null) name = extractXmlTag(xml, "modelName");
             String manufacturer = valueOrEmpty(extractXmlTag(xml, "manufacturer"));
             String model = valueOrEmpty(extractXmlTag(xml, "modelName"));
-            String identity = (manufacturer + " " + model + " " + valueOrEmpty(name)).toLowerCase();
+            String identity = (manufacturer + " " + model + " " + valueOrEmpty(name)).toLowerCase(Locale.ROOT);
 
             if (identity.contains("amazon") || identity.contains("fire tv")
                     || identity.contains("firetv")) {
@@ -251,7 +252,7 @@ final class VestelClient {
             int idx = part.indexOf('=');
             if (idx > 0 && part.substring(0, idx).trim().equalsIgnoreCase("MAC")) {
                 String mac = part.substring(idx + 1).trim();
-                return WakeOnLan.isValidMac(mac) ? mac.toUpperCase() : null;
+                return WakeOnLan.isValidMac(mac) ? mac.toUpperCase(Locale.ROOT) : null;
             }
         }
         return null;
