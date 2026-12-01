@@ -1,0 +1,23 @@
+# Derived command facts (not a copy of any configuration file) from the LIRC
+# remotes database, probonopd/lirc-remotes @ e4a7580, remotes/jvc/.
+# https://github.com/probonopd/lirc-remotes/tree/master/remotes/jvc
+# LIRC stores each byte MSB-first; the values below are the wire-order bytes
+# used by the JVC 16-bit encoder (bit-reversed from the config values).
+# Existing TV keys are independently captured in JVC_RMT-JR01.ir; these rows
+# are the additional actions sourced from named JVC television remotes.
+action,address,command,remotes
+subtitle,03,0E,"RM-C1251G, RM-C475W, RM-C670"
+theatre,03,D5,"RM-C1251G"
+picture_mode,03,79,"RM-C360, RM-C462, RM-C530"
+colour_system,03,92,"RM-C462, RM-C530, RM-C860"
+sound_system,03,B4,"RM-C360, RM-C462, RM-C530"
+main_sap,03,00,"RM-C422, RM-C860"
+digit_100,03,77,"RM-C1251G, RM-C241, RM-C422, RM-C475W, RM-C670"
+return_plus,03,05,"RM-C1251G, RM-C241, RM-C360, RM-C422, RM-C475W, RM-C670"
+av_status,03,0D,"RM-C1251G, RM-C241, RM-C422, RM-C475W, RM-C670"
+ant_cable,03,0B,"RM-C422"
+teletext,23,13,"RM-C1100, RM-C795, RM-C860"
+red,23,3C,"RM-C1100, RM-C795"
+green,23,3D,"RM-C1100, RM-C795"
+yellow,23,3E,"RM-C1100, RM-C795"
+blue,23,3F,"RM-C1100, RM-C795"

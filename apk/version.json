@@ -1,6 +1,6 @@
 {
-  "version_code": 5,
-  "version_name": "1.4.0",
-  "download_url": "https://github.com/DLinacre/JVC-Remote/releases/download/v1.4.0/JVC-Remote.apk",
-  "notes": "JVC IR correctness and safety update. JVC 16-bit transmission now uses the official 37.9 kHz timing specification, one header followed by a headerless repeat word, and a calculated one-bit-dependent gap. JVC command maps are capture-specific; unsupported 0x0F/0x01/0x02/0x04 maps are removed from search. Android IR patterns are validated against the strict under-two-second limit and carrier tolerance. Preserves Android TV Remote v2 and Vestel Wi-Fi control. No physical TV compatibility has been claimed."
+  "version_code": 10,
+  "version_name": "2.2.1",
+  "download_url": "https://github.com/DLinacre/u-mote/releases/download/v2.2.1/U-Mote.apk",
+  "notes": "U-Mote 2.2.1 is a security and correctness release. Local TV HTTP requests are restricted to private, link-local or loopback addresses on known TV ports, refuse redirects, and strictly bound response bodies and chunked framing. Android TV certificates are trusted only after the TV confirms the pairing code; a changed certificate fails closed and requires an explicit Forget/re-pair. Roku no longer invents stop, input, numeric or volume keys on players, and app shortcuts use channel IDs reported by the device instead of guessed deep links. The app targets Android 17 (API 37) and requests the ACCESS_LOCAL_NETWORK runtime permission at the point of use, while keeping Android 7.0 support and permission-free infrared control. No physical-TV verification is claimed."
 }

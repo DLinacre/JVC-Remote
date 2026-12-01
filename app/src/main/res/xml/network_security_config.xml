@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  U-Mote's only cleartext traffic is to televisions on the local network. Those
+  requests go through LanHttp, which writes HTTP/1.1 directly to a socket and
+  never follows redirects. The platform HTTP stack is locked to TLS so a future
+  library or WebView cannot quietly start sending plaintext to the internet.
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="false">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>

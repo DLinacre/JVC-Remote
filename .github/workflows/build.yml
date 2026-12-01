@@ -4,18 +4,51 @@ on:
   push:
     branches: ["arena/**", "main"]
   workflow_dispatch:
+    inputs:
+      handoff_unsigned:
+        description: Commit the unsigned release APK so the release owner can sign it
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: write
 
 jobs:
   build:
-    name: Build debug APK
+    name: Build and verify APK
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+
+      - name: Set up Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "9.6.0"
+
+      - name: Install Android 17 platform
+        run: |
+          set -euo pipefail
+          if [ -d "$ANDROID_HOME/platforms/android-37" ] || [ -d "$ANDROID_HOME/platforms/android-37.0" ]; then
+            echo "Android 37 platform already installed"
+            exit 0
+          fi
+          SDKMANAGER="$(command -v sdkmanager || true)"
+          if [ -z "$SDKMANAGER" ]; then
+            SDKMANAGER="$(find "$ANDROID_HOME" -type f -name sdkmanager | head -1)"
+          fi
+          test -n "$SDKMANAGER"
+          yes | "$SDKMANAGER" --licenses >/dev/null 2>&1 || true
+          "$SDKMANAGER" "platforms;android-37.0" "build-tools;37.0.0" \
+            || "$SDKMANAGER" "platforms;android-37" "build-tools;37.0.0"
 
       - name: Show toolchain
         run: |
@@ -24,25 +57,40 @@ jobs:
           echo "ANDROID_HOME=$ANDROID_HOME"
           ls "$ANDROID_HOME/platforms" 2>/dev/null || true
 
+      - name: Validate IR catalogue
+        run: python3 tools/audit_universal_db.py
+
       - name: Run unit tests
-        id: tests
-        continue-on-error: true
         run: |
           set +e
           gradle --no-daemon --console=plain :app:testDebugUnitTest > test.log 2>&1
-          echo "exit=$?" >> "$GITHUB_OUTPUT"
+          code=$?
+          if [ "$code" -ne 0 ]; then
+            python3 tools/test_annotate.py
+            exit "$code"
+          fi
 
-      - name: Surface test log as annotation
-        if: steps.tests.outputs.exit != '0'
+      - name: Run Android lint
+        id: lint
         run: |
-          python3 - <<'PY'
-          log = open('test.log', 'r', errors='replace').read()
-          print(log[-6000:])
-          tail = log[-9000:]
-          enc = tail.replace('%', '%25').replace('\r', '%0D').replace('\n', '%0A')
-          print(f"::error title=Unit tests failed (tail of test.log)::{enc}")
-          PY
-          exit 1
+          set +e
+          gradle --no-daemon --console=plain :app:lintDebug > lint.log 2>&1
+          code=$?
+          if [ "$code" -ne 0 ]; then
+            python3 tools/lint_annotate.py
+            exit "$code"
+          fi
+
+      - name: Upload lint report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-lint-report
+          path: |
+            app/build/reports/lint-results-debug.*
+            lint.log
+          if-no-files-found: ignore
+          retention-days: 30
 
       - name: Upload test report
         if: always()
@@ -53,53 +101,102 @@ jobs:
           if-no-files-found: ignore
           retention-days: 90
 
-      - name: Build APK
-        id: build
-        continue-on-error: true
+      - name: Decode release signing key (if configured)
+        env:
+          KEYSTORE_BASE64: ${{ secrets.UMOTE_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.UMOTE_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.UMOTE_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.UMOTE_KEY_PASSWORD }}
         run: |
-          set +e
-          gradle --no-daemon --console=plain :app:assembleDebug > build.log 2>&1
-          echo "exit=$?" >> "$GITHUB_OUTPUT"
+          set -euo pipefail
+          if [ -z "${KEYSTORE_BASE64:-}" ]; then
+            echo "No release keystore configured; the build will be a debug APK."
+            exit 0
+          fi
+          printf '%s' "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/umote-release.jks"
+          {
+            echo "UMOTE_KEYSTORE_FILE=$RUNNER_TEMP/umote-release.jks"
+            echo "UMOTE_KEYSTORE_PASSWORD=$KEYSTORE_PASSWORD"
+            echo "UMOTE_KEY_ALIAS=$KEY_ALIAS"
+            echo "UMOTE_KEY_PASSWORD=$KEY_PASSWORD"
+          } >> "$GITHUB_ENV"
 
-      - name: Surface build log as annotation
-        if: steps.build.outputs.exit != '0'
+      - name: Build APK
         run: |
-          python3 - <<'PY'
-          log = open('build.log', 'r', errors='replace').read()
-          print(log[-6000:])
-          tail = log[-9000:]
-          enc = tail.replace('%', '%25').replace('\r', '%0D').replace('\n', '%0A')
-          print(f"::error title=Gradle failed (tail of build.log)::{enc}")
-          PY
-          exit 1
+          set -euo pipefail
+          if [ -n "${UMOTE_KEYSTORE_FILE:-}" ]; then
+            gradle --no-daemon --console=plain :app:assembleRelease
+            test -s app/build/outputs/apk/release/app-release.apk
+            echo "Built signed release APK"
+          else
+            gradle --no-daemon --console=plain :app:assembleDebug :app:assembleRelease
+            test -s app/build/outputs/apk/debug/app-debug.apk
+            test -s app/build/outputs/apk/release/app-release-unsigned.apk
+            echo "::warning title=Unsigned build::No release keystore is configured; the debug APK is for testing and the unsigned release APK must be signed by the release owner."
+          fi
 
       - name: Stage APK
-        if: steps.build.outputs.exit == '0'
         run: |
+          set -euo pipefail
           mkdir -p dist
-          cp app/build/outputs/apk/debug/app-debug.apk dist/JVC-Remote.apk
+          if [ -n "${UMOTE_KEYSTORE_FILE:-}" ]; then
+            cp app/build/outputs/apk/release/app-release.apk dist/U-Mote.apk
+            APKSIGNER="$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)"
+            AAPT="$(ls "$ANDROID_HOME"/build-tools/*/aapt2 | sort -V | tail -1)"
+            CERTS="$("$APKSIGNER" verify --print-certs dist/U-Mote.apk)"
+            echo "$CERTS"
+            echo "$CERTS" | grep -q "F3:70:0B:D8:BB:0E:0A:9B:EA:5F:2D:4F:DB:D3:76:12:4C:1A:A2:53:88:F3:89:67:35:D5:3C:FD:EF:62:0A:B7"
+            BADGING="$("$AAPT" dump badging dist/U-Mote.apk | head -1)"
+            echo "$BADGING"
+            echo "$BADGING" | grep -q "package: name='com.umote.remote'"
+            echo "$BADGING" | grep -q "versionCode='$(jq -r .version_code apk/version.json)'"
+            echo "$BADGING" | grep -q "versionName='$(jq -r .version_name apk/version.json)'"
+          else
+            cp app/build/outputs/apk/debug/app-debug.apk dist/U-Mote-debug.apk
+            cp app/build/outputs/apk/release/app-release-unsigned.apk dist/U-Mote-release-unsigned.apk
+          fi
           ls -lh dist/
 
-      - name: Upload APK artifact
-        if: steps.build.outputs.exit == '0'
+      - name: Upload APK artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: JVC-Remote-apk
-          path: dist/JVC-Remote.apk
+          name: U-Mote-apk
+          path: dist/U-Mote*
           if-no-files-found: error
           retention-days: 90
 
-      - name: Commit APK back to the current Arena work branch
-        if: steps.build.outputs.exit == '0' && startsWith(github.ref, 'refs/heads/arena/')
+      - name: Hand unsigned release APK back through Git
+        if: startsWith(github.ref, 'refs/heads/arena/') && inputs.handoff_unsigned == true
+        run: |
+          set -euo pipefail
+          test -s dist/U-Mote-release-unsigned.apk
+          cp dist/U-Mote-release-unsigned.apk apk/U-Mote-release-unsigned.apk
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add apk/U-Mote-release-unsigned.apk
+          if git diff --cached --quiet; then
+            echo "Unsigned APK unchanged"
+            exit 0
+          fi
+          git commit -m "[skip ci] Unsigned U-Mote APK for owner signing"
+          git push origin "${GITHUB_REF_NAME}"
+
+      - name: Commit signed build to the current Arena work branch
+        if: startsWith(github.ref, 'refs/heads/arena/')
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           mkdir -p apk
-          cp dist/JVC-Remote.apk apk/JVC-Remote.apk
-          git add apk/JVC-Remote.apk
+          if [ -z "${UMOTE_KEYSTORE_FILE:-}" ]; then
+            echo "No signing key in CI; the unsigned APK stays an artifact for the release owner."
+            exit 0
+          fi
+          cp dist/U-Mote.apk apk/U-Mote.apk
+          git add apk/U-Mote.apk
+          message="[skip ci] Build signed U-Mote.apk"
           if git diff --cached --quiet; then
             echo "APK unchanged"
           else
-            git commit -m "[skip ci] Build JVC-Remote.apk"
+            git commit -m "$message"
             git push origin "${GITHUB_REF_NAME}"
           fi

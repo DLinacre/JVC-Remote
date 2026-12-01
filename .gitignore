@@ -6,3 +6,6 @@ local.properties
 .idea/
 .cxx/
 dist/
+
+# Release signing material — never commit
+signing/

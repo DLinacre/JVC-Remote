@@ -1,0 +1,23 @@
+U-Mote
+Copyright 2026 DLinacre
+
+This product includes Java ports of infrared protocol encoders derived from
+libwiiir / libwiiuir (https://github.com/quatric/libwiiir):
+
+  libwiiir / libwiiuir
+  Copyright 2026 quatric
+
+  Based on WiiIR (https://github.com/dakotath/WiiIR), SingIR and OptimizeIR by
+  Dakota Thorpe, used with permission.
+  Copyright 2025-2026 Dakota Thorpe
+
+  Licensed under the Apache License, Version 2.0 (see licenses/Apache-2.0.txt).
+
+Protocol bit layouts and timings follow Flipper Zero's infrared app so that
+Flipper-IRDB (https://github.com/Lucaslhm/Flipper-IRDB) files can be used as
+they are. No Flipper Zero firmware code is included.
+
+The bundled universal catalogue is generated from Flipper-IRDB, which is
+dedicated to the public domain under CC0-1.0. JVC protocol facts are referenced
+from JVC's published RemoteCodes.pdf. LIRC remote names are cited as provenance;
+no LIRC configuration files are redistributed.

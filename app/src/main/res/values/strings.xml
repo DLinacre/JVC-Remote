@@ -1,4 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">JVC Remote</string>
+    <string name="app_name">U-Mote</string>
+    <string name="welcome_title">One remote. More control.</string>
+    <string name="welcome_tagline">U-Mote controls your TV directly from your phone.</string>
+    <string name="welcome_body">No account, no sign-in, no API keys, and no cloud service. Compatible TVs can be discovered automatically on your Wi-Fi. If your phone has an infrared blaster, you can control a TV without any network at all.</string>
+    <string name="welcome_find_tv">FIND MY TV</string>
+    <string name="welcome_find_tv_hint">Searches your Wi-Fi for Android TV / Google TV, Amazon Fire TV, Roku and Vestel-built TVs.</string>
+    <string name="welcome_use_ir">USE INFRARED</string>
+    <string name="welcome_ir_hint">Works without Wi-Fi. Needs a phone with a built-in infrared transmitter.</string>
+    <string name="welcome_skip">Explore on my own</string>
 </resources>

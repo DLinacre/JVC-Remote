@@ -1,0 +1,234 @@
+# Changelog
+
+## 2.2.1 — version code 10
+
+### Security
+
+- **Local HTTP is a validated allow-list.** `LanHttp` resolves the host once and
+  accepts only private, link-local or loopback addresses. LAN hosts must use a
+  known TV port; loopback is unrestricted for tests/simulators. The socket uses
+  the validated address so DNS cannot change after the check. URLs with
+  user-info or fragments are rejected. Redirects are returned to the caller but
+  never followed, and only 2xx responses count as success.
+- **Strict HTTP framing.** Response headers, `Content-Length`, chunk sizes, chunk
+  terminators and read-until-close bodies are bounded; truncated bodies and
+  malformed chunks throw instead of being treated as a short success.
+- **DIAL/SSDP identity checks.** A Vestel `LOCATION` and `Application-URL` must
+  be `http` and resolve back to the SSDP responder; Roku SSDP replies from
+  non-local addresses are ignored.
+- **Android TV pinning after pairing.** A pairing handshake keeps its certificate
+  fingerprint in memory. `commitPendingPin` runs only after the TV accepts the
+  pairing code. A pin can never be created or replaced by a normal connection;
+  a mismatch requires Forget and a fresh pairing. The API port may only be
+  pinned to the identity committed by pairing.
+- **Validated manual addresses.** Manual connect and LINK TV accept only a bare
+  private/link-local host; raw port probes validate the address first.
+
+### Fixed
+
+- Roku no longer reports `stop`, `source`/`hdmi`, `netflix`/`youtube` as
+  keypresses, no longer maps `menu` to Info or `exit` to Back, and no longer
+  exposes numeric keys ECP does not have. Volume keys appear only when the
+  device reports itself as a TV. Netflix/YouTube launch only when `/query/apps`
+  returns the channel, using its real id.
+- Roku literal text is RFC 3986 path-encoded (space is `Lit_%20`) and limited to
+  printable ASCII; unsupported characters fail instead of sending a guessed key.
+- Vestel reports success only for 2xx responses and validates app names.
+
+### Platform
+
+- Android 17: compileSdk/targetSdk 37, AGP 9.5.2, Gradle 9.6.0, Java 21 in CI.
+  `ACCESS_LOCAL_NETWORK` is declared and requested at use time. Every network
+  entry point (discovery, manual connect, pairing, saved-device reconnect,
+  Wake-on-LAN) checks the grant; a revoked grant blocks sends and prompts again.
+  Infra-red control remains permission-free and minSdk stays 24 (Android 7.0).
+- CI installs platform 37/build-tools 37.0.0, verifies the release certificate
+  fingerprint, package, version and APK SHA-256 before publishing, and still
+  refuses unsigned or debug-signed release uploads.
+
+### Tests
+
+- 128 JVM tests, adding local address/port policy, redirect/oversized/truncated/
+  malformed-chunk handling, TLS pin lifecycle, Roku mapping/app parsing,
+  manifest/permission lockstep and multi-TV library isolation.
+
+## 2.2.0 — version code 9
+
+### Added
+
+- **Amazon Fire TV control over network ADB.** Fire OS does not implement
+  Android TV Remote v2, so the previous Android TV path could never control a
+  Fire TV Cube. U-Mote now performs the ADB CNXN/AUTH handshake on TCP 5555,
+  stores an app-private RSA identity, sends `input keyevent` for the pad, media,
+  volume, channel and number keys, and sends text with `input text`.
+- **Fire TV discovery.** mDNS `_amzn-wplay._tcp` and DIAL descriptions that
+  identify Amazon/Fire TV are listed as Fire TV, not as a Vestel TV. Before
+  connecting, the result explains that ADB debugging must be enabled and that
+  the TV will show an Allow prompt.
+- **Explicit capability and limit copy.** Fire TV volume normally reaches the TV
+  over CEC/IR when configured, but U-Mote cannot read the resulting volume.
+  Power may sleep the Fire TV or do nothing. Neither state is invented.
+
+### Changed
+
+- **No implicit JVC default.** The app no longer preselects, promotes or falls
+  back to a JVC remote. Before the owner chooses a TV the IR pad is disabled and
+  says **Choose your TV**; `defaultProfile()` returns an empty no-selection
+  profile rather than the classic JVC map.
+- **Neutral brand browser.** The brand list is alphabetical with a search box.
+  The old JVC-first ordering and the JVC-only "find by testing" code walk are
+  removed. Every brand is presented on the same terms.
+- **Test before saving.** Choosing a map shows its provenance without saving it.
+  A map with Volume Up sends one test burst and is saved only after the owner
+  confirms the TV responded; a map without Volume Up offers an explicit
+  "save without testing" choice.
+- **Vestel discovery is identified, not assumed.** A DIAL reply is returned only
+  when the description identifies Vestel/JVC/Toshiba/Hitachi or the `:56791`
+  service. Samsung, LG and other DIAL devices are not mislabelled as Vestel.
+- **Version 2.2.0 (code 9).**
+
+### Tests
+
+- 102 JVM tests, now including ADB packet framing, Android adb_keys public-key
+  layout, RSA token-signature structure, and an authenticated mock Fire TV
+  shell round-trip.
+
+## 2.1.0 — version code 8
+
+### Added
+
+- **First-run welcome screen**: FIND MY TV or USE INFRARED, with a plain-language
+  explanation that compatible TVs can be discovered automatically and that no
+  account, sign-in, API key or cloud service is involved. Phones without an IR
+  emitter get an explicit "no infrared transmitter" path.
+- **Roku support**: SSDP `roku:ecp` discovery, verified with
+  `/query/device-info`, and key/text control through Roku's External Control
+  Protocol on port 8060. App shortcuts and unsupported keys stay disabled
+  instead of guessing channel IDs.
+- **Saved device library**: TV name, room, connection kind, host and IR profile
+  are stored per device in app-private storage. Add, rename, set room,
+  reconnect and forget without a second TV overwriting the first.
+- **Friendly discovery fallback**: "We couldn't find your TV." offers scan
+  again, infrared, manual IP and troubleshooting.
+- `tools/audit_universal_db.py`, an independent catalogue validator run by CI.
+  The generator now records the upstream commit in every remote's provenance,
+  supports `--verify-commit`, atomic writes and `--check` reproducibility.
+- Local HTTP tests covering status/headers, chunked responses, POST bodies and
+  scheme refusal.
+
+### Security and platform
+
+- **Removed the trust-all TLS manager.** Android TV server certificates are
+  pinned by SHA-256 on first connection; a later mismatch fails closed and tells
+  the user to forget and re-pair. Pairing deliberately replaces the pin.
+- Platform cleartext HTTP is disabled with a network-security config. TV HTTP
+  requests use `LanHttp`, a bounded local HTTP/1.1 client that does not follow
+  redirects; no general cleartext stack remains.
+- `allowBackup` is off so the paired-TV pin and device library are not copied
+  into cloud backups.
+- Android 17's `ACCESS_LOCAL_NETWORK` permission is declared and requested at
+  use time on API 37+, while the current release keeps target API 34 and
+  Android 7+ support.
+- CI now runs Android lint with `abortOnError true`, runs the catalogue audit,
+  builds a real release APK when signing secrets exist, verifies its signature,
+  and refuses to publish a debug-signed APK.
+
+### Changed
+
+- Version 2.1.0 / code 8.
+- JVC / Vestel discovery results and diagnostics describe the DIAL control path
+  instead of only "Smart TV".
+- Device names and control methods are shown in the discovery list.
+
+### Unchanged safety rules
+
+- Automatic IR search sends **Volume Up only** and never Power.
+- Only curated JVC maps with a sourced Volume Up command are searchable;
+  community maps are selectable but never auto-probed.
+- Unmapped keys are disabled, not guessed.
+- No physical TV verification is claimed.
+
+## 2.0.0 — version code 7
+
+### Added
+
+- **Universal TV browser**: 397 Flipper-IRDB TV maps across 117 brands, grouped
+  brand-first, with 10,865 mapped keys. Source pinned at IRDB commit
+  `d126fb1b6f1e114c52b4a8c19839ea65e3a9c24d`.
+- **All Flipper IR protocol families**: NEC, NECext, NEC42, NEC42ext,
+  Samsung32, RC5, RC5X, RC6, SIRC, SIRC15, SIRC20, Kaseikyo, RCA, Pioneer and
+  JVC, plus raw-timing passthrough.
+- **Per-key protocol, address and carrier**, so 72 mixed-protocol source maps
+  keep each key's real encoding.
+- **Reference-waveform tests** derived from a direct port of libwiiir's
+  Apache-2.0 encoder, plus a full-catalogue encode test over every key.
+- `tools/build_universal_db.py`: reproducible Flipper `.ir` → brand-pack
+  importer with protocol range validation and a printed skip count.
+- Apache-2.0 and CC0 attribution in `NOTICE`, `THIRD_PARTY_NOTICES.md` and
+  `licenses/Apache-2.0.txt`.
+
+### Changed
+
+- Product renamed **U-Mote**; application ID is now `com.umote.remote`
+  (installs alongside `com.jvc.remote`).
+- APK asset name (`apk/U-Mote.apk`), updater paths and release metadata use the
+  new brand. The GitHub repository rename is pending; existing
+  `DLinacre/u-mote` links remain valid until it is applied.
+- Version 2.0.0 / code 7.
+- REMOTES is a two-step brand → model browser. The five curated JVC maps appear
+  under JVC with their original evidence labels.
+- Netflix/YouTube now use an IR app key when the selected map has one, instead
+  of always requiring Wi-Fi.
+- About and diagnostics report universal-map and protocol counts.
+
+### Unchanged safety rules
+
+- Automatic search sends **Volume Up only** and never Power.
+- Only independently captured JVC maps with a sourced Volume Up command are
+  searchable; community maps are selectable but never auto-probed.
+- Unmapped keys are disabled, not guessed.
+- No physical TV verification is claimed.
+
+## 1.5.0 — version code 6
+
+### Added
+
+- **Five selectable JVC remote maps** (was three):
+  - `jvc_16bit_0x03` — classic JVC TV, 58 actions, captured RMT-JR01 TV/media keys plus named LIRC TV and teletext/colour extras.
+  - `jvc_16bit_0x0f_media` — captured 0x0F AV/media code set.
+  - `jvc_16bit_0x43_tvvcr` — LIRC-derived TV/VCR transport and tuner map.
+  - `jvc_rc5_4k` — captured RC5 4K map.
+  - `jvc_samsung32_49hw97u` — captured LT-49HW97U map.
+- **REMOTES picker** with evidence, key count, custom-code count and Volume Up test availability.
+- **MORE KEYS** sheet for mapped actions without a dedicated button, including address/command/provenance.
+- **Per-key custom codes**, so the mixed-code RMT-JR01 media and teletext keys transmit with their captured address instead of the TV address.
+- **About** screen with the in-app evidence summary and source links.
+- Derived LIRC fact-table fixtures and new regression tests for multi-code addressing, source provenance and action labelling.
+
+### Changed
+
+- Classic remote expanded from 30 to 58 actions.
+- Diagnostics reports selected map, capture/sourced key counts, custom codes, search eligibility and mode.
+- Relative volume steps now run sequentially; IR frames are serialised with a 45 ms inter-frame gap.
+- Version metadata and release notes updated to 1.5.0.
+- Documentation rewritten around five maps and per-key provenance.
+
+### Unchanged safety rules
+
+- Automatic search sends **Volume Up only** and never Power.
+- Only independently captured maps with a sourced Volume Up command are searchable.
+- LIRC-sourced maps are selectable but never auto-probed.
+- Unmapped keys are disabled, not guessed.
+- No physical TV verification is claimed.
+
+## 1.4.0 — version code 5
+
+- Corrected JVC 16-bit framing: one header, headerless repeat word, calculated one-bit-dependent word gap.
+- Removed JVC custom-code profiles that had copied the 0x03 command table.
+- Enforced Android's strict under-two-second pattern limit.
+- Restricted carrier retuning to JVC's published ±400 Hz tolerance.
+- Rewrote compatibility language to separate captures, unit tests and physical verification.
+
+## Earlier
+
+- Infrared-first remote with optional Android TV Remote v2 and Vestel DIAL paths, discovery, Wake-on-LAN, update check and the original JVC profile database.
