@@ -17,7 +17,7 @@ proves the encoder. None of them proves a TV responded.
 | Licence | CC0-1.0 |
 | Maps | 397 |
 | Brands | 117 |
-| Keys | 10,871 |
+| Keys | 10,865 |
 | Evidence | database-sourced; every key re-encoded and tested; not physically tested for U-Mote |
 | Automatic search | never |
 
@@ -34,17 +34,17 @@ Protocol split of the retained keys:
 
 | Protocol | Keys | Notes |
 |---|---:|---|
-| NEC | 2,945 | 38 kHz, classic 8-bit address/command |
-| NECext | 2,106 | 16-bit address and command |
+| NEC | 2,943 | 38 kHz, classic 8-bit address/command |
+| NECext | 2,105 | 16-bit address and command |
 | Samsung32 | 1,740 | Flipper frame timing |
 | RC5 | 997 | 36 kHz biphase |
-| Raw timing | 876 | recorded mark/space pairs, replayed unchanged |
+| Raw timing | 875 | recorded mark/space pairs, replayed unchanged |
 | SIRC | 626 | Sony 12-bit |
 | Kaseikyo | 544 | Panasonic 48-bit |
 | RC6 | 385 | 36 kHz |
 | RCA | 279 | 24-bit |
 | SIRC15 | 246 | Sony 15-bit |
-| SIRC20 | 54 | Sony 20-bit |
+| SIRC20 | 52 | Sony 20-bit |
 | RC5X | 47 | RC5 extended field |
 | Pioneer | 26 | 40 kHz |
 

@@ -18,7 +18,7 @@ map in Flipper-IRDB, without weakening the project's evidence rules.
 `app/src/main/assets/universal_ir.tsv`:
 
 - one `R` row per source `.ir` file (397), one `K` row per retained key
-  (10,871);
+  (10,865);
 - `.ir` `address`/`command` byte groups are parsed little-endian, exactly as
   Flipper's `ir_file.c` does;
 - case- and punctuation-insensitive action aliases map common key names to the
@@ -29,7 +29,7 @@ map in Flipper-IRDB, without weakening the project's evidence rules.
 - raw entries are cleaned to positive, alternating mark/space pairs starting on
   a mark, and rejected if the total reaches Android's two-second limit;
 - the source path and commit are stored in every profile; duplicate key names
-  within one remote are skipped (103 rows), and 2 invalid raw entries are
+  within one remote are skipped (109 rows), and 2 invalid raw entries are
   dropped.
 
 The generator is deterministic: regenerating from the same commit produces the
@@ -56,7 +56,7 @@ produced by the Java encoders themselves.
 
 `IrProfile` gained per-key `commandProtocols`, `commandCarriers`,
 `commandLabels` and `commandTimings`, preserving maps that mix protocols (72
-files) and raw-only keys (876 keys). `IrProtocols.encode(profile, action)`
+files) and raw-only keys (875 keys). `IrProtocols.encode(profile, action)`
 resolves protocol, address, command and carrier per key. `RawProtocol` replays
 recorded timings; all other keys go through the unit-tested encoders.
 
@@ -84,7 +84,7 @@ selectable, and are never searchable because they have no
 The JVM suite contains **92 tests**, including:
 
 - all fifteen encoder reference fixtures;
-- loading all 397 universal maps and encoding all 10,871 keys, with pattern and
+- loading all 397 universal maps and encoding all 10,865 keys, with pattern and
   two-second-limit validation;
 - per-key protocol lookup on a mixed NEC/SIRC20 map;
 - raw playback identity;

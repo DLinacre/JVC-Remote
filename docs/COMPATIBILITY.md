@@ -15,7 +15,7 @@ IR is unidirectional. A successful Android `transmit()` call is not a receiver a
 | | |
 |---|---|
 | Source | Flipper-IRDB `TVs/`, CC0-1.0, commit `d126fb1b6f1e114c52b4a8c19839ea65e3a9c24d` |
-| Scope | 397 remote maps, 117 brands, 10,871 keys |
+| Scope | 397 remote maps, 117 brands, 10,865 keys |
 | State | selectable; every key encoded and validated by the JVM suite |
 | Physical TV record | none |
 | Automatic search | never |

@@ -18,7 +18,7 @@ Application ID: `com.umote.remote` (new in 2.0.0; it installs alongside the old 
 
 ## What is new in 2.0.0
 
-- **Universal TV browser** — 397 Flipper-IRDB TV maps, 10,871 mapped keys and 117 brands, grouped brand-first. Samsung (57), LG (37), Sony (26), Panasonic (21), Philips (20), Hisense (14), Vizio (14), TCL (12), Toshiba (11) and Sharp (10) lead the catalogue.
+- **Universal TV browser** — 397 Flipper-IRDB TV maps, 10,865 mapped keys and 117 brands, grouped brand-first. Samsung (57), LG (37), Sony (26), Panasonic (21), Philips (20), Hisense (14), Vizio (14), TCL (12), Toshiba (11) and Sharp (10) lead the catalogue.
 - **All Flipper IR protocol families implemented and timing-tested** — NEC, NEC extended, NEC42, NEC42 extended, Samsung32, RC5, RC5X, RC6, SIRC, SIRC15, SIRC20, Kaseikyo, RCA, Pioneer and JVC, plus raw-timing passthrough.
 - **Per-key protocol fidelity** — 72 source maps mix protocols (for example an LG remote using NEC and SIRC20); each key keeps its own protocol, address, command and carrier instead of being flattened to one guess.
 - **New identity** — U-Mote, application ID `com.umote.remote`, version 2.0.0 (code 7).
@@ -36,7 +36,7 @@ There are two different kinds of map in U-Mote, and the app never blurs them.
 | Source | [`Lucaslhm/Flipper-IRDB`](https://github.com/Lucaslhm/Flipper-IRDB), `TVs/` tree, commit `d126fb1b6f1e114c52b4a8c19839ea65e3a9c24d` |
 | Licence | CC0-1.0 |
 | Maps | 397 (one per source `.ir` file) |
-| Keys | 10,871 |
+| Keys | 10,865 |
 | Brands | 117 |
 | Protocols | 15 Flipper families + raw |
 | Evidence tier | database-sourced, encoder unit-tested, **not physically tested for U-Mote** |
@@ -84,7 +84,7 @@ gradle :app:assembleDebug
 CI runs the JVM regression suite before assembling the APK. The suite currently contains **92 JUnit tests**, including:
 
 - reference-waveform fixtures for all 15 protocol encoders, generated from a direct port of libwiiir's Apache-2.0 `ir_encode.c` (which follows Flipper Zero);
-- a full-catalogue test that loads all 397 maps and encodes all 10,871 keys, rejecting any pattern Android would not transmit;
+- a full-catalogue test that loads all 397 maps and encodes all 10,865 keys, rejecting any pattern Android would not transmit;
 - JVC 69-segment word framing, gap calculation and captured-signal regression;
 - per-key protocol/address/carrier handling, independent JVC command maps and derived LIRC fact tables;
 - pattern/carrier validation, database/search safety and action-label coverage;

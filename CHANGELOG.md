@@ -5,7 +5,7 @@
 ### Added
 
 - **Universal TV browser**: 397 Flipper-IRDB TV maps across 117 brands, grouped
-  brand-first, with 10,871 mapped keys. Source pinned at IRDB commit
+  brand-first, with 10,865 mapped keys. Source pinned at IRDB commit
   `d126fb1b6f1e114c52b4a8c19839ea65e3a9c24d`.
 - **All Flipper IR protocol families**: NEC, NECext, NEC42, NEC42ext,
   Samsung32, RC5, RC5X, RC6, SIRC, SIRC15, SIRC20, Kaseikyo, RCA, Pioneer and

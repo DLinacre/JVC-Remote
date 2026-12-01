@@ -37,7 +37,7 @@ the array starts with a mark.
 
 **Test evidence:** `UniversalEncoderFixtureTest` compares all fifteen encoders
 with waveforms produced by a direct port of libwiiir's reference algorithm.
-`UniversalIrDatabaseTest` loads all 397 maps and encodes all 10,871 keys,
+`UniversalIrDatabaseTest` loads all 397 maps and encodes all 10,865 keys,
 asserting that every pattern satisfies Android's rules and the two-second limit.
 This is software evidence, not a hardware test.
 
