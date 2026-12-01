@@ -73,6 +73,71 @@ public class ManifestTest {
         }
     }
 
+    @Test
+    public void everyLayoutViewHasRequiredWidthAndHeight() throws Exception {
+        File root = findRepositoryRoot();
+        javax.xml.parsers.DocumentBuilder db =
+                javax.xml.parsers.DocumentBuilderFactory.newInstance().newDocumentBuilder();
+        org.w3c.dom.Document themesDoc = db.parse(new File(root, "app/src/main/res/values/themes.xml"));
+        java.util.Map<String, String> styleParents = new java.util.HashMap<>();
+        java.util.Map<String, java.util.Map<String, String>> styleProps = new java.util.HashMap<>();
+        org.w3c.dom.NodeList styleNodes = themesDoc.getElementsByTagName("style");
+        for (int i = 0; i < styleNodes.getLength(); i++) {
+            org.w3c.dom.Element s = (org.w3c.dom.Element) styleNodes.item(i);
+            String name = s.getAttribute("name");
+            styleParents.put(name, s.getAttribute("parent"));
+            java.util.Map<String, String> props = new java.util.HashMap<>();
+            org.w3c.dom.NodeList items = s.getElementsByTagName("item");
+            for (int j = 0; j < items.getLength(); j++) {
+                org.w3c.dom.Element item = (org.w3c.dom.Element) items.item(j);
+                props.put(item.getAttribute("name"), item.getTextContent().trim());
+            }
+            styleProps.put(name, props);
+        }
+
+        File[] layouts = new File(root, "app/src/main/res/layout").listFiles();
+        assertTrue(layouts != null && layouts.length > 0);
+        for (File layoutFile : layouts) {
+            if (!layoutFile.getName().endsWith(".xml")) continue;
+            org.w3c.dom.Document doc = db.parse(layoutFile);
+            org.w3c.dom.NodeList all = doc.getElementsByTagName("*");
+            for (int i = 0; i < all.getLength(); i++) {
+                org.w3c.dom.Element el = (org.w3c.dom.Element) all.item(i);
+                String tag = el.getTagName();
+                if ("merge".equals(tag) || "requestFocus".equals(tag) || "include".equals(tag)) continue;
+                String styleAttr = el.getAttribute("style");
+                String styleName = styleAttr.startsWith("@style/") ? styleAttr.substring(7) : null;
+                boolean hasW = !el.getAttribute("android:layout_width").isEmpty()
+                        || hasStyleProperty(styleName, "android:layout_width", styleParents, styleProps);
+                boolean hasH = !el.getAttribute("android:layout_height").isEmpty()
+                        || hasStyleProperty(styleName, "android:layout_height", styleParents, styleProps);
+                String id = el.getAttribute("android:id");
+                assertTrue(layoutFile.getName() + " <" + tag + " id=" + id + "> missing layout_width", hasW);
+                assertTrue(layoutFile.getName() + " <" + tag + " id=" + id + "> missing layout_height", hasH);
+                if ("0dp".equals(el.getAttribute("android:layout_width"))) {
+                    String wt = el.getAttribute("android:layout_weight");
+                    String cwt = el.getAttribute("android:layout_columnWeight");
+                    assertTrue(layoutFile.getName() + " <" + tag + " id=" + id + "> has 0dp width without weight",
+                            (wt != null && !wt.isEmpty()) || (cwt != null && !cwt.isEmpty()));
+                }
+            }
+        }
+    }
+
+    private static boolean hasStyleProperty(
+            String styleName,
+            String prop,
+            java.util.Map<String, String> parents,
+            java.util.Map<String, java.util.Map<String, String>> props) {
+        java.util.Set<String> seen = new java.util.HashSet<>();
+        String cur = styleName;
+        while (cur != null && !cur.isEmpty() && seen.add(cur) && props.containsKey(cur)) {
+            if (props.get(cur).containsKey(prop)) return true;
+            cur = parents.get(cur);
+        }
+        return false;
+    }
+
     private static String read(File file) throws Exception {
         return new String(Files.readAllBytes(file.toPath()), StandardCharsets.UTF_8);
     }

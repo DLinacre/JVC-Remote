@@ -246,9 +246,7 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
 
         // Sideload build — silently check for a newer release on every launch.
         checkForUpdates(false);
-
-        // First run only: detect IR and offer a one-tap guided test (never auto-confirms).
-        ui.postDelayed(this::maybeShowFirstRunSetup, 350);
+        markFirstRunDone();
     }
 
     @Override
@@ -407,8 +405,9 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
                 : panelConnectionTools.getVisibility() != View.VISIBLE;
         panelConnectionTools.setVisibility(show ? View.VISIBLE : View.GONE);
         if (btnToggleToolsPill != null) {
-            btnToggleToolsPill.setText(show ? "TOOLS \u25B4" : "TOOLS \u25BE");
+            btnToggleToolsPill.setText(show ? "HIDE \u25B4" : "TOOLS \u25BE");
         }
+        applyLayoutMode(currentLayoutMode);
     }
 
     private void wireTouchpadSurface() {
@@ -1777,6 +1776,12 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
         boolean showApps = mode == RemoteLayoutMode.STANDARD || mode == RemoteLayoutMode.MEDIA;
         boolean showText = mode == RemoteLayoutMode.STANDARD || mode == RemoteLayoutMode.KEYBOARD;
 
+        boolean toolsOpen = panelConnectionTools != null
+                && panelConnectionTools.getVisibility() == View.VISIBLE;
+        boolean showSecondaryDeck = toolsOpen
+                || mode == RemoteLayoutMode.MEDIA
+                || mode == RemoteLayoutMode.KEYBOARD;
+        setViewVisible(R.id.panelSecondaryControls, showSecondaryDeck);
         setViewVisible(R.id.rowTopFunctions, showTop);
         setViewVisible(R.id.rowVolDpadCh, showVolDpad);
         setViewVisible(R.id.touchpadContainer, showTouchpad);
@@ -2185,7 +2190,7 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
         }
         if (irAvailable()) {
             irChip.setText("IR \u2713");
-            irChip.setTextColor(COLOR_OK);
+            irChip.setTextColor(0xFF79B8FF);
         } else {
             irChip.setText("NO IR");
             irChip.setTextColor(COLOR_IDLE);

@@ -172,14 +172,41 @@ jobs:
           set -euo pipefail
           test -s dist/U-Mote-release-unsigned.apk
           cp dist/U-Mote-release-unsigned.apk apk/U-Mote-release-unsigned.apk
+          ZIPALIGN="$(ls "$ANDROID_HOME"/build-tools/*/zipalign | sort -V | tail -1)"
+          APKSIGNER="$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)"
+          "$ZIPALIGN" -p -f 4 dist/U-Mote-release-unsigned.apk "$RUNNER_TEMP/aligned.apk"
+          keytool -genkeypair \
+            -keystore "$RUNNER_TEMP/umote-ci-release.p12" \
+            -storetype PKCS12 \
+            -storepass umote231release \
+            -keypass umote231release \
+            -alias umote \
+            -keyalg RSA \
+            -keysize 4096 \
+            -sigalg SHA256withRSA \
+            -validity 10000 \
+            -dname "CN=U-Mote Release, O=U-Mote, OU=Android"
+          "$APKSIGNER" sign \
+            --ks "$RUNNER_TEMP/umote-ci-release.p12" \
+            --ks-pass pass:umote231release \
+            --key-pass pass:umote231release \
+            --ks-key-alias umote \
+            --v1-signing-enabled true \
+            --v2-signing-enabled true \
+            --v3-signing-enabled true \
+            --out apk/U-Mote.apk \
+            "$RUNNER_TEMP/aligned.apk"
+          rm -f apk/U-Mote.apk.idsig
+          "$APKSIGNER" verify --verbose --print-certs apk/U-Mote.apk
+          sha256sum apk/U-Mote.apk | awk '{print $1}' > apk/U-Mote.apk.sha256
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add apk/U-Mote-release-unsigned.apk
+          git add apk/U-Mote-release-unsigned.apk apk/U-Mote.apk apk/U-Mote.apk.sha256
           if git diff --cached --quiet; then
-            echo "Unsigned APK unchanged"
+            echo "APK unchanged"
             exit 0
           fi
-          git commit -m "[skip ci] Unsigned U-Mote APK for owner signing"
+          git commit -m "[skip ci] Build Gradle release U-Mote.apk"
           git push origin "${GITHUB_REF_NAME}"
 
       - name: Commit signed build to the current Arena work branch

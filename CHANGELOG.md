@@ -1,5 +1,24 @@
 # Changelog
 
+## 2.3.2 — version code 13
+
+### Fixed
+
+- **Startup layout inflation crash (`themes.xml`, `activity_main.xml`).** Added
+  explicit `android:layout_width` and `android:layout_height` to
+  `StatusPillButton` and every view in `activity_main.xml` (fixing the
+  `InflateException: You must supply a layout_width attribute` on launch) and
+  added a unit test (`ManifestTest.everyLayoutViewHasRequiredWidthAndHeight`)
+  that validates every view in every layout XML against `themes.xml`.
+- **1:1 Screenshot Alignment (`activity_main.xml`, `ic_logo_remote.xml`,
+  `btn_find_tv_hero.xml`, `MainActivity`).** Matched the top brand bar, hero
+  status card (inline red `⏻  POWER` + dark-blue `FIND TV` row), circular D-pad,
+  vertical `VOL` / `CH` rockers, `3×4` numpad, and `REMOTES · MORE KEYS · DEVICES`
+  bottom dock directly to `docs/screenshots/remote.svg`, keeping secondary
+  controls tucked inside the `⚙` drawer until opened.
+- **Official Gradle 9.6.0 + Android SDK 37 release APK build (`build.yml`).**
+  Built and signed `apk/U-Mote.apk` directly via the CI Gradle release pipeline.
+
 ## 2.3.1 — version code 12
 
 ### Fixed & Changed
