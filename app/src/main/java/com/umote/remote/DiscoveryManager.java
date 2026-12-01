@@ -295,7 +295,7 @@ final class DiscoveryManager {
         final String prefix = myIp.substring(0, lastDot + 1);
 
         java.util.concurrent.ExecutorService pool =
-                java.util.concurrent.Executors.newFixedThreadPool(48);
+                java.util.concurrent.Executors.newFixedThreadPool(128);
         for (int hostNum = 1; hostNum <= 254; hostNum++) {
             final String ip = prefix + hostNum;
             if (ip.equals(myIp)) continue;
@@ -306,7 +306,7 @@ final class DiscoveryManager {
         }
         pool.shutdown();
         try {
-            pool.awaitTermination(3800, java.util.concurrent.TimeUnit.MILLISECONDS);
+            pool.awaitTermination(4200, java.util.concurrent.TimeUnit.MILLISECONDS);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
         } finally {
@@ -332,25 +332,27 @@ final class DiscoveryManager {
     private static void probeSubnetIp(String ip, Map<String, Device> devices) {
         boolean hostAlive = false;
 
-        // 1. Primary knock on the most common TV ports (Samsung 8001, Vestel 56791, Roku 8060)
-        int[] primary = {8001, 56791, 8060};
+        // 1. Probe all primary Smart TV / Fire TV / Toshiba / Samsung / Vestel / Roku / Android TV ports
+        //    directly on every IP. Never bail out early if closed ports time out, because Fire OS
+        //    (including Toshiba Fire TV Edition) drops packets to closed ports instead of sending RST.
+        int[] primary = {5555, 8009, 8001, 56791, 56789, 8060, 6466, 8008};
         for (int p : primary) {
-            int r = knockTcp(ip, p, 120);
+            int r = knockTcp(ip, p, 95);
             if (r == 1) {
                 registerOpenPort(ip, p, devices);
-                return;
+                if (devices.containsKey(ip)) return;
             }
             if (r == 0) hostAlive = true;
         }
 
         if (!hostAlive) return;
 
-        // 2. Host is alive on the LAN (replied with TCP RST in <10ms), so check remaining TV ports
-        int[] secondary = {56789, 55000, 8002, 3000, 3001, 6466, 5555};
+        // 2. If host sent TCP RST, also check legacy/secondary TV ports
+        int[] secondary = {55000, 8002, 3000, 3001, 56792, 56790};
         for (int p : secondary) {
-            if (knockTcp(ip, p, 120) == 1) {
+            if (knockTcp(ip, p, 95) == 1) {
                 registerOpenPort(ip, p, devices);
-                return;
+                if (devices.containsKey(ip)) return;
             }
         }
     }
@@ -380,7 +382,9 @@ final class DiscoveryManager {
                 break;
             }
             case 56791:
-            case 56789: {
+            case 56789:
+            case 56792:
+            case 56790: {
                 String name = VestelClient.fetchFriendlyName(ip);
                 String appUrl = "http://" + ip + ":" + port + "/apps/";
                 devices.putIfAbsent(ip, new Device(
@@ -419,11 +423,50 @@ final class DiscoveryManager {
                 break;
             }
             case 5555: {
+                String fireName = "Amazon / Toshiba Fire TV";
+                try {
+                    VestelClient.DiscoveryResult dial = VestelClient.probeDialPort(ip, 8009);
+                    if (dial != null && dial.name != null && !dial.name.isEmpty()) {
+                        fireName = dial.name;
+                    }
+                } catch (Exception ignored) { }
                 devices.putIfAbsent(ip, new Device(
-                        ip, "Amazon Fire TV", "firetv", null, "Amazon", null,
+                        ip, fireName, "firetv", null, "Amazon", null,
                         "Wi-Fi remote (Fire TV network ADB)",
                         "Approve USB/ADB debugging on the Fire TV screen",
                         "Subnet probe matched ADB port 5555", null));
+                break;
+            }
+            case 8009:
+            case 8008: {
+                VestelClient.DiscoveryResult dial = VestelClient.probeDialPort(ip, port);
+                if (dial != null) {
+                    if ("firetv".equals(dial.kind)) {
+                        devices.putIfAbsent(ip, new Device(
+                                ip, dial.name, "firetv", dial.mac, "Amazon", null,
+                                "Wi-Fi remote (Fire TV network ADB)",
+                                "Enable ADB debugging in TV Settings → Developer Options",
+                                "Subnet probe verified Fire TV DIAL on port " + port, null));
+                    } else if ("vestel".equals(dial.kind)) {
+                        devices.putIfAbsent(ip, new Device(
+                                ip, dial.name, "vestel", dial.mac, "Vestel", null,
+                                "Wi-Fi remote (DIAL + vr/remote)",
+                                "TV must be on the same network",
+                                "Subnet probe verified Vestel DIAL on port " + port, dial.appUrl));
+                    } else if ("samsung".equals(dial.kind)) {
+                        devices.putIfAbsent(ip, new Device(
+                                ip, dial.name, "samsung", dial.mac, "Samsung", null,
+                                "Wi-Fi remote (Samsung Tizen / SmartView)",
+                                "Approve 'U-Mote' on the Samsung TV screen when prompted",
+                                "Subnet probe verified Samsung DIAL on port " + port, null));
+                    } else if ("sony".equals(dial.kind)) {
+                        devices.putIfAbsent(ip, new Device(
+                                ip, dial.name, "sony", dial.mac, "Sony", null,
+                                "Wi-Fi remote (Sony BRAVIA IRCC-IP / REST)",
+                                "Enable Simple IP Control and set Pre-Shared Key (PSK) on the TV",
+                                "Subnet probe verified Sony DIAL on port " + port, null));
+                    }
+                }
                 break;
             }
             default:

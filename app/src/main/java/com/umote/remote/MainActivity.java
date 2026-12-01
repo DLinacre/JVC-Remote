@@ -96,7 +96,7 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
             R.id.btnSearch, R.id.btnSettings,
             R.id.btnRewind, R.id.btnPlayPause, R.id.btnStop, R.id.btnFastForward, R.id.btnRecord,
             R.id.btnRed, R.id.btnGreen, R.id.btnYellow, R.id.btnBlue,
-            R.id.btnNetflix, R.id.btnYoutube,
+            R.id.btnNetflix, R.id.btnYoutube, R.id.btnStremio, R.id.btnSmartTube,
     };
     private static final String[] REMOTE_ACTIONS = RemoteActions.MAIN;
 
@@ -546,7 +546,8 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
                         + "choose Always allow, then Allow.", COLOR_BUSY, true, null);
                 FireTvClient fire = new FireTvClient(this, host);
                 if (!fire.connect()) {
-                    postStatus(fire.failureHint(), COLOR_BAD, false, null);
+                    postStatus(fire.failureHint(), COLOR_BAD, false,
+                            () -> showFireTvAdbHelpDialog(host));
                     return;
                 }
                 fireTvClient = fire;
@@ -668,6 +669,12 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
         if (isPortOpen(host, FireTvClient.DEFAULT_PORT)) {
             return "firetv"; // Fire OS network ADB; handshake proves it is really ADB
         }
+        if (isPortOpen(host, 8009)) {
+            VestelClient.DiscoveryResult dial = VestelClient.probeDialPort(host, 8009);
+            if (dial != null && "firetv".equals(dial.kind)) {
+                return "firetv";
+            }
+        }
         if (isPortOpen(host, SonyBraviaClient.DEFAULT_PORT)) {
             try {
                 SonyBraviaClient probe = new SonyBraviaClient(tokenStore);
@@ -681,6 +688,24 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
             }
         }
         return null;
+    }
+
+    private void showFireTvAdbHelpDialog(String host) {
+        if (isFinishing()) return;
+        String msg = "To control a Fire TV or Toshiba Fire TV over Wi-Fi:\n\n"
+                + "1. On the TV open Settings:\n"
+                + "   • Fire TV Cube / Stick: Settings → My Fire TV → About\n"
+                + "   • Toshiba / Smart Fire TV: Settings → Device & Software → About\n\n"
+                + "2. Highlight 'Your TV' / device name and press OK 7 times until 'You are now a developer' appears.\n\n"
+                + "3. Press Back, open Developer Options, and turn ADB Debugging ON.\n\n"
+                + "4. Tap RETRY below, then tick 'Always allow from this computer' and select Allow on the TV screen.";
+        AlertDialog dialog = new AlertDialog.Builder(this, R.style.UMoteDialogTheme)
+                .setTitle("Enable Fire TV ADB (" + host + ")")
+                .setMessage(msg)
+                .setPositiveButton("RETRY CONNECTION", (d, w) -> connectTo(host, "firetv", false))
+                .setNegativeButton("CLOSE", null)
+                .create();
+        dialog.show();
     }
 
     /** Only a bare private/link-local IP or local hostname; never a public URL. */
@@ -812,7 +837,7 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
     /** Does the actual routing; callers get a contained failure via performAction(). */
     private SendResult dispatchAction(String action, boolean announce, boolean forceIr) {
         String label = RemoteActions.label(currentIrProfile(), action);
-        boolean isApp = "netflix".equals(action) || "youtube".equals(action);
+        boolean isApp = RemoteActions.isAppShortcut(action);
         boolean wifiAvailable = isWifiActive();
         boolean hasIrProfile = irAvailable() && !IrCodeDatabase.isNoProfile(currentIrProfile());
         String mode = currentMode();
@@ -871,6 +896,15 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
             result = rokuClient.sendKey(action) ? SendResult.OK : SendResult.FAIL;
         } else if (useWifi && "firetv".equals(connectedKind) && fireTvClient != null) {
             result = fireTvClient.sendKey(action) ? SendResult.OK : SendResult.FAIL;
+            // In AUTO mode, if an IR TV profile (such as Samsung UE40J5) is also configured
+            // on a phone with an IR blaster, transmit the IR volume/mute/power pulse alongside
+            // the Fire TV Wi-Fi command so external TV speakers always respond.
+            if (!forceIr && MODE_AUTO.equals(mode) && hasIrProfile
+                    && ("vol_up".equals(action) || "vol_down".equals(action)
+                        || "mute".equals(action) || "power".equals(action))
+                    && currentIrProfile().supports(action)) {
+                sendIr(action);
+            }
         } else if (useWifi && "samsung".equals(connectedKind) && samsungClient != null) {
             if (!samsungClient.supportsAction(action)) {
                 result = SendResult.UNSUPPORTED;
@@ -963,12 +997,28 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
             return fireTvClient.launchApp(app);
         }
         if ("vestel".equals(connectedKind) && vestelClient != null) {
-            return vestelClient.launchApp("netflix".equals(app) ? "Netflix" : "YouTube");
+            if ("netflix".equals(app)) return vestelClient.launchApp("Netflix");
+            if ("youtube".equals(app)) return vestelClient.launchApp("YouTube");
+            return false;
         }
         if ("atv".equals(connectedKind) && atvClient.isConnected()) {
-            String link = "netflix".equals(app)
-                    ? "market://launch?id=com.netflix.ninja"
-                    : "market://launch?id=com.google.android.youtube.tv";
+            String link;
+            switch (app) {
+                case "netflix":
+                    link = "market://launch?id=com.netflix.ninja";
+                    break;
+                case "youtube":
+                    link = "market://launch?id=com.google.android.youtube.tv";
+                    break;
+                case "stremio":
+                    link = "market://launch?id=com.stremio.one";
+                    break;
+                case "smarttube":
+                    link = "market://launch?id=com.liskovsoft.smarttubetv.beta";
+                    break;
+                default:
+                    return false;
+            }
             return atvClient.launchAppNow(link);
         }
         if ("samsung".equals(connectedKind) && samsungClient != null) {
@@ -1727,7 +1777,7 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
                 continue;
             }
             String action = REMOTE_ACTIONS[i];
-            boolean appShortcut = "netflix".equals(action) || "youtube".equals(action);
+            boolean appShortcut = RemoteActions.isAppShortcut(action);
             boolean supported;
             if (unconfigured) {
                 // Keep the main remote pad crisp at full opacity and interactive;
@@ -1778,7 +1828,9 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
 
     private boolean wifiSupportsApp(String action) {
         if ("atv".equals(connectedKind) && atvClient.isConnected()) return true;
-        if ("vestel".equals(connectedKind) && vestelClient != null) return true;
+        if ("vestel".equals(connectedKind) && vestelClient != null) {
+            return "netflix".equals(action) || "youtube".equals(action);
+        }
         if ("firetv".equals(connectedKind) && fireTvClient != null) return true;
         if ("roku".equals(connectedKind) && rokuClient != null && rokuClient.isConnected()) {
             return rokuClient.supports(action);
@@ -1880,6 +1932,7 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
         boolean toolsOpen = panelConnectionTools != null
                 && panelConnectionTools.getVisibility() == View.VISIBLE;
         boolean showSecondaryDeck = toolsOpen
+                || mode == RemoteLayoutMode.STANDARD
                 || mode == RemoteLayoutMode.MEDIA
                 || mode == RemoteLayoutMode.KEYBOARD;
         setViewVisible(R.id.panelSecondaryControls, showSecondaryDeck);

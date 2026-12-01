@@ -663,13 +663,13 @@
         </LinearLayout>
       </LinearLayout>
 
-      <!-- Secondary Deck (shown when ⚙ Tools is open or in Media/Keyboard layout modes) -->
+      <!-- Secondary Deck (shown in Standard/Media/Keyboard layout modes or when ⚙ Tools is open) -->
       <LinearLayout
           android:id="@+id/panelSecondaryControls"
           android:layout_width="match_parent"
           android:layout_height="wrap_content"
           android:orientation="vertical"
-          android:visibility="gone">
+          android:visibility="visible">
 
         <LinearLayout
             android:id="@+id/rowTopFunctions"
@@ -714,8 +714,10 @@
             android:layout_height="wrap_content"
             android:orientation="horizontal"
             android:layout_marginTop="8dp">
-          <Button android:id="@+id/btnNetflix" style="@style/AppShortcutButton" android:layout_width="0dp" android:layout_height="44dp" android:layout_weight="1" android:text="NETFLIX" android:textColor="#FF5A4E" />
-          <Button android:id="@+id/btnYoutube" style="@style/AppShortcutButton" android:layout_width="0dp" android:layout_height="44dp" android:layout_weight="1" android:layout_marginStart="6dp" android:text="YOUTUBE" android:textColor="#FF6F66" />
+          <Button android:id="@+id/btnNetflix" style="@style/AppShortcutButton" android:layout_width="0dp" android:layout_height="44dp" android:layout_weight="1" android:text="NETFLIX" android:textSize="10.5sp" android:textColor="#FF5A4E" />
+          <Button android:id="@+id/btnYoutube" style="@style/AppShortcutButton" android:layout_width="0dp" android:layout_height="44dp" android:layout_weight="1" android:layout_marginStart="5dp" android:text="YOUTUBE" android:textSize="10.5sp" android:textColor="#FF6F66" />
+          <Button android:id="@+id/btnStremio" style="@style/AppShortcutButton" android:layout_width="0dp" android:layout_height="44dp" android:layout_weight="1" android:layout_marginStart="5dp" android:text="STREMIO" android:textSize="10.5sp" android:textColor="#A371F7" />
+          <Button android:id="@+id/btnSmartTube" style="@style/AppShortcutButton" android:layout_width="0dp" android:layout_height="44dp" android:layout_weight="1" android:layout_marginStart="5dp" android:text="SMARTTUBE" android:textSize="10.5sp" android:textColor="#FF4E78" />
         </LinearLayout>
 
         <LinearLayout

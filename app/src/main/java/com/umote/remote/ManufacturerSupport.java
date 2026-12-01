@@ -46,7 +46,7 @@ public final class ManufacturerSupport {
     }
 
     private static final List<String> COMMON_STREAMING_APPS = Collections.unmodifiableList(
-            Arrays.asList("netflix", "youtube", "prime"));
+            Arrays.asList("netflix", "youtube", "stremio", "smarttube", "prime"));
 
     private static final Map<String, ManufacturerEntry> ENTRIES;
 
@@ -249,6 +249,8 @@ public final class ManufacturerSupport {
                 Set<String> fireActions = new LinkedHashSet<>(FireTvClient.keycodes().keySet());
                 fireActions.add("netflix");
                 fireActions.add("youtube");
+                fireActions.add("stremio");
+                fireActions.add("smarttube");
                 return new NetworkController.Capabilities(
                         "firetv",
                         "Fire TV ADB",
@@ -257,7 +259,7 @@ public final class ManufacturerSupport {
                         fireActions,
                         true, true, true, true,
                         true,
-                        Arrays.asList("netflix", "youtube"),
+                        Arrays.asList("netflix", "youtube", "stremio", "smarttube"),
                         false,
                         true, true);
             }

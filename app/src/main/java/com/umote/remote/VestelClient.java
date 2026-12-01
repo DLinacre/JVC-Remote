@@ -200,11 +200,22 @@ final class VestelClient {
             String model = valueOrEmpty(extractXmlTag(xml, "modelName"));
             String identity = (manufacturer + " " + model + " " + valueOrEmpty(name)).toLowerCase(Locale.ROOT);
 
+            boolean isPort8009 = location.contains(":8009/");
             if (identity.contains("amazon") || identity.contains("fire tv")
-                    || identity.contains("firetv") || model.toUpperCase(Locale.ROOT).startsWith("AFT")) {
-                String friendly = (name != null && !name.isEmpty() && !name.toUpperCase(Locale.ROOT).startsWith("AFT"))
-                        ? name
-                        : FireTvClient.friendlyModelName(!model.isEmpty() ? model : name);
+                    || identity.contains("firetv") || model.toUpperCase(Locale.ROOT).startsWith("AFT")
+                    || isPort8009) {
+                String friendly;
+                if (name != null && !name.isEmpty() && !name.toUpperCase(Locale.ROOT).startsWith("AFT")) {
+                    if (identity.contains("toshiba") && !name.toLowerCase(Locale.ROOT).contains("toshiba")) {
+                        friendly = "Toshiba Fire TV (" + name + ")";
+                    } else {
+                        friendly = name;
+                    }
+                } else if (identity.contains("toshiba")) {
+                    friendly = "Toshiba Fire TV";
+                } else {
+                    friendly = FireTvClient.friendlyModelName(!model.isEmpty() ? model : name);
+                }
                 return new DiscoveryResult(host, null, friendly, mac, "firetv");
             }
             if (identity.contains("samsung")) {
@@ -269,6 +280,21 @@ final class VestelClient {
             } catch (Exception ignored) { }
         }
         return "Smart TV (JVC / Vestel)";
+    }
+
+    /**
+     * Probes DIAL/UPnP description paths on the given port (such as 8009 for
+     * Amazon Fire TV / Toshiba Fire TV Edition or 8008 for Cast / Android TV).
+     */
+    static DiscoveryResult probeDialPort(String host, int port) {
+        String[] paths = {"/dd.xml", "/ssdp/device-desc.xml", "/upnp/dev/dd.xml"};
+        for (String path : paths) {
+            DiscoveryResult res = probeDescription(host, "http://" + host + ":" + port + path, null);
+            if (res != null) {
+                return res;
+            }
+        }
+        return null;
     }
 
     private static String valueOrEmpty(String value) {
