@@ -66,8 +66,9 @@ some keys, so the loader does not.
 
 ## Curated JVC maps
 
-These five maps are unchanged from 1.5.0 and keep their stronger evidence labels.
-They are grouped under the JVC brand.
+These five maps keep their stronger evidence labels. They are grouped under the
+JVC brand and are ordinary choices: JVC is not selected, promoted or tried
+unless the owner picks it.
 
 ### 1. Classic JVC TV — `jvc_16bit_0x03`
 
@@ -75,7 +76,7 @@ They are grouped under the JVC brand.
 - **Protocol:** JVC 16-bit, 37.9 kHz.
 - **Custom codes:** `0x03` (base), `0x0F` (media/PC), `0x23` (teletext/colour).
 - **Keys:** 58.
-- **Automatic search:** yes, Volume Up only.
+- **Volume Up test:** available.
 - **Evidence:** raw Flipper-IRDB capture for 43 keys; LIRC-derived facts for 15 keys.
 
 Raw-capture keys (custom `0x03`): Power, Sleep, Info, OK, Enter, Source, HDMI,
@@ -94,7 +95,7 @@ LIRC-sourced extras (custom `0x23`): Teletext, Red, Green, Yellow, Blue.
 
 - **Protocol:** JVC 16-bit, 37.9 kHz, custom code `0x0F`.
 - **Keys:** 11.
-- **Automatic search:** no (no volume command).
+- **Volume Up test:** not available (no volume command).
 - **Evidence:** raw RMT-JR01 capture.
 
 Media, Rewind, Fast Forward, Play, Stop, Pause, Audio, PC, Computer, Music,
@@ -105,7 +106,7 @@ elsewhere. It is not a TV-volume remote and the app does not pretend otherwise.
 
 - **Protocol:** Philips RC5, 36 kHz, system `0x01`.
 - **Keys:** 14.
-- **Automatic search:** yes, Volume Up only.
+- **Volume Up test:** available.
 - **Evidence:** Flipper-IRDB parsed capture titled “JVC 4K TV”.
 
 Power, Mute, Volume ±, Channel ±, Up/Down/Left/Right, OK, Menu, Back, Home. No
@@ -115,7 +116,7 @@ digits are present in the capture, so none are offered.
 
 - **Protocol:** Samsung 32-bit, 38 kHz, address `0x0E`.
 - **Keys:** 27.
-- **Automatic search:** yes, Volume Up only.
+- **Volume Up test:** available.
 - **Evidence:** Flipper-IRDB capture of the model's RM-C3311 remote.
 
 Power, Mute, Menu, Source, OK, navigation, Exit, Back, Volume ±, Channel ±,
@@ -125,7 +126,7 @@ Home, Browser and 0–9. The evidence is for this model/remote only.
 
 - **Protocol:** JVC 16-bit, 37.9 kHz, custom code `0x43`.
 - **Keys:** 24.
-- **Automatic search:** no (no volume command).
+- **Volume Up test:** not available (no volume command).
 - **Evidence:** LIRC remotes database at commit `e4a7580`, derived fact table
   only. Not recaptured for this project.
 
@@ -133,12 +134,13 @@ Power, Play, Pause, Stop, Rewind, Fast Forward, Record, Eject, Channel ±, 0–9
 OK, Exit, Info, TV/VCR. Source remotes: RM-C860 (JVC TV & VCR), RM-C795 and
 PQ21953F/A (VCR HR-A637E/EH).
 
-## Why automatic search is short
+## Why there is no automatic brand sweep
 
-Automatic search is deliberately restricted to maps where the project has an
-independent capture and a sourced, harmless test key. Only the three captured
-JVC maps contain a sourced Volume Up command. LIRC-derived and Flipper-IRDB
-community maps are selectable but never auto-probed. Search never sends Power.
+U-Mote 2.2.0 removed the old JVC-only code walk. Nothing is transmitted until
+the owner chooses a brand and model, then the app offers one harmless Volume Up
+test. A remote is saved only after the owner confirms that the TV responded.
+Power and Source are never used by setup, and community/LIRC maps are never
+auto-probed.
 
 ## Regeneration and validation
 

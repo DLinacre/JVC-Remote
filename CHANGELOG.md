@@ -1,5 +1,46 @@
 # Changelog
 
+## 2.2.0 — version code 9
+
+### Added
+
+- **Amazon Fire TV control over network ADB.** Fire OS does not implement
+  Android TV Remote v2, so the previous Android TV path could never control a
+  Fire TV Cube. U-Mote now performs the ADB CNXN/AUTH handshake on TCP 5555,
+  stores an app-private RSA identity, sends `input keyevent` for the pad, media,
+  volume, channel and number keys, and sends text with `input text`.
+- **Fire TV discovery.** mDNS `_amzn-wplay._tcp` and DIAL descriptions that
+  identify Amazon/Fire TV are listed as Fire TV, not as a Vestel TV. Before
+  connecting, the result explains that ADB debugging must be enabled and that
+  the TV will show an Allow prompt.
+- **Explicit capability and limit copy.** Fire TV volume normally reaches the TV
+  over CEC/IR when configured, but U-Mote cannot read the resulting volume.
+  Power may sleep the Fire TV or do nothing. Neither state is invented.
+
+### Changed
+
+- **No implicit JVC default.** The app no longer preselects, promotes or falls
+  back to a JVC remote. Before the owner chooses a TV the IR pad is disabled and
+  says **Choose your TV**; `defaultProfile()` returns an empty no-selection
+  profile rather than the classic JVC map.
+- **Neutral brand browser.** The brand list is alphabetical with a search box.
+  The old JVC-first ordering and the JVC-only "find by testing" code walk are
+  removed. Every brand is presented on the same terms.
+- **Test before saving.** Choosing a map shows its provenance without saving it.
+  A map with Volume Up sends one test burst and is saved only after the owner
+  confirms the TV responded; a map without Volume Up offers an explicit
+  "save without testing" choice.
+- **Vestel discovery is identified, not assumed.** A DIAL reply is returned only
+  when the description identifies Vestel/JVC/Toshiba/Hitachi or the `:56791`
+  service. Samsung, LG and other DIAL devices are not mislabelled as Vestel.
+- **Version 2.2.0 (code 9).**
+
+### Tests
+
+- 102 JVM tests, now including ADB packet framing, Android adb_keys public-key
+  layout, RSA token-signature structure, and an authenticated mock Fire TV
+  shell round-trip.
+
 ## 2.1.0 — version code 8
 
 ### Added

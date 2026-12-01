@@ -41,13 +41,22 @@ its own is not enough.
 |---|---|---|---|---|
 | Android TV / Google TV | mDNS `_androidtvremote2._tcp` | Android TV Remote v2, TLS 6466/6467, six-digit pairing code | protocol implemented; pairing and TLS pinning code-reviewed; JVM tests cover pairing message fields | None recorded |
 | Roku | SSDP `roku:ecp` reply, then `/query/device-info` with model name | Roku ECP HTTP 8060: `/keypress/{key}`, `/keypress/Lit_{char}` | ECP paths implemented and covered by local HTTP tests; real-device behaviour unverified | None recorded |
-| JVC / Vestel Smart TV | SSDP DIAL description with `Application-URL` | DIAL launch plus `vr/remote` XML key POST | implemented from the Vestel SmartCenter protocol; unverified on every JVC model | None recorded |
+| Amazon Fire TV | mDNS `_amzn-wplay._tcp` or a DIAL description that identifies Amazon/Fire TV | Fire TV network ADB on TCP 5555: CNXN/AUTH RSA handshake, then `shell:input keyevent <n>` | protocol implemented with packet/framing, key-layout, signature and mock-server tests; real Fire TV unverified | None recorded |
+| Vestel-built Smart TV | SSDP DIAL description identified as Vestel/JVC/Toshiba/Hitachi or the `:56791` service | DIAL launch plus `vr/remote` XML key POST | implemented from the Vestel SmartCenter protocol; unverified on every model | None recorded |
 | Other brands | may answer SSDP/DIAL | no implemented controller | **not listed as supported** | Not applicable |
 
 Requirements shown to the user: keep the phone and TV on the same normal Wi-Fi
 network, accept Android TV's pairing code, enable Roku's *Control by mobile apps*,
-and enable the JVC/Vestel mobile-app setting. Discovery does not send Power,
-does not run destructive commands and does not write to the TV.
+enable the Vestel mobile-app setting, and on Fire TV enable **ADB debugging**
+(Settings → My Fire TV → About → tap the device name seven times, then
+Settings → My Fire TV → Developer Options → ADB debugging) and approve the
+on-TV prompt. Discovery does not send Power, does not run destructive commands
+and does not write to the TV.
+
+Fire TV limits: `input keyevent` is executed by the Fire TV itself. Volume keys
+normally reach the TV over CEC/IR when that is configured, but U-Mote cannot
+read the resulting volume. Power may sleep the Fire TV or do nothing depending
+on the TV. No volume or power state is invented.
 
 Android TV certificates are pinned on first connection. A TV reset creates a new
 certificate, which U-Mote refuses until the user forgets the TV and pairs again;
@@ -58,11 +67,11 @@ backup.
 
 | Profile | Exact evidence scope | State in this app | Physical TV |
 |---|---|---|---|
-| `jvc_16bit_0x03` — classic JVC TV | Raw [RMT-JR01 capture](https://github.com/Lucaslhm/Flipper-IRDB/blob/main/TVs/JVC/JVC_RMT-JR01.ir): 32 TV keys on `0x03` plus 11 media/PC keys on `0x0F`. Additional keys from named LIRC remotes (RM-C241/C360/C422/C462/C475W/C530/C670/C860/C1100/C1251G/C795); teletext/colour use `0x23`. | 58 actions; capture and derived facts unit-tested; safe-search eligible | None |
-| `jvc_16bit_0x0f_media` | The same capture's `0x0F` set only. | 11 actions; no volume key, so not searchable | None |
+| `jvc_16bit_0x03` — classic JVC TV | Raw [RMT-JR01 capture](https://github.com/Lucaslhm/Flipper-IRDB/blob/main/TVs/JVC/JVC_RMT-JR01.ir): 32 TV keys on `0x03` plus 11 media/PC keys on `0x0F`. Additional keys from named LIRC remotes (RM-C241/C360/C422/C462/C475W/C530/C670/C860/C1100/C1251G/C795); teletext/colour use `0x23`. | 58 actions; capture and derived facts unit-tested; Volume Up test available | None |
+| `jvc_16bit_0x0f_media` | The same capture's `0x0F` set only. | 11 actions; no volume key | None |
 | `jvc_16bit_0x43_tvvcr` | LIRC `0x43` facts from RM-C860, RM-C795, PQ21953F/A. | 24 actions; not recaptured; no volume key | None |
-| `jvc_rc5_4k` | Flipper-IRDB “JVC 4K TV” RC5 capture, system `0x01`. | 14 actions; safe-search eligible; “4K” is the capture label, not a family-wide claim | None |
-| `jvc_samsung32_49hw97u` | RM-C3311 capture for the LT-49HW97U (2016), Samsung32 address `0x0E`. | 27 actions; safe-search eligible | None |
+| `jvc_rc5_4k` | Flipper-IRDB “JVC 4K TV” RC5 capture, system `0x01`. | 14 actions; Volume Up test available; “4K” is the capture label, not a family-wide claim | None |
+| `jvc_samsung32_49hw97u` | RM-C3311 capture for the LT-49HW97U (2016), Samsung32 address `0x0E`. | 27 actions; Volume Up test available | None |
 | Other JVC custom-code families | No independently evidenced safe map is bundled. | Not offered as known-compatible | Unsupported/unverified |
 | Android device without consumer IR | Android exposes a transmitter only on compatible hardware. | IR reports unavailable; Wi-Fi paths remain separate | Not applicable |
 
@@ -80,14 +89,18 @@ The JVC `0x03` map is **not** copied to other JVC custom-code families. JVC's
 source document shows why: in its `0x0F` table `0x1C` is Digital Channel, while
 the captured `0x03` remote uses `0x1C` for Mute.
 
-## Automatic setup safety
+## First-run and setup safety
 
-- Search and setup use only an explicitly sourced **Volume Up** command.
-- Candidates are limited to the three captured JVC profiles containing Volume Up.
-- Search never sends Power, Source or an inferred command. The code enforces
-  `safeSearchAction == "vol_up"`.
+- **No brand is preselected.** Before a choice, the IR pad is disabled and the
+  app says **Choose your TV**. There is no JVC (or any other) implicit default.
+- The brand browser is alphabetical and searchable; no brand is pinned first.
+- Setup sends only an explicitly sourced **Volume Up** command, and only after
+  the owner has chosen a map and tapped the test button.
+- There is no automatic brand sweep. The old JVC-only code-walk is removed.
+- A profile with Volume Up is saved only after the owner confirms the TV
+  responded. A map without Volume Up offers an explicit "save without testing".
+- Search/setup never sends Power, Source or an inferred command.
 - Universal and LIRC-derived maps are selectable but never auto-probed.
-- A profile is saved only after the user confirms a visible TV response.
 - Unsupported actions are disabled; no button is populated by copying another
   profile's table.
 - MORE KEYS is an explicit IR sheet and uses the IR path even when Wi-Fi is linked.

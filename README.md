@@ -1,8 +1,8 @@
 # U-Mote
 
-**One remote for every TV.** U-Mote is an open Android remote with local infrared as the primary path and optional Android TV / Google TV Remote v2, Roku ECP and Vestel DIAL network paths.
+**One remote for every TV.** U-Mote is an open Android remote with local infrared as the primary path and optional Android TV / Google TV Remote v2, Amazon Fire TV (network ADB), Roku ECP and Vestel DIAL network paths.
 
-The universal catalogue is built from **every TV map in [Flipper-IRDB](https://github.com/Lucaslhm/Flipper-IRDB)** — 397 remote maps across 117 brands — grouped by brand and searchable in the app. Five curated JVC maps keep their original capture-level evidence and remain the only maps used by automatic code search.
+The universal catalogue is built from **every TV map in [Flipper-IRDB](https://github.com/Lucaslhm/Flipper-IRDB)** — 397 remote maps across 117 brands — grouped by brand and searchable in the app. Five curated JVC maps keep their original capture-level evidence; JVC is one brand among many, not a default.
 
 **Infrared requires a phone with an Android consumer IR transmitter.** When that hardware is available, IR works without Wi-Fi, a router, account, TV pairing, IP address, or TV network connection. A phone without an IR transmitter cannot send IR.
 
@@ -16,7 +16,14 @@ Only install an APK whose version matches [`apk/version.json`](apk/version.json)
 
 Application ID: `com.umote.remote` (new in 2.0.0; it installs alongside the old `com.jvc.remote` app rather than replacing it).
 
-## What is new in 2.1.0
+## What is new in 2.2.0
+
+- **Amazon Fire TV control** — Fire OS does not speak Android TV Remote v2, so U-Mote now uses the Fire TV's own network ADB service (TCP 5555). Discovery uses mDNS `_amzn-wplay._tcp` and DIAL identification; the first connection shows the Fire TV's "Allow USB debugging?" dialog. The adapter performs the ADB CNXN/AUTH handshake, stores an RSA identity in app-private storage, and sends key events such as `input keyevent 3`. ADB debugging must be enabled first: Settings → My Fire TV → About → tap the device name seven times, then Settings → My Fire TV → Developer Options → **ADB debugging**.
+- **No JVC default** — the app no longer preselects, promotes or falls back to a JVC remote. Until you choose a TV, the IR pad is disabled and says **Choose your TV**. The brand browser is alphabetical with a search box; no manufacturer is pinned to the top.
+- **Honest Fire TV limits** — volume keys go through the Fire TV's own key events and normally reach the TV over CEC/IR when configured. U-Mote cannot read the resulting volume, and Power may sleep the Fire TV or do nothing depending on the TV. No state is invented.
+- **Version 2.2.0 (code 9).**
+
+## What was new in 2.1.0
 
 - **A real first-run choice** — the app opens with **FIND MY TV** and **USE INFRARED**, explains that compatible TVs can be discovered automatically, and does not ask for an account, sign-in, API key or cloud service. Phones without an IR emitter get an explicit explanation and a Wi-Fi path instead of a dead end.
 - **Roku control and discovery** — SSDP `roku:ecp` replies are verified against `/query/device-info` before a device is shown, then keys use Roku's External Control Protocol on port 8060. No channel IDs are guessed.
@@ -56,13 +63,16 @@ Every parsed key is re-encoded by this app's own encoder; raw-only keys replay t
 
 ### Curated JVC maps — capture-backed
 
-| Profile | Scope | Searchable | Physical TV |
+These are normal selectable maps under the **JVC** brand. They are not the app's
+default and are not presented as more likely than another brand.
+
+| Profile | Scope | Volume Up test | Physical TV |
 |---|---|---|---|
-| `jvc_16bit_0x03` | Classic JVC TV from the raw RMT-JR01 capture, plus named LIRC extras; 58 actions | Yes — Volume Up | Not tested/confirmed |
+| `jvc_16bit_0x03` | Classic JVC TV from the raw RMT-JR01 capture, plus named LIRC extras; 58 actions | Yes | Not tested/confirmed |
 | `jvc_16bit_0x0f_media` | The same capture's `0x0F` media/PC set; 11 actions | No | Not tested/confirmed |
 | `jvc_16bit_0x43_tvvcr` | LIRC-derived `0x43` TV/VCR transport; 24 actions | No | Not tested/confirmed |
-| `jvc_rc5_4k` | Flipper-IRDB “JVC 4K TV” RC5 capture; 14 actions | Yes — Volume Up | Not tested/confirmed |
-| `jvc_samsung32_49hw97u` | RM-C3311 capture for the LT-49HW97U (2016); 27 actions | Yes — Volume Up | Not tested/confirmed |
+| `jvc_rc5_4k` | Flipper-IRDB “JVC 4K TV” RC5 capture; 14 actions | Yes | Not tested/confirmed |
+| `jvc_samsung32_49hw97u` | RM-C3311 capture for the LT-49HW97U (2016); 27 actions | Yes | Not tested/confirmed |
 
 **No physical-TV test has been recorded for this release.** A capture proves a waveform; a database entry proves a source; a passing unit test proves the encoder. None of them proves a TV understood a command. See [the compatibility matrix](docs/COMPATIBILITY.md), [the remote catalogue](docs/REMOTES.md), [protocol provenance](docs/IR_PROTOCOLS.md) and the [changelog](CHANGELOG.md).
 
@@ -71,7 +81,7 @@ Every parsed key is re-encoded by this app's own encoder; raw-only keys replay t
 1. Open **REMOTES**. Pick your brand, then the model or remote whose name matches your handset. The subtitle shows the map's evidence tier, key count, mixed-protocol status and whether it has a volume key.
 2. Use **TEST VOL +** first. It sends only a harmless Volume Up burst so you can judge by the TV's volume bar.
 3. Use **MORE KEYS** for source keys that have no dedicated button. Each entry shows its protocol and address/command, or its raw segment count.
-4. If no listed model matches, **FIND BY TESTING** searches only the three captured JVC maps that have a sourced Volume Up command. It sends Volume Up only and never Power.
+4. No brand is preselected. Type in the search box to filter the 117 brands, or scroll the alphabetical list. After choosing a map, U-Mote offers a **VOLUME +** test before saving. No automatic brand sweep exists, so no unwanted code set can be tried on your TV.
 5. Unmapped keys are disabled. U-Mote never invents a code by copying another remote's table.
 
 Infrared is one-way. Android can report that it transmitted a pattern, but cannot tell whether the TV understood it. A **Power** test can toggle the set, so keep power out of automatic discovery and test it manually only when the TV state is known.
@@ -88,11 +98,12 @@ Wi-Fi control is optional and covers:
 |---|---|---|---|
 | Android TV / Google TV | mDNS `_androidtvremote2._tcp` | Android TV Remote v2 over TLS on 6466, six-character pairing code | Pair once with **LINK TV** |
 | Roku | SSDP `roku:ecp`, verified by `/query/device-info` | Roku ECP HTTP on 8060 | Settings → System → Advanced → Control by mobile apps |
-| JVC / Vestel Smart TV | SSDP DIAL description | DIAL launch plus `vr/remote` key endpoint | TV's mobile-app / remote-control setting |
+| Amazon Fire TV | mDNS `_amzn-wplay._tcp` and DIAL identification | Fire TV network ADB on 5555 (`CNXN`/`AUTH`, `input keyevent`) | Enable Developer Options (About → tap device name 7×), then **ADB debugging**; approve the on-TV prompt |
+| Vestel-built Smart TV | SSDP DIAL description, identified as Vestel/JVC/Toshiba/Hitachi or the `:56791` service | DIAL launch plus `vr/remote` key endpoint | TV's mobile-app / remote-control setting |
 
 Discovery only lists families with an implemented, tested control path; a UPnP reply alone is not presented as a supported TV. Manual IP entry remains available when multicast is blocked. **The IR path needs no network at all.**
 
-Wi-Fi credentials are not used. Android TV pairing identities live in the app's private storage; the paired TV's certificate is pinned by SHA-256. `adb` is not used, and no Fire TV or other manufacturer is claimed without a real control implementation.
+Wi-Fi credentials are not used. Android TV pairing identities live in the app's private storage; the paired TV's certificate is pinned by SHA-256. Fire TV uses an app-private RSA key for ADB authentication; the Fire TV shows an Allow dialog the first time. No other manufacturer is claimed without a real control implementation.
 
 ## Build and tests
 
@@ -101,7 +112,7 @@ gradle :app:testDebugUnitTest
 gradle :app:assembleDebug
 ```
 
-CI validates the shipped catalogue, runs the JVM regression suite and runs Android lint before assembling the APK. The suite currently contains **96 JUnit tests**, including:
+CI validates the shipped catalogue, runs the JVM regression suite and runs Android lint before assembling the APK. The suite currently contains **102 JUnit tests**, including:
 
 - reference-waveform fixtures for all 15 protocol encoders, generated from a direct port of libwiiir's Apache-2.0 `ir_encode.c` (which follows Flipper Zero);
 - a full-catalogue test that loads all 397 maps and encodes all 10,865 keys, rejecting any pattern Android would not transmit;
@@ -109,6 +120,7 @@ CI validates the shipped catalogue, runs the JVM regression suite and runs Andro
 - per-key protocol/address/carrier handling, independent JVC command maps and derived LIRC fact tables;
 - pattern/carrier validation, database/search safety and action-label coverage;
 - local HTTP parsing (status, headers, chunked bodies, POST bodies and scheme refusal);
+- ADB packet framing, Android public-key layout, token signing, and an authenticated mock Fire TV shell round-trip;
 - version lockstep with `apk/version.json`.
 
 Unit tests, captures and database facts do **not** count as physical TV compatibility testing.
