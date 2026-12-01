@@ -5,21 +5,23 @@ with the TV on or off, needs no WiFi and no internet, and is what the app does
 first on launch. WiFi control is a second, fully independent path you can use
 instead or at the same time.
 
-**Downloads (v1.4.0):**
+**Downloads (v1.5.0):**
 [Release APK — signed, recommended](https://raw.githubusercontent.com/DLinacre/JVC-Remote/arena/392a4a00-jvc-remote/apk/JVC-Remote-release.apk) ·
 [Debug APK](https://raw.githubusercontent.com/DLinacre/JVC-Remote/arena/392a4a00-jvc-remote/apk/JVC-Remote.apk) ·
 [SHA-256 checksums](https://github.com/DLinacre/JVC-Remote/tree/arena/392a4a00-jvc-remote/apk) ·
-[v1.4.0 release](https://github.com/DLinacre/JVC-Remote/releases/tag/v1.4.0) ·
 [Latest release](https://github.com/DLinacre/JVC-Remote/releases/latest) ·
 [Live site](https://jvc-remote.vercel.app) ·
 [Source](https://github.com/DLinacre/JVC-Remote)
 
-> **Upgrading from v1.3.0?** v1.3.0 was debug-signed; v1.4.0 publishes a
-> properly **release-signed** APK. Android refuses to install a differently
-> signed APK over the old one — **uninstall v1.3.0 first**, then install the
-> v1.4.0 release APK. One-time, unavoidable, and the reason is simple: Android
-> update-trust is keyed on the signing certificate. If you want the
-> zero-friction path, the debug APK still sideload-updates exactly as before.
+> **Version note** — this branch ships **v1.5.0**. A different v1.4.0 was
+> merged to `main` in parallel ("IR correctness and safety", tag `v1.4.0`);
+> v1.5.0 keeps the two builds distinguishable. This line adds signed-release
+> publishing, saved TVs, hold-to-repeat and the platform docs on top of the
+> v1.3.0 IR engine; it does **not** include main's IR-correctness changes
+> (see the pull request). **Upgrading from v1.3.0?** Android update-trust is
+> keyed on the signing certificate — a release-signed APK cannot install over
+> a debug-signed v1.3.0. **Uninstall v1.3.0 first.** If the release APK fails
+> with "app not installed", the old copy is the reason.
 
 ## Which path works for you?
 
@@ -197,7 +199,7 @@ repo's raw GitHub content, and opening the release page if you tap Update.
 
 ## Version history
 
-- **v1.4.0** — Complete implementation pass: signed **release** APK published
+- **v1.5.0** — Renamed from the branch's v1.4.0 implementation pass to avoid colliding with the parallel v1.4.0 merged to `main` ("IR correctness and safety"). No functional changes relative to that work. The implementation pass added: signed **release** APK published
   with SHA-256 checksums alongside the debug build; saved-TVs store with
   one-tap reconnect (MY TVs); hold-to-repeat on volume/channel/D-pad with
   double-tap debounce; long-press SOURCE input picker (only mapped inputs
@@ -207,6 +209,7 @@ repo's raw GitHub content, and opening the release page if you tap Update.
   permission actually declared (IR would not fire without it); Android TV
   protobuf codec + Wake-on-LAN + update-checker now unit-tested (67 tests);
   docs/SECURITY.md + docs/PLATFORMS.md added.
+- **v1.4.0** — see above (superseded by the v1.5.0 rename on this branch).
 - **v1.3.0** — IR control rebuilt: hardware-captured JVC 16-bit / RC5 /
   Samsung-32 encoders; IR is the default mode; first-run IR setup with
   explicit confirmation; DIAGNOSTICS screen; FIND MY TV search can no longer

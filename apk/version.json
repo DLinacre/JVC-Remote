@@ -1,6 +1,15 @@
 {
-  "version_code": 5,
-  "version_name": "1.4.0",
+  "version_code": 6,
+  "version_name": "1.5.0",
   "download_url": "https://raw.githubusercontent.com/DLinacre/JVC-Remote/arena/392a4a00-jvc-remote/apk/JVC-Remote-release.apk",
-  "notes": "• Signed RELEASE build is now published alongside the debug APK (see docs/SECURITY.md).\n• Saved TVs: the app remembers the TVs you connect to — tap MY TVs to reconnect instantly.\n• Hold-to-repeat on volume, channel and D-pad keys; accidental double-taps are debounced.\n• First-launch flow now also checks your WiFi for TVs (once, never blocks IR use).\n• Input picker on long-press of SOURCE (IR: only inputs your profile actually maps).\n• Vestel probe order now 56791, 56792, 56789 — port variance is documented, not assumed.\n• Roku ECP researched and documented (docs/PLATFORMS.md); honestly marked NOT implemented.\n• 5 new unit test classes; every release build ships debug+release APKs and SHA-256 checksums."
+  "notes": "v1.5.0 is a version rename of the v1.4.0 implementation pass on this branch — a different v1.4.0 (IR correctness and safety) was merged to main in parallel, so this line ships as v1.5.0 to keep the two builds distinguishable.
+• Signed RELEASE build alongside the debug APK (see docs/SECURITY.md).
+• Saved TVs: MY TVs reconnects in one tap (max 8, MRU-first).
+• Hold-to-repeat on volume, channel and D-pad; accidental double-taps are debounced.
+• First-launch flow also checks WiFi for TVs (once; IR never blocked).
+• Input picker on long-press SOURCE (IR: only mapped inputs).
+• Vestel probe order 56791/56792/56789; model variance documented.
+• Roku ECP researched and honestly marked NOT implemented.
+• 67 unit tests run in CI; debug+release APKs + SHA-256 checksums published.
+• This branch does NOT include main's v1.4.0 IR-correctness changes (37.9 kHz timing, headerless repeat word, strict 2-second pattern validation) — see the PR for the reconciliation."
 }

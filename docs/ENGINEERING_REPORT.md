@@ -214,3 +214,21 @@ remains unproven. It does not revise anything above; the v1.3.0 text stands.
   SHA-256 checksums.
 - The in-app updater does not verify APK signatures itself; Android verifies
   at install time. See `docs/SECURITY.md`.
+
+---
+
+# Addendum — v1.5.0 rename (2026-11-30)
+
+After the v1.4.0 work above was CI-verified (run 46534161796), it emerged that a
+**parallel session had merged its own, different v1.4.0** into `main`
+("JVC Remote v1.4.0 — IR correctness and safety": 37.9 kHz JVC timing,
+headerless repeat word, strict under-two-second pattern validation, release
+asset published at tag `v1.4.0`, target `11b1621`; `main` subsequently advanced
+through PR #2 and #3 while this was being written).
+
+To keep the two distinguishable, the work on this branch ships as **v1.5.0**
+(versionCode 6) — a pure version rename; no functional changes relative to the
+v1.4.0 implementation pass documented above. Decision made by the repo owner.
+This branch does **not** include main's IR-correctness changes; reconciling
+the two lines is left to the pull request review. No `v1.5.0` tag or release
+has been created from this branch yet.
