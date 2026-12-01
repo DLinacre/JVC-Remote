@@ -31,7 +31,26 @@ jobs:
         run: gradle --no-daemon --console=plain :app:testDebugUnitTest
 
       - name: Run Android lint
-        run: gradle --no-daemon --console=plain :app:lintDebug
+        id: lint
+        run: |
+          set +e
+          gradle --no-daemon --console=plain :app:lintDebug > lint.log 2>&1
+          code=$?
+          if [ "$code" -ne 0 ]; then
+            python3 tools/lint_annotate.py
+            exit "$code"
+          fi
+
+      - name: Upload lint report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-lint-report
+          path: |
+            app/build/reports/lint-results-debug.*
+            lint.log
+          if-no-files-found: ignore
+          retention-days: 30
 
       - name: Upload test report
         if: always()
