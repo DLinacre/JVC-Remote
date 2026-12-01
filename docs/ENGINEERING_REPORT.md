@@ -1,6 +1,6 @@
 # Engineering report — U-Mote
 
-**Current release:** v2.0.0 (version code 7)
+**Current release:** v2.2.1 (version code 10)
 **Physical TV status:** no handset or television is attached to this development environment. No profile is marked physically confirmed; every compatibility statement in this repository is limited to capture, database and unit-test evidence.
 
 ---
@@ -81,28 +81,29 @@ selectable, and are never searchable because they have no
 
 ### Regression coverage
 
-### Network and security (2.1.0)
+### Network and security (2.2.1)
 
-- `CertStore` no longer installs a trust-all `X509TrustManager`. The peer
-  certificate is hashed (SHA-256) and pinned per TV host on first contact;
-  subsequent connections must match, and explicit pairing replaces the pin.
-  A mismatch fails with a Forget/re-pair instruction rather than silently
-  trusting a new certificate.
-- Platform cleartext traffic is disabled in `network_security_config.xml`.
-  Vestel DIAL and Roku ECP use `LanHttp`, a bounded HTTP/1.1 socket client that
-  refuses non-HTTP schemes, does not follow redirects, caps responses and is
-  covered by JVM tests. HTTPS update checks continue through the platform stack.
-- `allowBackup` is false; the pin and device library are private app data.
-- Discovery adds Roku ECP and keeps only families with a real controller.
-  It is read-only: SSDP/mDNS probes and `/query/device-info`.
-- `ACCESS_LOCAL_NETWORK` is declared and requested at use time on API 37+, but
-  the app still targets API 34 and supports Android 7+. Raising the target needs
-  a newer Android Gradle Plugin and a device/emulator test pass; it is not
-  claimed here.
+- Android TV server certificates are pinned **only after the TV confirms the
+  pairing code**. The pairing handshake's candidate fingerprint is held in
+  memory; a normal connection cannot create or replace a pin, and a mismatch
+  fails closed with a Forget/re-pair instruction.
+- `LanHttp` resolves a TV host once and accepts only private, link-local or
+  loopback addresses. LAN URLs must use a known TV port; loopback is unrestricted
+  for tests. It connects to the validated address, refuses user-info/fragments,
+  never follows a 3xx, and strictly bounds headers, `Content-Length`, chunk
+  framing and read-to-close bodies.
+- Vestel `LOCATION`/`Application-URL` and Roku SSDP replies must resolve back to
+  the responder. Roku no longer maps invented keys or guesses app IDs.
+- Platform cleartext traffic stays disabled in `network_security_config.xml`;
+  HTTPS update checks use the platform stack.
+- `allowBackup` is false; pins and the device library are private app data.
+- Android 17: compileSdk/targetSdk 37 on AGP 9.5.2/Gradle 9.6.0.
+  `ACCESS_LOCAL_NETWORK` is requested at the point of use and checked on every
+  LAN path; IR remains permission-free, and minSdk is 24.
 
 ### Regression coverage
 
-The JVM suite contains **96 tests**, including:
+The JVM suite contains **128 tests**, including:
 
 - all fifteen encoder reference fixtures;
 - loading all 397 universal maps and encoding all 10,865 keys, with pattern and

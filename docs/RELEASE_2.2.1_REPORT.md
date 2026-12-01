@@ -1,6 +1,7 @@
 # U-Mote 2.2.1 release report
 
-**Status:** built, signed, verified, published.
+**Status:** built, signed, verified, published. Tag `v2.2.1` points at merge
+commit `8a4545a7e127527c9a22f6f253c58f79a460584c` on `main`.
 
 ## Identity
 
@@ -50,6 +51,9 @@ listed as supported.
   and unsigned release build all successful.
 - Signed locally from that exact CI-built unsigned APK (`3,652,638` bytes) with
   `signing/umote-release.p12`.
+- Pull request #5 merged; the follow-up apksigner-output fix in PR #6 was also
+  green before merge. Publish workflow run `46684391436` verified the
+  fingerprint, package, version and SHA-256 and uploaded all three assets.
 - Verified package, versionCode, versionName, min/target SDK, certificate
   fingerprint and v1/v2/v3 signature presence with androguard.
 - Unit tests and signature checks are not physical-TV verification; no physical
