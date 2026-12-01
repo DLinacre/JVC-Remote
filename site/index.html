@@ -5,6 +5,16 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>U-Mote — one remote for every TV</title>
 <meta name="description" content="Free, open Android universal TV remote. 397 Flipper-IRDB maps across 117 brands, infrared-first (no WiFi needed), plus Android TV / Google TV, Amazon Fire TV, Roku and Vestel DIAL over WiFi. Honest evidence labels: nothing claims to be tested unless it was.">
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='15' fill='%230C1524'/%3E%3Crect x='21' y='9' width='22' height='46' rx='6' fill='%23F4F8FE'/%3E%3Ccircle cx='32' cy='18' r='3' fill='%232F81F7'/%3E%3Ccircle cx='32' cy='33' r='8' fill='%23242C38'/%3E%3Ccircle cx='32' cy='33' r='3.4' fill='%23fff'/%3E%3C/svg%3E">
+<link rel="apple-touch-icon" href="https://raw.githubusercontent.com/DLinacre/u-mote/main/assets/brand/u-mote-icon-192.png">
+<meta name="theme-color" content="#0E1116">
+<meta property="og:type" content="website">
+<meta property="og:title" content="U-Mote — one remote for every TV">
+<meta property="og:description" content="Universal infrared, Android TV, Fire TV, Roku and Vestel control. No account. No ads. Honest evidence labels.">
+<meta property="og:url" content="https://u-mote.vercel.app">
+<meta property="og:image" content="https://raw.githubusercontent.com/DLinacre/u-mote/main/assets/brand/github-social-preview.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://raw.githubusercontent.com/DLinacre/u-mote/main/assets/brand/github-social-preview.png">
 <style>
 :root{--bg:#0E1116;--card:#161B22;--card2:#1C232E;--line:#262E3A;--text:#E8ECF2;--muted:#8B96A5;--accent:#2F81F7;--accent2:#79B8FF;--ok:#35D07F;--warn:#F5C518;--bad:#FF5A4E;--gold:#E3B341}
 *{box-sizing:border-box;margin:0;padding:0}
@@ -12,7 +22,10 @@ body{background:var(--bg);color:var(--text);font:16px/1.6 -apple-system,BlinkMac
 .wrap{max-width:920px;margin:0 auto;padding:0 20px}
 header{padding:28px 0 0;text-align:center}
 .logo{display:inline-flex;align-items:center;gap:10px;font-weight:800;letter-spacing:.08em;color:var(--text);text-decoration:none;font-size:18px}
-.logo .dot{width:14px;height:14px;border-radius:50%;background:var(--accent);box-shadow:0 0 12px var(--accent)}
+.logo img{border-radius:9px;box-shadow:0 0 18px rgba(47,129,247,.22)}
+.shots{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-top:18px}
+.shots img{width:100%;display:block;border-radius:14px;border:1px solid var(--line);background:#0E1116}
+@media (max-width:700px){.shots{grid-template-columns:repeat(2,1fr)}}
 h1{font-size:40px;line-height:1.15;margin:34px 0 12px;font-weight:800}
 h1 .ir{color:var(--accent2)}
 .sub{color:var(--muted);font-size:18px;max-width:680px;margin:0 auto}
@@ -55,7 +68,7 @@ footer a{color:var(--accent2)}
 <body>
 <div class="wrap">
 <header>
-  <a class="logo" href="https://github.com/DLinacre/u-mote"><span class="dot"></span>U&#8209;MOTE</a>
+  <a class="logo" href="https://u-mote.vercel.app" aria-label="U-Mote home"><img src="https://raw.githubusercontent.com/DLinacre/u-mote/main/assets/brand/u-mote-mark.svg" width="34" height="34" alt="">U&#8209;MOTE</a>
   <h1>One remote.<br><span class="ir">Every TV.</span> Honest evidence.</h1>
   <p class="sub">397 TV maps across 117 brands from Flipper-IRDB, grouped by brand and searchable in the app. Infrared first — no WiFi, account or cloud needed. Five curated JVC maps keep their capture-level evidence, but no brand — JVC included — is selected for you.<br>IR requires an Android phone with a supported consumer IR transmitter; ordinary browser hardware cannot emit IR.</p>
   <div class="cta">
@@ -65,6 +78,18 @@ footer a{color:var(--accent2)}
   </div>
   <p class="tiny">Android 7+ · sideload · no ads · no tracking · source on GitHub</p>
 </header>
+
+<section id="screens">
+  <h2>Screens<span class="tag">UI PREVIEW</span></h2>
+  <p>Every screen is built around the same rule: show the evidence, never invent a result.</p>
+  <div class="shots">
+    <a href="https://raw.githubusercontent.com/DLinacre/u-mote/main/docs/screenshots/remote.png"><img src="https://raw.githubusercontent.com/DLinacre/u-mote/main/docs/screenshots/remote.svg" alt="Remote screen with D-pad, volume, channel and number keys"></a>
+    <a href="https://raw.githubusercontent.com/DLinacre/u-mote/main/docs/screenshots/choose-tv.png"><img src="https://raw.githubusercontent.com/DLinacre/u-mote/main/docs/screenshots/choose-tv.svg" alt="Searchable brand browser with no brand preselected"></a>
+    <a href="https://raw.githubusercontent.com/DLinacre/u-mote/main/docs/screenshots/find-tv.png"><img src="https://raw.githubusercontent.com/DLinacre/u-mote/main/docs/screenshots/find-tv.svg" alt="TV discovery results with setup requirements"></a>
+    <a href="https://raw.githubusercontent.com/DLinacre/u-mote/main/docs/screenshots/ir-map.png"><img src="https://raw.githubusercontent.com/DLinacre/u-mote/main/docs/screenshots/ir-map.svg" alt="Infrared map detail with a single Volume Up test"></a>
+  </div>
+  <p class="tiny" style="text-align:center">Design previews of the shipped layouts. Device names are examples; no physical-TV result is shown.</p>
+</section>
 
 <section id="new">
   <h2>What changed in 2.2.1<span class="tag">UNIVERSAL</span></h2>
@@ -76,6 +101,9 @@ footer a{color:var(--accent2)}
     <div class="card"><h3>Fire TV — properly</h3><p>Fire OS is not Android TV. U-Mote now uses the Fire TV's own network ADB service (TCP 5555): enable ADB debugging, approve the on-TV prompt, and the pad sends real key events. Volume goes through the Fire TV's CEC/IR path; U-Mote never invents a volume reading.</p></div>
     <div class="card"><h3>No JVC default</h3><p>The brand browser is alphabetical and searchable. Nothing is preselected, and the IR pad stays disabled until you choose a TV. A Volume Up test must be confirmed before a remote is saved.</p></div>
     <div class="card"><h3>Roku + saved TVs</h3><p>Roku ECP discovery and control, plus a private library where each TV keeps its own name, room, address and IR profile.</p></div>
+    <div class="card"><h3>Locked-down local network</h3><p>TV HTTP is limited to private, link-local or loopback addresses on known TV ports. Redirects are refused; malformed, truncated and oversized responses fail closed.</p></div>
+    <div class="card"><h3>Pin only after pairing</h3><p>Android TV certificates are trusted only after the TV accepts the pairing code. A changed certificate requires Forget and a fresh pairing.</p></div>
+    <div class="card"><h3>Android 17 ready</h3><p>Targets API 37 and asks for the local-network permission at the point of use. Infrared stays permission-free; Android 7.0 is still supported.</p></div>
     <div class="card"><h3>New identity</h3><p><b>U-Mote</b>, application ID <code>com.umote.remote</code>, version 2.2.1. It installs alongside the old JVC app rather than replacing it.</p></div>
   </div>
 </section>
@@ -140,11 +168,11 @@ footer a{color:var(--accent2)}
     <a href="https://github.com/DLinacre/u-mote/blob/main/docs/REMOTES.md">📡 Remote catalogue and provenance</a>
     <a href="https://github.com/DLinacre/u-mote/blob/main/docs/COMPATIBILITY.md">📋 Compatibility evidence and physical test checklist</a>
   </div>
-  <p class="tiny" style="margin-top:14px">Sideload: open the APK on your phone → allow “install unknown apps” → install. The updater checks for releases when online. 128 unit tests, Android lint and an independent 10,865-key catalogue audit run in CI before every build. 2.2.1 is release-signed, not debug-signed.; none count as physical TV verification.</p>
+  <p class="tiny" style="margin-top:14px">Sideload: open the APK on your phone → allow “install unknown apps” → install. The updater checks for releases when online. 128 unit tests, Android lint and an independent 10,865-key catalogue audit run in CI before every build. 2.2.1 is release-signed, not debug-signed. None of these count as physical TV verification.</p>
 </section>
 
 <footer>
-  v2.2.1 · source on GitHub · no account, no cloud, no ads<br>
+  <a href="https://u-mote.vercel.app">u-mote.vercel.app</a> · <a href="https://github.com/DLinacre/u-mote">source on GitHub</a> · v2.2.1 · no account, no cloud, no ads<br>
   IR data: Flipper-IRDB (CC0-1.0) · encoders ported from libwiiir (Apache-2.0) · WiFi: Android TV / Fire TV ADB / Roku ECP / Vestel documented protocols<br>
   <a href="https://github.com/DLinacre/u-mote">github.com/DLinacre/u-mote</a>
 </footer>

@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="320" viewBox="0 0 1200 320" role="img" aria-labelledby="t">
+  <title id="t">U-Mote logo</title>
+  <defs>
+    <linearGradient id="b" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#0B1220"/><stop offset="1" stop-color="#101A2C"/></linearGradient>
+    <linearGradient id="r" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#fff"/><stop offset="1" stop-color="#DCE7F5"/></linearGradient>
+    <radialGradient id="g"><stop stop-color="#2F81F7" stop-opacity=".55"/><stop offset="1" stop-color="#2F81F7" stop-opacity="0"/></radialGradient>
+  </defs>
+  <rect x="16" y="40" width="240" height="240" rx="58" fill="url(#b)" stroke="#29405D" stroke-width="1.5"/>
+  <ellipse cx="136" cy="244" rx="84" ry="34" fill="url(#g)"/>
+  <g transform="translate(16 40)">
+    <rect x="78" y="34" width="84" height="166" rx="19" fill="url(#r)"/>
+    <circle cx="120" cy="62" r="7" fill="#2F81F7"/>
+    <circle cx="120" cy="116" r="28" fill="#242C38"/><circle cx="120" cy="116" r="11" fill="#fff"/>
+    <g fill="#242C38"><circle cx="101" cy="158" r="3.4"/><circle cx="120" cy="158" r="3.4"/><circle cx="139" cy="158" r="3.4"/><circle cx="101" cy="170" r="3.4"/><circle cx="120" cy="170" r="3.4"/><circle cx="139" cy="170" r="3.4"/><circle cx="101" cy="182" r="3.4"/><circle cx="120" cy="182" r="3.4"/><circle cx="139" cy="182" r="3.4"/></g>
+  </g>
+  <text x="308" y="162" font-family="DejaVu Sans, Arial, sans-serif" font-size="88" font-weight="700" letter-spacing="7" fill="#F2F4F8">U-MOTE</text>
+  <text x="312" y="212" font-family="DejaVu Sans, Arial, sans-serif" font-size="23" font-weight="700" letter-spacing="4.5" fill="#2F81F7">ONE REMOTE. EVERY TV.</text>
+  <text x="312" y="250" font-family="DejaVu Sans, Arial, sans-serif" font-size="17" letter-spacing="1.2" fill="#8B96A5">Universal infrared + local Wi-Fi control. No account.</text>
+</svg>

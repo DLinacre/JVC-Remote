@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512" role="img" aria-labelledby="title desc">
+  <title id="title">U-Mote icon</title>
+  <desc id="desc">A white remote with a blue power button and D-pad on a dark blue rounded square.</desc>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0B1220"/>
+      <stop offset="0.55" stop-color="#101A2C"/>
+      <stop offset="1" stop-color="#0B1424"/>
+    </linearGradient>
+    <linearGradient id="remote" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFFFFF"/>
+      <stop offset="1" stop-color="#DCE7F5"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#2F81F7" stop-opacity="0.62"/>
+      <stop offset="1" stop-color="#2F81F7" stop-opacity="0"/>
+    </radialGradient>
+    <filter id="shadow" x="-40%" y="-30%" width="180%" height="180%">
+      <feDropShadow dx="0" dy="18" stdDeviation="18" flood-color="#02060D" flood-opacity="0.62"/>
+    </filter>
+    <filter id="soft" x="-40%" y="-40%" width="180%" height="180%">
+      <feGaussianBlur stdDeviation="8"/>
+    </filter>
+  </defs>
+  <rect x="8" y="8" width="496" height="496" rx="118" fill="url(#bg)"/>
+  <rect x="8.75" y="8.75" width="494.5" height="494.5" rx="117.25" fill="none" stroke="#29405D" stroke-width="1.5"/>
+  <ellipse cx="256" cy="430" rx="176" ry="70" fill="url(#glow)"/>
+  <g opacity="0.85">
+    <path d="M368 142c24 20 38 50 38 82" fill="none" stroke="#2F81F7" stroke-width="10" stroke-linecap="round"/>
+    <path d="M389 122c31 27 49 64 49 105" fill="none" stroke="#2F81F7" stroke-opacity="0.55" stroke-width="8" stroke-linecap="round"/>
+    <path d="M410 104c38 34 60 78 60 129" fill="none" stroke="#2F81F7" stroke-opacity="0.28" stroke-width="6" stroke-linecap="round"/>
+  </g>
+  <g filter="url(#shadow)">
+    <rect x="164" y="82" width="184" height="342" rx="36" fill="url(#remote)"/>
+    <rect x="176" y="94" width="160" height="318" rx="28" fill="#F6F9FE"/>
+    <rect x="188" y="108" width="136" height="60" rx="14" fill="#E7EFFA"/>
+    <circle cx="256" cy="138" r="14" fill="#2F81F7"/>
+    <circle cx="256" cy="138" r="14" fill="none" stroke="#1F6FEB" stroke-width="2"/>
+    <path d="M256 130v9M251.5 133.5a6 6 0 1 0 9 0" fill="none" stroke="#FFFFFF" stroke-width="2.4" stroke-linecap="round"/>
+    <circle cx="256" cy="252" r="58" fill="#242C38"/>
+    <circle cx="256" cy="252" r="24" fill="#FFFFFF"/>
+    <path d="M256 205l9 15h-18zM256 299l9-15h-18zM209 252l15-9v18zM303 252l-15-9v18z" fill="#9AA6B5"/>
+    <g fill="#242C38">
+      <circle cx="218" cy="340" r="7"/><circle cx="256" cy="340" r="7"/><circle cx="294" cy="340" r="7"/>
+      <circle cx="218" cy="366" r="7"/><circle cx="256" cy="366" r="7"/><circle cx="294" cy="366" r="7"/>
+      <circle cx="218" cy="392" r="7"/><circle cx="256" cy="392" r="7"/><circle cx="294" cy="392" r="7"/>
+    </g>
+    <rect x="226" y="410" width="60" height="4" rx="2" fill="#C4D2E4"/>
+  </g>
+</svg>

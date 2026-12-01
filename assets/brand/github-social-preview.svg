@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="640" viewBox="0 0 1280 640" role="img" aria-labelledby="t">
+  <title id="t">U-Mote social preview — one remote, every TV, honest evidence</title>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#080D15"/><stop offset=".6" stop-color="#0D1522"/><stop offset="1" stop-color="#0B1930"/></linearGradient>
+    <radialGradient id="g" cx=".82" cy=".35" r=".55"><stop stop-color="#2F81F7" stop-opacity=".34"/><stop offset="1" stop-color="#2F81F7" stop-opacity="0"/></radialGradient>
+    <linearGradient id="a" x1="0" y1="0" x2="1" y2="0"><stop stop-color="#79B8FF"/><stop offset="1" stop-color="#2F81F7"/></linearGradient>
+    <pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse"><path d="M40 0H0v40" fill="none" stroke="#1A2B40" stroke-width="1"/></pattern>
+  </defs>
+  <rect width="1280" height="640" fill="url(#bg)"/><rect width="1280" height="640" fill="url(#grid)" opacity=".5"/><rect width="1280" height="640" fill="url(#g)"/>
+  <rect x="0.75" y="0.75" width="1278.5" height="638.5" fill="none" stroke="#22344B" stroke-width="1.5"/>
+  <g transform="translate(84 86)">
+    <rect width="92" height="92" rx="23" fill="#0C1524" stroke="#2E4A6B"/>
+    <rect x="29" y="18" width="34" height="58" rx="8" fill="#F4F8FE"/><circle cx="46" cy="29" r="4" fill="#2F81F7"/><circle cx="46" cy="48" r="11" fill="#242C38"/><circle cx="46" cy="48" r="4.5" fill="#fff"/>
+  </g>
+  <text x="84" y="248" font-family="DejaVu Sans, Arial, sans-serif" font-size="78" font-weight="700" fill="#F2F4F8">One remote.</text>
+  <text x="84" y="336" font-family="DejaVu Sans, Arial, sans-serif" font-size="78" font-weight="700" fill="url(#a)">Every TV.</text>
+  <text x="86" y="392" font-family="DejaVu Sans, Arial, sans-serif" font-size="23" fill="#AAB7C8">Infrared-first universal remote. Android 7+.</text>
+  <text x="86" y="432" font-family="DejaVu Sans, Arial, sans-serif" font-size="20" fill="#73839A">No account. No ads. No cloud. Honest evidence labels.</text>
+  <g font-family="DejaVu Sans, Arial, sans-serif" font-size="15" font-weight="700">
+    <rect x="84" y="480" width="144" height="40" rx="20" fill="#122238" stroke="#264B72"/><text x="106" y="506" fill="#79B8FF">397 IR MAPS</text>
+    <rect x="240" y="480" width="152" height="40" rx="20" fill="#122238" stroke="#264B72"/><text x="262" y="506" fill="#79B8FF">117 BRANDS</text>
+    <rect x="404" y="480" width="176" height="40" rx="20" fill="#122238" stroke="#264B72"/><text x="426" y="506" fill="#79B8FF">10,865 KEYS</text>
+    <rect x="592" y="480" width="170" height="40" rx="20" fill="#10291E" stroke="#1E5A3A"/><text x="614" y="506" fill="#35D07F">OPEN SOURCE</text>
+  </g>
+  <g transform="translate(1018 330) rotate(-8)">
+    <rect x="-118" y="-244" width="236" height="488" rx="42" fill="#1A2B40" opacity=".65"/>
+    <rect x="-108" y="-234" width="216" height="468" rx="36" fill="#F0F5FC"/>
+    <rect x="-86" y="-206" width="172" height="66" rx="15" fill="#E2ECF9"/>
+    <circle cx="0" cy="-173" r="17" fill="#2F81F7"/><path d="M0 -183v11" stroke="#fff" stroke-width="3.5" stroke-linecap="round"/>
+    <circle cx="0" cy="-56" r="78" fill="#242C38"/><circle cx="0" cy="-56" r="31" fill="#fff"/>
+    <path d="M0 -120l12 20h-24zM0 8l12-20h-24zM-64 -56l20-12v24zM64 -56l-20-12v24z" fill="#8FA0B5"/>
+    <g fill="#2B3B4F"><circle cx="-50" cy="68" r="8"/><circle cx="0" cy="68" r="8"/><circle cx="50" cy="68" r="8"/><circle cx="-50" cy="98" r="8"/><circle cx="0" cy="98" r="8"/><circle cx="50" cy="98" r="8"/><circle cx="-50" cy="128" r="8"/><circle cx="0" cy="128" r="8"/><circle cx="50" cy="128" r="8"/></g>
+    <rect x="-38" y="172" width="76" height="5" rx="2.5" fill="#C3D2E5"/>
+  </g>
+  <g fill="none" stroke="#2F81F7" stroke-linecap="round">
+    <path d="M1138 160c36 23 58 62 58 106" stroke-width="11" opacity=".9"/><path d="M1170 130c47 31 76 82 76 136" stroke-width="8" opacity=".5"/><path d="M1202 102c58 39 94 100 94 164" stroke-width="7" opacity=".25"/>
+  </g>
+  <text x="86" y="580" font-family="DejaVu Sans, Arial, sans-serif" font-size="18" fill="#73839A">u-mote.vercel.app  ·  github.com/DLinacre/u-mote</text>
+</svg>
