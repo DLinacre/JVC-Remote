@@ -134,17 +134,24 @@ jobs:
           if-no-files-found: error
           retention-days: 90
 
-      - name: Commit signed APK back to the current Arena work branch
-        if: startsWith(github.ref, 'refs/heads/arena/') && env.UMOTE_KEYSTORE_FILE != ''
+      - name: Commit build output to the current Arena work branch
+        if: startsWith(github.ref, 'refs/heads/arena/')
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           mkdir -p apk
-          cp dist/U-Mote.apk apk/U-Mote.apk
-          git add apk/U-Mote.apk
+          if [ -n "${UMOTE_KEYSTORE_FILE:-}" ]; then
+            cp dist/U-Mote.apk apk/U-Mote.apk
+            git add apk/U-Mote.apk
+            message="[skip ci] Build signed U-Mote.apk"
+          else
+            cp dist/U-Mote-release-unsigned.apk apk/U-Mote-release-unsigned.apk
+            git add apk/U-Mote-release-unsigned.apk
+            message="[skip ci] Build unsigned release APK"
+          fi
           if git diff --cached --quiet; then
             echo "APK unchanged"
           else
-            git commit -m "[skip ci] Build U-Mote.apk"
+            git commit -m "$message"
             git push origin "${GITHUB_REF_NAME}"
           fi
