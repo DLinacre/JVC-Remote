@@ -56,8 +56,7 @@ public final class UniversalIrDatabase {
                         if (id.isEmpty() || remotes.containsKey(id)) { skipped++; continue; }
                         if (remotes.size() >= MAX_REMOTES) break;
                         remotes.put(id, new RemoteBuilder(id, columns[2].trim(),
-                                columns[3].trim(), columns[4].trim(), columns[5].trim(),
-                                parseInt(columns[6], 0)));
+                                columns[3].trim(), columns[4].trim(), columns[5].trim()));
                     } else if ("K".equals(columns[0])) {
                         RemoteBuilder remote = remotes.get(columns[1].trim());
                         if (remote == null || columns.length < 9) { skipped++; continue; }
@@ -105,7 +104,6 @@ public final class UniversalIrDatabase {
         final String model;
         final String label;
         final String source;
-        final int declaredKeys;
         final Map<String, Integer> commands = new LinkedHashMap<>();
         final Map<String, Integer> addresses = new LinkedHashMap<>();
         final Map<String, String> evidence = new LinkedHashMap<>();
@@ -114,14 +112,12 @@ public final class UniversalIrDatabase {
         final Map<String, String> labels = new LinkedHashMap<>();
         final Map<String, int[]> timings = new LinkedHashMap<>();
 
-        RemoteBuilder(String id, String brand, String model, String label, String source,
-                      int declaredKeys) {
+        RemoteBuilder(String id, String brand, String model, String label, String source) {
             this.id = id;
             this.brand = brand;
             this.model = model;
             this.label = label;
             this.source = source;
-            this.declaredKeys = declaredKeys;
         }
 
         boolean addKey(String action, String displayLabel, String protocolName,
