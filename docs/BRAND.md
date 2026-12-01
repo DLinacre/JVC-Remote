@@ -14,6 +14,8 @@ Everything here is original artwork for this repository. The palette matches `ap
 | GitHub social preview | `assets/brand/github-social-preview.png` | 1280 × 640; upload in **Settings → General → Social preview** |
 | UI previews | `docs/screenshots/*.svg` / `.png` | 390 × 844 layouts rendered at 780 px wide |
 
+The shipped 2.2.1 launcher (`app/src/main/res/drawable/ic_launcher.xml`) keeps its existing blue-square geometry so the published APK, its SHA-256 and the source stay in lockstep. The dark mark above is the master artwork for the next version bump; replacing the launcher resource without rebuilding the signed APK would make source and release diverge.
+
 The SVGs use `font-family="DejaVu Sans, Arial, sans-serif"` so they render consistently in CI and on machines without the app's UI font. The PNGs are rasterised from the SVGs; edit the SVG and re-render rather than editing a PNG.
 
 ## Palette

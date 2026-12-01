@@ -19,7 +19,8 @@
 </p>
 
 <p align="center">
-  <img alt="Android 7.0+" src="https://img.shields.io/badge/ANDROID-7.0%E2%80%93API%2037-3DDC84?style=flat-square&logo=android&logoColor=white">
+  <img alt="Android 7.0+" src="https://img.shields.io/badge/ANDROID-7.0%2B-3DDC84?style=flat-square&logo=android&logoColor=white">
+  <img alt="Targets API 37" src="https://img.shields.io/badge/TARGET-API%2037-2F81F7?style=flat-square">
   <img alt="397 infrared maps" src="https://img.shields.io/badge/IR%20MAPS-397-2F81F7?style=flat-square">
   <img alt="117 brands" src="https://img.shields.io/badge/BRANDS-117-2F81F7?style=flat-square">
   <img alt="10,865 keys" src="https://img.shields.io/badge/KEYS-10%2C865-2F81F7?style=flat-square">
