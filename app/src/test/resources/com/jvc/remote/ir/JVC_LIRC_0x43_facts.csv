@@ -1,0 +1,31 @@
+# Derived command facts (not a copy of any configuration file) from the LIRC
+# remotes database, probonopd/lirc-remotes @ e4a7580, remotes/jvc/.
+# https://github.com/probonopd/lirc-remotes/tree/master/remotes/jvc
+# LIRC stores each byte MSB-first; the values below are the wire-order bytes
+# used by the JVC 16-bit encoder (bit-reversed from the config values).
+# 0x43 is the VCR/transport code set used by JVC TV/VCR combination remotes.
+action,address,command,remotes
+power,43,0B,"RM-C860, RM-C795, PQ21953F"
+play,43,0C,"RM-C860, RM-C795, PQ21953F"
+pause,43,0D,"RM-C860, PQ21953F"
+stop,43,03,"RM-C860, RM-C795, PQ21953F"
+rewind,43,07,"RM-C860, RM-C795, PQ21953F"
+fast_forward,43,06,"RM-C860, RM-C795, PQ21953F"
+record,43,02,"RM-C860"
+eject,43,04,"RM-C860"
+ch_up,43,19,"RM-C860, PQ21953F"
+ch_down,43,18,"RM-C860, PQ21953F"
+num_0,43,33,"PQ21953F"
+num_1,43,21,"PQ21953F"
+num_2,43,22,"PQ21953F"
+num_3,43,23,"PQ21953F"
+num_4,43,24,"PQ21953F"
+num_5,43,25,"PQ21953F"
+num_6,43,26,"PQ21953F"
+num_7,43,27,"PQ21953F"
+num_8,43,28,"PQ21953F"
+num_9,43,29,"PQ21953F"
+ok,43,3C,"PQ21953F"
+exit,43,36,"PQ21953F"
+info,43,38,"PQ21953F"
+tv_vcr,43,13,"RM-C860, PQ21953F"

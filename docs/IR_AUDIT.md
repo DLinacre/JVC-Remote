@@ -1,6 +1,6 @@
 # Critical IR audit and corrections
 
-**Audit status:** implementation repairs are present in the current source tree. Android unit tests and APK build are to be completed by CI. Physical TV testing remains outstanding; no real-TV result is claimed.
+**Audit status:** this document records the v1.4.0 critical repair. The v1.5.0 additions (per-key custom codes, expanded classic map, REMOTES/MORE KEYS, two additional JVC code sets) are recorded in [ENGINEERING_REPORT.md](ENGINEERING_REPORT.md) and [REMOTES.md](REMOTES.md). Physical TV testing remains outstanding; no real-TV result is claimed.
 
 ## Critical defects corrected
 
@@ -31,6 +31,6 @@ Carrier changes are conservative: only JVC's documented ±400 Hz tolerance can b
 ## Known limits
 
 - No handset/IR blaster or physical TV is attached in this workspace. Tests validate source, encoding and app logic only.
-- Captures identify original remotes, not every television that might accept those codes. The three profiles are not a universal JVC database.
+- Captures and database facts identify original remotes, not every television that might accept those codes. The five maps are not a universal JVC database.
 - Android IR is one-way; successful transmission is not a TV acknowledgement.
 - A POCO F7 and physically different JVC model families still require per-key on-device testing. See [`COMPATIBILITY.md`](COMPATIBILITY.md).

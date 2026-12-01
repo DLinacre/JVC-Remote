@@ -83,7 +83,7 @@ public class IrTransmitterTest {
     public void allProfilesProduceTransmittablePatterns() {
         for (IrProfile profile : IrCodeDatabase.all()) {
             for (String action : profile.commands.keySet()) {
-                int[] pattern = IrProtocols.encode(profile, profile.command(action));
+                int[] pattern = IrProtocols.encode(profile, action);
                 assertNull("pattern for " + profile.id + ":" + action + " must pass validation",
                         IrTransmitter.validatePattern(pattern));
             }

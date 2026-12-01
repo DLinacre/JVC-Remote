@@ -67,6 +67,7 @@ public class IrCodeDatabaseTest {
         assertEquals(Integer.valueOf(0x11), p.command("vol_down"));
         assertEquals(Integer.valueOf(0x35), p.command("ok"));
         assertEquals(Integer.valueOf(0x2E), p.command("home"));
+        assertEquals("RC5 catalogue count", 14, p.commands.size());
         assertFalse("RC5 profile must not invent digit keys", p.supports("num_1"));
     }
 
@@ -83,6 +84,7 @@ public class IrCodeDatabaseTest {
         assertEquals(Integer.valueOf(0x78), p.command("home"));
         assertEquals(Integer.valueOf(0x00), p.command("num_0"));
         assertEquals(Integer.valueOf(0x09), p.command("num_9"));
+        assertEquals("Samsung32 catalogue count", 27, p.commands.size());
     }
 
     @Test
@@ -141,6 +143,126 @@ public class IrCodeDatabaseTest {
                 default:
                     throw new IllegalStateException("unknown protocol " + p.protocol);
             }
+        }
+    }
+
+
+    @Test
+    public void classicProfileKeepsCapturedMultiCodeAddresses() {
+        IrProfile p = IrCodeDatabase.byId("jvc_16bit_0x03");
+        assertEquals(0x03, p.address);
+        assertEquals(0x03, p.addressFor("power"));
+        assertEquals(0x03, p.addressFor("vol_up"));
+        assertEquals("media keys were captured on custom code 0x0F",
+                0x0F, p.addressFor("play"));
+        assertEquals(0x0F, p.addressFor("pc"));
+        assertEquals("colour/teletext keys use the sourced 0x23 code",
+                0x23, p.addressFor("red"));
+        assertEquals(0x23, p.addressFor("teletext"));
+        assertEquals(3, p.distinctAddressCount());
+        // Overrides exist only for keys that actually differ from the base address.
+        assertEquals(16, p.commandAddresses.size());
+        for (Integer address : p.commandAddresses.values()) {
+            assertTrue(address == 0x0F || address == 0x23);
+        }
+    }
+
+    @Test
+    public void everyMappedActionHasProvenance() {
+        for (IrProfile p : IrCodeDatabase.all()) {
+            for (String action : p.commands.keySet()) {
+                assertNotNull("evidence for " + p.id + ":" + action, p.evidenceFor(action));
+                assertFalse("blank evidence for " + p.id + ":" + action,
+                        p.evidenceFor(action).trim().isEmpty());
+                assertTrue("address byte for " + p.id + ":" + action,
+                        p.addressFor(action) >= 0 && p.addressFor(action) <= 0xFF);
+                assertTrue("command byte for " + p.id + ":" + action,
+                        p.command(action) >= 0 && p.command(action) <= 0xFF);
+            }
+        }
+    }
+
+    @Test
+    public void capturedProfilesUseCaptureEvidence() {
+        for (IrProfile p : IrCodeDatabase.all()) {
+            if (p.status != IrProfile.Status.CAPTURED_IMPLEMENTED_TESTED) continue;
+            boolean captureEvidence = false;
+            for (String action : p.commands.keySet()) {
+                String evidence = p.evidenceFor(action);
+                if (evidence.startsWith("raw capture") || evidence.startsWith("parsed capture")) {
+                    captureEvidence = true;
+                }
+            }
+            assertTrue(p.id + " must contain raw-capture evidence", captureEvidence);
+        }
+    }
+
+    @Test
+    public void sourcedProfilesAreSelectableButNeverAutoSearched() {
+        int sourced = 0;
+        for (IrProfile p : IrCodeDatabase.all()) {
+            if (p.status == IrProfile.Status.SOURCED_IMPLEMENTED_TESTED) {
+                sourced++;
+                assertTrue("sourced profiles must be directly selectable", p.status.selectable());
+                assertFalse("sourced profiles are not auto-search candidates", p.isSafeSearchCandidate());
+            }
+        }
+        assertEquals("the TV/VCR 0x43 map is the intentionally sourced profile", 1, sourced);
+        assertEquals(3, IrCodeDatabase.codeSearchOrder().size());
+        for (IrProfile p : IrCodeDatabase.codeSearchOrder()) {
+            assertEquals(IrProfile.Status.CAPTURED_IMPLEMENTED_TESTED, p.status);
+        }
+    }
+
+    @Test
+    public void classicProfileExposesTheCapturedTransportAndTvExtras() {
+        IrProfile p = IrCodeDatabase.byId("jvc_16bit_0x03");
+        for (String action : new String[]{
+                "power", "sleep", "info", "ok", "source", "hdmi", "tv", "video",
+                "vol_up", "vol_down", "mute", "ch_up", "ch_down",
+                "menu", "up", "down", "left", "right", "back", "exit", "aspect",
+                "play", "pause", "stop", "rewind", "fast_forward", "media",
+                "audio", "pc", "computer", "music", "dash",
+                "subtitle", "theatre", "picture_mode", "colour_system", "sound_system",
+                "main_sap", "digit_100", "return_plus", "av_status", "ant_cable",
+                "teletext", "red", "green", "yellow", "blue"}) {
+            assertTrue("classic profile should map " + action, p.supports(action));
+        }
+        assertEquals("the documented classic map currently exposes 58 actions",
+                58, p.commands.size());
+    }
+
+    @Test
+    public void auxiliaryAndComboProfilesDoNotPretendToBeTvVolumeRemotes() {
+        for (String id : new String[]{"jvc_16bit_0x0f_media", "jvc_16bit_0x43_tvvcr"}) {
+            IrProfile p = IrCodeDatabase.byId(id);
+            assertNull(id + " must not invent Volume Up", p.command("vol_up"));
+            assertNull(id + " must not invent Mute", p.command("mute"));
+            assertFalse(id + " must not be auto-searched", p.isSafeSearchCandidate());
+            int expected = "jvc_16bit_0x0f_media".equals(id) ? 11 : 24;
+            assertEquals(id + " catalogue count", expected, p.commands.size());
+        }
+    }
+
+    @Test
+    public void directPicksListCapturedProfilesBeforeSourcedOnes() {
+        List<IrProfile> picks = IrCodeDatabase.directPickOrder();
+        assertEquals(5, picks.size());
+        boolean seenSourced = false;
+        for (IrProfile p : picks) {
+            if (p.status == IrProfile.Status.SOURCED_IMPLEMENTED_TESTED) {
+                seenSourced = true;
+            } else if (p.status == IrProfile.Status.CAPTURED_IMPLEMENTED_TESTED) {
+                assertFalse("captured profiles must come first", seenSourced);
+            }
+        }
+        assertEquals("default remains the classic capture",
+                "jvc_16bit_0x03", picks.get(0).id);
+        String[] expectedOrder = {
+                "jvc_16bit_0x03", "jvc_16bit_0x0f_media", "jvc_rc5_4k",
+                "jvc_samsung32_49hw97u", "jvc_16bit_0x43_tvvcr"};
+        for (int i = 0; i < expectedOrder.length; i++) {
+            assertEquals("picker order", expectedOrder[i], picks.get(i).id);
         }
     }
 

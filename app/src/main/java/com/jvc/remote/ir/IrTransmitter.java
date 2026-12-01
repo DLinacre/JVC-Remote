@@ -12,6 +12,12 @@ import android.hardware.ConsumerIrManager;
  */
 public final class IrTransmitter {
 
+    /**
+     * Back-to-back frames can be merged by some emitters. A small, conservative
+     * gap keeps repeated presses discrete without making the remote feel laggy.
+     */
+    private static final long MIN_GAP_MILLIS = 45L;
+
     private final IrCapabilities capabilities;
     private volatile IrResult lastResult = IrResult.NO_IR_EMITTER;
     private volatile String lastDetail = "Nothing transmitted yet";
@@ -41,8 +47,12 @@ public final class IrTransmitter {
         return lastSentAtMillis;
     }
 
-    /** Convenience: build and send using a protocol encoder. Never throws. */
-    public IrResult send(int carrierHz, int[] pattern) {
+    /**
+     * Convenience: build and send using a protocol encoder. Never throws.
+     * Synchronized so the volume slider and button presses cannot interleave
+     * two transmissions through the same emitter.
+     */
+    public synchronized IrResult send(int carrierHz, int[] pattern) {
         if (!capabilities.usable()) {
             IrResult why = !capabilities.featureDeclared ? IrResult.IR_FEATURE_NOT_DECLARED
                     : (!capabilities.serviceAvailable ? IrResult.IR_SERVICE_UNAVAILABLE : IrResult.NO_IR_EMITTER);
@@ -77,6 +87,7 @@ public final class IrTransmitter {
                 setLast(IrResult.IR_SERVICE_UNAVAILABLE, "IR service reference is missing");
                 return IrResult.IR_SERVICE_UNAVAILABLE;
             }
+            awaitTransmitSlot();
             cim.transmit(target, pattern);
             setLast(IrResult.OK, adjusted
                     ? "Transmitted at adjusted carrier " + target + " Hz (requested " + carrierHz + " Hz). "
@@ -93,6 +104,17 @@ public final class IrTransmitter {
             setLast(IrResult.TRANSMIT_REJECTED,
                     "Transmit failed (" + e.getClass().getSimpleName() + "): " + e.getMessage());
             return IrResult.TRANSMIT_REJECTED;
+        }
+    }
+
+    private void awaitTransmitSlot() {
+        long sinceLast = System.currentTimeMillis() - lastSentAtMillis;
+        if (lastSentAtMillis > 0L && sinceLast < MIN_GAP_MILLIS) {
+            try {
+                Thread.sleep(MIN_GAP_MILLIS - sinceLast);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
         }
     }
 

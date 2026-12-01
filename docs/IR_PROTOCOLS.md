@@ -2,7 +2,7 @@
 
 This document separates protocol data provenance, app implementation/tests, and physical-TV testing. The encoders and database are unit-tested; **no physical JVC television has been confirmed working by this app**.
 
-## JVC 16-bit (`jvc_16bit_0x03`)
+## JVC 16-bit framing
 
 **Specification:** [JVC RemoteCodes.pdf](https://support.jvc.com/consumer/support/documents/RemoteCodes.pdf), “Physical Specification for JVC Infrared Remote Control.” The specified carrier is 37.9 kHz ±0.4 kHz. Header: 8.44 ms mark + 4.22 ms space. Pulse width: 527 µs ±60 µs. Zero interval: 1.055 ms ±60 µs. One interval: 2.110 ms ±100 µs. Word cycle: 46.42 ms ±2 ms. The source notes that the header is output when transmission starts and can be omitted on following words.
 
@@ -19,13 +19,53 @@ The inter-word space is calculated, not hardcoded:
 
 For custom code `0x03` and Volume Up data code `0x1E`, the two bytes contain six one-bits and the generated gap is 22,683 µs. The final Android pattern has 69 timing segments: 35 for the header word, one word-space, and 33 for the headerless repeated word.
 
-**Independent fixture:** the unit tests bundle the original raw [Flipper-IRDB JVC RMT-JR01 capture](https://github.com/Lucaslhm/Flipper-IRDB/blob/main/TVs/JVC/JVC_RMT-JR01.ir) (CC0). Its `Vol_up` entry independently decodes as data code `0x1E`, custom code `0x03`; it records a 22,529 µs gap, which is within JVC's ±2 ms word-space tolerance around the calculated 22,683 µs. The captured carrier is 38 kHz, within JVC's stated range. The fixture tests the actual capture, not a copy of the encoder output.
+**Independent fixture:** the unit tests bundle the original raw [Flipper-IRDB JVC RMT-JR01 capture](https://github.com/Lucaslhm/Flipper-IRDB/blob/main/TVs/JVC/JVC_RMT-JR01.ir) (CC0). Its `Vol_up` entry independently decodes as data code `0x1E`, custom code `0x03`; it records a 22,529 µs gap, which is within JVC's ±2 ms word-space tolerance around the calculated 22,683 µs. The captured carrier is 38 kHz, within JVC's stated range.
 
-The RMT-JR01 action table in `IrCodeDatabase` is populated from named captures in that file, including Power, Volume ±, Mute, Channel ±, number keys, input, navigation, OK, Menu, Return, and the other named source actions. `IrCaptureMappingTest` decodes those captured raw signals and compares each mapped action. This is capture/mapping and software test evidence, not a broad model-family claim.
+## One handset, several custom codes
+
+The RMT-JR01 capture proves a handset with two custom codes; named LIRC remotes add a third. The app models each key individually rather than flattening them:
+
+| Keys | Custom code |
+|---|---|
+| Power, Volume, Mute, Channel, digits, navigation, Menu, Source, Info, Sleep, Aspect, HDMI, TV, Video, OK, Return | `0x03` |
+| Rewind, Fastforward, Play, Stop, Pause, Media, Audio, PC, Computer, Music, dash | `0x0F` |
+| Teletext and colour keys from contributed JVC LIRC remotes | `0x23` |
+
+`IrProfile` stores an `addressFor(action)` override per key. `IrProtocols.encode(profile, action)` uses it; the protocol-level `encode(profile, command)` helper uses the profile's default address. This prevents a media key from being sent with the TV's `0x03` custom code, and it is covered by tests that compare raw-capture actions to the capture and LIRC-derived actions to the derived fact table.
 
 ## Custom-code families are not interchangeable
 
-JVC documents multiple custom/data-code tables. Do not carry the `0x03` OBC map into another family. In particular, the supplied JVC table example gives `0x1C` a Digital Channel meaning for custom code `0x0F`, while the RMT-JR01 `0x03` capture labels the same command byte Mute. This project does not contain a separately captured/sourced safe Volume Up code for `0x0F`, `0x01`, `0x02`, or `0x04`; those profiles have been removed from the database and search.
+JVC documents multiple custom/data-code tables. Do not carry the `0x03` OBC map into another family. In particular, the supplied JVC table example gives `0x1C` a Digital Channel meaning for custom code `0x0F`, while the RMT-JR01 `0x03` capture labels the same command byte Mute.
+
+The bundled maps therefore are:
+
+- **`0x03` classic TV** — raw capture plus per-key LIRC-sourced extras in the same family.
+- **`0x0F` media/AV** — raw capture of that code set only. No volume key.
+- **`0x43` TV/VCR transport** — LIRC-derived facts only. No volume key.
+- **RC5** and **Samsung32** — separate protocols with their own captures.
+
+No profile borrows another profile's command table.
+
+## Classic 0x03 extras from LIRC
+
+Additional television actions are derived from named LIRC remotes at commit `e4a7580`:
+
+| Action | Code | Remotes |
+|---|---|---|
+| Subtitles / CC | `0x0E` | RM-C1251G, RM-C475W, RM-C670 |
+| Theatre Pro | `0xD5` | RM-C1251G |
+| Picture Mode | `0x79` | RM-C360, RM-C462, RM-C530 |
+| Colour System | `0x92` | RM-C462, RM-C530, RM-C860 |
+| Sound System | `0xB4` | RM-C360, RM-C462, RM-C530 |
+| Main / SAP | `0x00` | RM-C422, RM-C860 |
+| 100+ | `0x77` | RM-C1251G, RM-C241, RM-C422, RM-C475W, RM-C670 |
+| Return+ | `0x05` | RM-C1251G, RM-C241, RM-C360, RM-C422, RM-C475W, RM-C670 |
+| AV Status | `0x0D` | RM-C1251G, RM-C241, RM-C422, RM-C475W, RM-C670 |
+| Antenna / Cable | `0x0B` | RM-C422 |
+| Teletext | `0x13` (custom `0x23`) | RM-C1100, RM-C795, RM-C860 |
+| Red / Green / Yellow / Blue | `0x3C`–`0x3F` (custom `0x23`) | RM-C1100, RM-C795 |
+
+LIRC files store bytes MSB-first; the fact table in the test resources records the wire-order bytes actually passed to the JVC encoder. No LIRC configuration files are redistributed.
 
 ## Philips RC5 (`jvc_rc5_4k`)
 
@@ -33,15 +73,28 @@ Source: [Flipper-IRDB JVC_4KTV.ir](https://github.com/Lucaslhm/Flipper-IRDB/blob
 
 ## Samsung32 (`jvc_samsung32_49hw97u`)
 
-Source: [Flipper-IRDB JVC_LT-49HW97U.ir](https://github.com/Lucaslhm/Flipper-IRDB/blob/main/TVs/JVC/JVC_LT-49HW97U.ir), CC0, parsed capture of remote RM-C3311 for the named LT-49HW97U model. It specifies address `0x0E`; the captured action map is tested against the fixture. This evidence applies to that captured remote/model only; it does not extend to JVC televisions generally.
+Source: [Flipper-IRDB JVC_LT-49HW97U.ir](https://github.com/Lucaslhm/Flipper-IRDB/blob/main/TVs/JVC/JVC_LT-49HW97U.ir), CC0, parsed capture of remote RM-C3311 for the named LT-49HW97U model. It specifies address `0x0E`; the captured action map is tested against the fixture. This evidence applies to that captured remote/model only.
+
+## Transmission rules
+
+`IrTransmitter` validates the Consumer IR contract before sending:
+
+- the pattern must start with a mark and alternate mark/space;
+- every duration must be positive;
+- total duration must be strictly shorter than Android's two-second limit;
+- the carrier must be inside a range the phone reports, or absent a report, be attempted as-is;
+- JVC's documented ±400 Hz tolerance is the only automatic carrier retune; protocols without a documented tolerance require exact support.
+
+Frames are serialised with a 45 ms inter-frame gap so rapid volume steps do not merge into one transmission. A successful `transmit()` only means Android accepted the pattern.
 
 ## Command/action availability
 
-`IrCodeDatabase` stores a separate map per capture-backed profile. Controls unsupported by that capture remain absent and the UI disables them in IR mode. The tests compare every currently mapped action in all three profiles to the independently bundled source fixture. Network-control actions are separate and do not create inferred IR mappings.
+`IrCodeDatabase` stores a separate map per profile. Controls unsupported by that map remain absent and the UI disables them in IR mode; they are never filled from another family. MORE KEYS lists the supported actions that have no dedicated button. The tests compare every captured action and every LIRC fact to its source; the test also rejects an unmapped action rather than guessing one.
 
 ## Evidence terms
 
 - **Captured:** original remote waveform or parsed protocol values appear in a sourced hardware capture.
+- **Database-sourced:** command values come from a named third-party remote database with the specific models recorded.
 - **Implemented + unit-tested:** this app emits the documented/captured command and regression tests pass.
 - **Physically verified:** a named tester observed the exact model respond and records the handset, model/remote/profile/version, and per-action results. None are recorded yet.
 - **Unsupported/unverified:** code evidence is absent or too weak for safe control; it is omitted from automatic search.

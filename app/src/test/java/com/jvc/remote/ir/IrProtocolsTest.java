@@ -28,6 +28,30 @@ public class IrProtocolsTest {
                 IrProtocols.encode(tv, 0x0C));
     }
 
+
+    @Test
+    public void actionEncodingUsesTheCapturedPerKeyAddress() {
+        IrProfile classic = IrCodeDatabase.byId("jvc_16bit_0x03");
+        assertArrayEquals(JvcProtocol.encode(0x03, 0x1E),
+                IrProtocols.encode(classic, "vol_up"));
+        assertArrayEquals("media keys were captured on 0x0F",
+                JvcProtocol.encode(0x0F, 0x8C),
+                IrProtocols.encode(classic, "play"));
+        assertArrayEquals("colour keys are sourced on 0x23",
+                JvcProtocol.encode(0x23, 0x3C),
+                IrProtocols.encode(classic, "red"));
+    }
+
+    @Test
+    public void unmappedActionIsRejectedRatherThanGuessed() {
+        IrProfile classic = IrCodeDatabase.byId("jvc_16bit_0x03");
+        try {
+            IrProtocols.encode(classic, "epg");
+            fail("expected unmapped action to be rejected");
+        } catch (IllegalArgumentException expected) {
+        }
+    }
+
     @Test
     public void protocolNamesAreHonest() {
         assertEquals(JvcProtocol.NAME, IrProtocols.protocolName(IrCodeDatabase.byId("jvc_16bit_0x03")));

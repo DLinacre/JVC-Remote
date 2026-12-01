@@ -176,6 +176,31 @@
             style="@style/SmallUtilButton"
             android:text="DIAGNOSTICS" />
       </LinearLayout>
+
+      <LinearLayout
+          android:layout_width="match_parent"
+          android:layout_height="wrap_content"
+          android:orientation="horizontal"
+          android:layout_marginTop="8dp">
+
+        <Button
+            android:id="@+id/btnRemotes"
+            style="@style/SmallUtilButton"
+            android:text="REMOTES"
+            android:textColor="@color/accent" />
+        <Button
+            android:id="@+id/btnMoreKeys"
+            style="@style/SmallUtilButton"
+            android:text="MORE KEYS" />
+        <Button
+            android:id="@+id/btnTestVolume"
+            style="@style/SmallUtilButton"
+            android:text="TEST VOL +" />
+        <Button
+            android:id="@+id/btnAbout"
+            style="@style/SmallUtilButton"
+            android:text="ABOUT" />
+      </LinearLayout>
     </LinearLayout>
 
     <!-- ===== Remote card ===== -->

@@ -12,31 +12,74 @@ import java.util.Map;
 
 import static org.junit.Assert.*;
 
-/** Verifies UI action maps against the independently bundled Flipper-IRDB captures. */
+/**
+ * Verifies every mapped action against the independently bundled Flipper-IRDB
+ * captures, and verifies LIRC-derived extras against a small derived fact table.
+ * No bundled LIRC configuration files are required.
+ */
 public class IrCaptureMappingTest {
 
     @Test
-    public void jvcRmtJr01CommandsMatchCapturedRawSignals() throws Exception {
+    public void classicProfileMatchesEveryRmtJr01CapturedSignal() throws Exception {
         IrProfile profile = IrCodeDatabase.byId("jvc_16bit_0x03");
         Map<String, CapturedSignal> capture = readSignals("JVC_RMT-JR01.ir", true);
-        Map<String, String> signalNames = new LinkedHashMap<>();
-        signalNames.put("power", "Power"); signalNames.put("sleep", "Sleep");
-        signalNames.put("info", "Info"); signalNames.put("ok", "OK");
-        signalNames.put("source", "Input"); signalNames.put("hdmi", "HDMI");
-        signalNames.put("tv", "TV"); signalNames.put("video", "Video");
-        signalNames.put("vol_up", "Vol_up"); signalNames.put("vol_down", "Vol_dn");
-        signalNames.put("mute", "Mute"); signalNames.put("ch_up", "Ch_next");
-        signalNames.put("ch_down", "Ch_prev"); signalNames.put("menu", "Menu");
-        signalNames.put("right", "Right"); signalNames.put("left", "Left");
-        signalNames.put("down", "Down"); signalNames.put("up", "Up");
-        signalNames.put("back", "Return"); signalNames.put("exit", "Return");
-        for (int digit = 0; digit <= 9; digit++) signalNames.put("num_" + digit, String.valueOf(digit));
 
-        assertEquals("all actions in the 0x03 map must have independent capture evidence",
-                profile.commands.size(), signalNames.size());
-        assertCaptureMap(profile, capture, signalNames, 0x03);
-        assertEquals(Integer.valueOf(0x1C), profile.command("mute"));
-        assertEquals(Integer.valueOf(0x1E), profile.command("vol_up"));
+        Map<String, String> names = new LinkedHashMap<>();
+        names.put("power", "Power"); names.put("sleep", "Sleep");
+        names.put("rewind", "Rewind"); names.put("fast_forward", "Fastforward");
+        names.put("play", "Play"); names.put("stop", "Stop"); names.put("pause", "Pause");
+        names.put("media", "Media"); names.put("source", "Input"); names.put("menu", "Menu");
+        names.put("info", "Info"); names.put("up", "Up"); names.put("down", "Down");
+        names.put("left", "Left"); names.put("right", "Right"); names.put("ok", "OK");
+        names.put("aspect", "Wide"); names.put("audio", "Audio");
+        names.put("back", "Return"); names.put("vol_up", "Vol_up"); names.put("vol_down", "Vol_dn");
+        names.put("mute", "Mute"); names.put("ch_up", "Ch_next"); names.put("ch_down", "Ch_prev");
+        names.put("dash", "_d_"); names.put("enter", "Enter"); names.put("hdmi", "HDMI");
+        names.put("pc", "PC"); names.put("tv", "TV"); names.put("video", "Video");
+        names.put("computer", "Computer"); names.put("music", "Music");
+        for (int digit = 0; digit <= 9; digit++) names.put("num_" + digit, String.valueOf(digit));
+
+        for (Map.Entry<String, String> entry : names.entrySet()) {
+            CapturedSignal signal = capture.get(entry.getValue().toLowerCase(Locale.US));
+            assertNotNull("Missing captured " + entry.getValue(), signal);
+            assertEquals("captured address for " + entry.getKey(),
+                    signal.address, profile.addressFor(entry.getKey()));
+            assertEquals("captured command for " + entry.getKey(),
+                    signal.command, profile.command(entry.getKey()).intValue());
+            assertTrue("capture evidence for " + entry.getKey(),
+                    profile.evidenceFor(entry.getKey()).startsWith("raw capture"));
+        }
+
+        // Exit is the captured Return signal; named LIRC remotes call the same code KEY_EXIT.
+        CapturedSignal ret = capture.get("return");
+        assertNotNull(ret);
+        assertEquals(ret.command, profile.command("exit").intValue());
+        assertEquals(ret.address, profile.addressFor("exit"));
+
+        // The captured handset mixes custom codes; this must survive into the map.
+        assertEquals(0x03, profile.addressFor("vol_up"));
+        assertEquals(0x0F, profile.addressFor("play"));
+        assertEquals(0x0F, profile.addressFor("pc"));
+        assertEquals(0x03, profile.addressFor("power"));
+    }
+
+    @Test
+    public void classicLircExtrasMatchDerivedFactTable() throws Exception {
+        IrProfile profile = IrCodeDatabase.byId("jvc_16bit_0x03");
+        Map<String, int[]> facts = readFacts("JVC_LIRC_0x03_facts.csv");
+        assertEquals("all documented LIRC extras must be present", 15, facts.size());
+        for (Map.Entry<String, int[]> fact : facts.entrySet()) {
+            String action = fact.getKey();
+            assertEquals("address for " + action, fact.getValue()[0], profile.addressFor(action));
+            assertEquals("command for " + action, fact.getValue()[1],
+                    profile.command(action).intValue());
+            assertTrue("LIRC provenance for " + action,
+                    profile.evidenceFor(action).startsWith("LIRC "));
+        }
+        // Colour and teletext keys are sourced on custom code 0x23, not 0x03.
+        assertEquals(0x23, profile.addressFor("red"));
+        assertEquals(0x23, profile.addressFor("teletext"));
+        assertTrue(profile.evidenceFor("red").contains("RM-C1100"));
     }
 
     @Test
@@ -48,7 +91,15 @@ public class IrCaptureMappingTest {
                 "ch_up", "Ch_next", "ch_down", "Ch_prev", "ok", "Ok", "up", "Up",
                 "down", "Down", "left", "Left", "right", "Right", "menu", "Menu",
                 "back", "Back", "home", "Home");
-        assertCaptureMap(profile, capture, names, 0x01);
+        assertEquals("map and capture command lists should agree",
+                profile.commands.keySet(), names.keySet());
+        for (Map.Entry<String, String> entry : names.entrySet()) {
+            CapturedSignal signal = capture.get(entry.getValue().toLowerCase(Locale.US));
+            assertNotNull("Missing captured " + entry.getValue(), signal);
+            assertEquals("system for " + entry.getKey(), 0x01, profile.addressFor(entry.getKey()));
+            assertEquals("command for " + entry.getKey(),
+                    profile.command(entry.getKey()).intValue(), signal.command);
+        }
     }
 
     @Test
@@ -62,43 +113,74 @@ public class IrCaptureMappingTest {
                 "ch_up", "Ch_next", "ch_down", "Ch_prev", "home", "Home", "browser", "Browser",
                 "num_0", "0", "num_1", "1", "num_2", "2", "num_3", "3", "num_4", "4",
                 "num_5", "5", "num_6", "6", "num_7", "7", "num_8", "8", "num_9", "9");
-        assertCaptureMap(profile, capture, names, 0x0E);
-    }
-
-    @Test
-    public void unsupportedJvcCustomCodeProfilesAreNotInventedOrSearchable() {
-        assertEquals("only independently mapped and sourced profiles remain", 3, IrCodeDatabase.all().size());
-        for (IrProfile profile : IrCodeDatabase.all()) {
-            assertFalse("no copied 0x0F/0x01/0x02/0x04 JVC map", profile.protocol == IrProfile.Protocol.JVC_16BIT
-                    && profile.address != 0x03);
-        }
-        assertEquals(IrCodeDatabase.defaultProfile().id, IrCodeDatabase.byId("jvc_16bit_0x0f").id);
-        assertEquals(Integer.valueOf(0x1C), IrCodeDatabase.defaultProfile().command("mute"));
-    }
-
-    @Test
-    public void automaticSearchContainsOnlyExplicitSafeCapturedVolumeUpSignals() {
-        assertEquals(3, IrCodeDatabase.codeSearchOrder().size());
-        for (IrProfile profile : IrCodeDatabase.codeSearchOrder()) {
-            assertTrue(profile.isSafeSearchCandidate());
-            assertEquals("vol_up", profile.safeSearchAction);
-            assertNotNull(profile.source);
-            assertNotNull(profile.command(profile.safeSearchAction));
-            assertNotEquals("power", profile.safeSearchAction);
-        }
-    }
-
-    private static void assertCaptureMap(IrProfile profile, Map<String, CapturedSignal> capture,
-                                         Map<String, String> actionNames, int expectedAddress) {
-        assertEquals("map and capture command lists should agree", profile.commands.keySet(), actionNames.keySet());
-        assertEquals(expectedAddress, profile.address);
-        for (Map.Entry<String, String> entry : actionNames.entrySet()) {
+        assertEquals("map and capture command lists should agree",
+                profile.commands.keySet(), names.keySet());
+        assertEquals(0x0E, profile.address);
+        for (Map.Entry<String, String> entry : names.entrySet()) {
             CapturedSignal signal = capture.get(entry.getValue().toLowerCase(Locale.US));
             assertNotNull("Missing captured " + entry.getValue(), signal);
-            assertEquals("custom/system address for " + entry.getKey(), expectedAddress, signal.address);
-            assertEquals("command for " + entry.getKey(), profile.command(entry.getKey()).intValue(), signal.command);
+            assertEquals(0x0E, signal.address);
+            assertEquals("command for " + entry.getKey(),
+                    profile.command(entry.getKey()).intValue(), signal.command);
         }
-        assertTrue("source attribution must link to Flipper-IRDB", profile.source.contains("Flipper-IRDB"));
+    }
+
+    @Test
+    public void capturedAuxProfileMatchesRmtJr01ZeroFKeys() throws Exception {
+        IrProfile profile = IrCodeDatabase.byId("jvc_16bit_0x0f_media");
+        Map<String, CapturedSignal> capture = readSignals("JVC_RMT-JR01.ir", true);
+        Map<String, String> names = mapOf(
+                "media", "Media", "rewind", "Rewind", "fast_forward", "Fastforward",
+                "play", "Play", "stop", "Stop", "pause", "Pause", "audio", "Audio",
+                "pc", "PC", "computer", "Computer", "music", "Music", "dash", "_d_");
+        assertEquals(names.keySet(), profile.commands.keySet());
+        for (Map.Entry<String, String> entry : names.entrySet()) {
+            CapturedSignal signal = capture.get(entry.getValue().toLowerCase(Locale.US));
+            assertNotNull(signal);
+            assertEquals(0x0F, signal.address);
+            assertEquals(signal.command, profile.command(entry.getKey()).intValue());
+        }
+    }
+
+    @Test
+    public void tvVcrProfileMatchesDerivedZero43FactTable() throws Exception {
+        IrProfile profile = IrCodeDatabase.byId("jvc_16bit_0x43_tvvcr");
+        Map<String, int[]> facts = readFacts("JVC_LIRC_0x43_facts.csv");
+        assertEquals("map and sourced fact table should agree",
+                facts.keySet(), profile.commands.keySet());
+        for (Map.Entry<String, int[]> fact : facts.entrySet()) {
+            String action = fact.getKey();
+            assertEquals(fact.getValue()[0], profile.addressFor(action));
+            assertEquals(fact.getValue()[1], profile.command(action).intValue());
+            assertTrue(profile.evidenceFor(action).startsWith("LIRC "));
+        }
+        assertEquals(IrProfile.Status.SOURCED_IMPLEMENTED_TESTED, profile.status);
+        assertFalse("a sourced transport map must not be auto-searched",
+                profile.isSafeSearchCandidate());
+    }
+
+    @Test
+    public void noFamilyCommandMapsAreCopiedBetweenProfiles() {
+        IrProfile classic = IrCoreDatabaseAccess.classic();
+        IrProfile aux = IrCodeDatabase.byId("jvc_16bit_0x0f_media");
+        IrProfile combo = IrCodeDatabase.byId("jvc_16bit_0x43_tvvcr");
+
+        assertNotNull(classic.command("mute"));
+        assertNull("0x0F capture has no TV mute command", aux.command("mute"));
+        assertNull("0x43 transport map has no TV mute command", combo.command("mute"));
+        assertEquals(Integer.valueOf(0x1E), classic.command("vol_up"));
+        assertNull(aux.command("vol_up"));
+        assertNull(combo.command("vol_up"));
+
+        assertEquals(Integer.valueOf(0x33), combo.command("num_0")); // VCR tuner digit, not TV 0x20
+        assertNotEquals(classic.command("num_0"), combo.command("num_0"));
+    }
+
+    /** Small accessor so the test does not depend on database ordering. */
+    private static final class IrCoreDatabaseAccess {
+        static IrProfile classic() {
+            return IrCodeDatabase.byId("jvc_16bit_0x03");
+        }
     }
 
     private static final class CapturedSignal {
@@ -128,7 +210,8 @@ public class IrCaptureMappingTest {
                     current.command = Integer.parseInt(bytes[0], 16);
                 } else if (current != null && rawJvc && line.startsWith("data:")) {
                     String[] durations = line.substring("data:".length()).trim().split("\\s+");
-                    assertEquals("raw RMT-JR01 signals must preserve the original two-word capture", 69, durations.length);
+                    assertEquals("raw RMT-JR01 signals must preserve the original two-word capture",
+                            69, durations.length);
                     int[] raw = new int[durations.length];
                     for (int i = 0; i < durations.length; i++) raw[i] = Integer.parseInt(durations[i]);
                     current.address = decodeByte(raw, 2);
@@ -146,6 +229,25 @@ public class IrCaptureMappingTest {
             if (raw[offset + bit * 2 + 1] > 1_000) value |= 1 << bit;
         }
         return value;
+    }
+
+    private static Map<String, int[]> readFacts(String file) throws Exception {
+        InputStream stream = IrCaptureMappingTest.class.getResourceAsStream(file);
+        assertNotNull("fact fixture missing: " + file, stream);
+        Map<String, int[]> facts = new LinkedHashMap<>();
+        try (BufferedReader reader = new BufferedReader(new InputStreamReader(stream, StandardCharsets.UTF_8))) {
+            String line;
+            while ((line = reader.readLine()) != null) {
+                line = line.trim();
+                if (line.isEmpty() || line.startsWith("#") || line.startsWith("action,")) continue;
+                String[] parts = line.split(",", 4);
+                assertEquals("fact row needs action,address,command", 4, parts.length);
+                facts.put(parts[0], new int[]{
+                        Integer.parseInt(parts[1].trim(), 16),
+                        Integer.parseInt(parts[2].trim(), 16)});
+            }
+        }
+        return facts;
     }
 
     private static Map<String, String> mapOf(String... pairs) {
