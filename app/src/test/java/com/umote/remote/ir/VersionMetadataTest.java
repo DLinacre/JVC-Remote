@@ -26,7 +26,7 @@ public class VersionMetadataTest {
         assertEquals("version_code", gradleCode, jsonCode);
         assertEquals("version_name", gradleName, jsonName);
         assertEquals("download URL must resolve to the exact release tag and APK asset",
-                "https://github.com/DLinacre/JVC-Remote/releases/download/v" + gradleName + "/U-Mote.apk",
+                "https://github.com/DLinacre/u-mote/releases/download/v" + gradleName + "/U-Mote.apk",
                 download);
     }
 

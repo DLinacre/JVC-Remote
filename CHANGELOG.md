@@ -121,7 +121,7 @@
   (installs alongside `com.jvc.remote`).
 - APK asset name (`apk/U-Mote.apk`), updater paths and release metadata use the
   new brand. The GitHub repository rename is pending; existing
-  `DLinacre/JVC-Remote` links remain valid until it is applied.
+  `DLinacre/u-mote` links remain valid until it is applied.
 - Version 2.0.0 / code 7.
 - REMOTES is a two-step brand → model browser. The five curated JVC maps appear
   under JVC with their original evidence labels.

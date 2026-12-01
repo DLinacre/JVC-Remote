@@ -29,14 +29,14 @@ final class UpdateChecker {
 
     /** Where the phone looks for "is there a newer build?". */
     static final String VERSION_URL =
-            "https://github.com/DLinacre/JVC-Remote/releases/latest/download/version.json";
+            "https://github.com/DLinacre/u-mote/releases/latest/download/version.json";
 
     /** Public install page (big button, shows changelog). */
     static final String PAGE_URL = "https://u-mote.vercel.app";
 
     /** Fallback direct APK link if the JSON doesn't carry one. */
     static final String APK_FALLBACK_URL =
-            "https://github.com/DLinacre/JVC-Remote/releases/latest/download/U-Mote.apk";
+            "https://github.com/DLinacre/u-mote/releases/latest/download/U-Mote.apk";
 
     static final int STATUS_AVAILABLE = 1;
     static final int STATUS_UP_TO_DATE = 2;

@@ -92,9 +92,10 @@ Independent `python3 tools/audit_universal_db.py`: **397 remotes, 117 brands,
   magic rejection, oversized payload rejection, Android `adb_keys` layout,
   RSA token-signature structure, and an authenticated mock Fire TV
   `OPEN/WRTE/CLSE` shell round-trip.
-- GitHub Actions run `46676960793` on the final source: **success** — catalogue
-  audit, JVM tests, Android lint, debug and release assembly. This run produced
-  the unsigned release APK used for the final signature.
+- GitHub Actions runs `46676960793` (pre-rename canonical URL change) and the
+  final rename build: **success** — catalogue audit, JVM tests, Android lint,
+  debug and release assembly. The final run produced the unsigned release APK
+  used for the shipped signature.
 
 ## 7. Skips and limits
 
@@ -110,8 +111,9 @@ Independent `python3 tools/audit_universal_db.py`: **397 remotes, 117 brands,
   Toshiba, TCL, Sharp, Hitachi and Vizio network adapters are still not
   implemented and are not listed as supported.
 - The Vestel DIAL-redirect hardening remains reverted; it is not part of 2.2.0.
-- Repository rename from `JVC-Remote` to `U-Mote` remains blocked by a 403 on the
-  available token; the app identity is `com.umote.remote` / U-Mote.
+- The GitHub repository has been renamed from `DLinacre/JVC-Remote` to
+  `DLinacre/u-mote`; old URLs redirect, and the app, updater, docs and release
+  workflow now use the canonical name.
 
 ## 8. APK
 
@@ -139,7 +141,7 @@ passwords are not in Git.
 
 ## 10. Release URL
 
-https://github.com/DLinacre/JVC-Remote/releases/tag/v2.2.0
+https://github.com/DLinacre/u-mote/releases/tag/v2.2.0
 
 ## 11. Commit
 

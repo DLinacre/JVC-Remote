@@ -60,9 +60,9 @@
     four secrets listed there.
 
 11. **Repository rename.** **Blocked.** `gh repo rename` and
-    `PATCH /repos/DLinacre/JVC-Remote` return
+    `PATCH /repos/DLinacre/u-mote` return
     `403 Resource not accessible by integration`. Canonical URLs remain
-    `https://github.com/DLinacre/JVC-Remote`; the user must rename with an
+    `https://github.com/DLinacre/u-mote`; the user must rename with an
     admin-scoped token.
 
 12. **Physical tests.** None. No television, IR phone or network TV was available.
@@ -80,6 +80,6 @@
     Final documentation commit follows.
 
 15. **APK link.**
-    <https://github.com/DLinacre/JVC-Remote/releases/download/v2.1.0/U-Mote.apk>
+    <https://github.com/DLinacre/u-mote/releases/download/v2.1.0/U-Mote.apk>
     · checksum
-    <https://github.com/DLinacre/JVC-Remote/releases/download/v2.1.0/U-Mote.apk.sha256>
+    <https://github.com/DLinacre/u-mote/releases/download/v2.1.0/U-Mote.apk.sha256>

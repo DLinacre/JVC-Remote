@@ -1603,7 +1603,7 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
                 .setTitle("About U-Mote")
                 .setMessage(message)
                 .setPositiveButton("Website", (d, w) -> openUrl("https://u-mote.vercel.app"))
-                .setNeutralButton("GitHub", (d, w) -> openUrl("https://github.com/DLinacre/JVC-Remote"))
+                .setNeutralButton("GitHub", (d, w) -> openUrl("https://github.com/DLinacre/u-mote"))
                 .setNegativeButton("Close", null)
                 .show();
     }

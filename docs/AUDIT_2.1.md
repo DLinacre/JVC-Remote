@@ -36,7 +36,7 @@ either fixed here, explicitly deferred, or blocked outside the repository.
 | Target API 37 / Android 17 | Current AGP 8.7.3 targets API 34. Raising it needs a newer toolchain and device tests. `ACCESS_LOCAL_NETWORK` is declared and requested at use time on API 37+, but this release does not claim Android 17 target behaviour. |
 | Instrumentation tests | No emulator or physical device in the build environment. JVM tests (96) and CI lint are real; instrumentation is outstanding. |
 | Physical TV verification | No tester or TV hardware is available. No map or adapter claims a real TV responded. |
-| GitHub repository rename to `DLinacre/U-Mote` | `gh repo rename` and `PATCH /repos/...` return **403 Resource not accessible by integration**. The token lacks repository-admin permission. URLs remain `DLinacre/JVC-Remote`; the user must rename with an admin token. |
+| GitHub repository rename to `DLinacre/U-Mote` | `gh repo rename` and `PATCH /repos/...` return **403 Resource not accessible by integration**. The token lacks repository-admin permission. URLs remain `DLinacre/u-mote`; the user must rename with an admin token. |
 | CI signing secrets | `gh secret set` returns **403** for the same permission reason. A release-signed APK was produced manually from the CI-built unsigned release APK; the key is in the workspace `signing/` directory (Git-ignored) and must be added as four repository secrets to automate future signed builds. |
 
 ## Counts revalidated independently

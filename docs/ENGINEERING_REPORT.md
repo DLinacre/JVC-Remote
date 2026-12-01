@@ -77,7 +77,7 @@ selectable, and are never searchable because they have no
 - Updater, APK asset, release workflow, site and documentation use the new
   brand and `U-Mote.apk` asset name. The GitHub repository rename is pending
   because the automation token lacks repository-admin permission; existing
-  `DLinacre/JVC-Remote` URLs continue to work.
+  `DLinacre/u-mote` URLs continue to work.
 
 ### Regression coverage
 
