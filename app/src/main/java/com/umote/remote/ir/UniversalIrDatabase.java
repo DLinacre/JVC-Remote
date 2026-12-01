@@ -163,8 +163,9 @@ public final class UniversalIrDatabase {
 
             if (!fits(protocol, address, command)) return false;
             commands.put(action, (int) command);
-            if (address != 0) addresses.put(action, (int) address);
+            addresses.put(action, (int) address);
             protocols.put(action, protocol);
+            carriers.put(action, carrierFor(protocol));
             labels.put(action, displayLabel);
             evidence.put(action, "Flipper-IRDB parsed " + protocolName + " · not physically tested");
             return true;
@@ -193,8 +194,10 @@ public final class UniversalIrDatabase {
                     + "Parsed protocol data is encoded by this app's unit-tested encoders; "
                     + "raw entries are replayed as recorded. Not captured or tested on a physical TV "
                     + "for U-Mote, so a successful send proves only that Android accepted the pattern.";
+            int defaultAddress = addresses.containsKey(firstAction)
+                    ? addresses.get(firstAction) : 0;
             return new IrProfile(id, display, defaultProtocol, defaultCarrier,
-                    addresses.isEmpty() ? 0 : addresses.values().iterator().next(),
+                    defaultAddress,
                     commands, addresses, evidence, protocolOverrides, carrierOverrides,
                     labels, rawTimings, IrProfile.Status.SOURCED_IMPLEMENTED_TESTED,
                     source + " (Flipper-IRDB, CC0-1.0)", notes, null);
