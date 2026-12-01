@@ -1,10 +1,50 @@
-# U-Mote
+<p align="center">
+  <a href="https://u-mote.vercel.app">
+    <img src="assets/brand/github-banner.png" alt="U-Mote — one remote for every TV. Universal IR, Android TV, Fire TV, Roku and Vestel." width="100%">
+  </a>
+</p>
 
-**One remote for every TV.** U-Mote is an open Android remote with local infrared as the primary path and optional Android TV / Google TV Remote v2, Amazon Fire TV (network ADB), Roku ECP and Vestel DIAL network paths.
+<h1 align="center">U-Mote</h1>
 
-The universal catalogue is built from **every TV map in [Flipper-IRDB](https://github.com/Lucaslhm/Flipper-IRDB)** — 397 remote maps across 117 brands — grouped by brand and searchable in the app. Five curated JVC maps keep their original capture-level evidence; JVC is one brand among many, not a default.
+<p align="center">
+  <b>One remote. Every TV.</b><br>
+  Universal infrared first, with optional local Wi-Fi control for Android TV / Google TV, Amazon Fire TV, Roku and Vestel-built TVs.
+</p>
+
+<p align="center">
+  <a href="https://u-mote.vercel.app"><img alt="Website: u-mote.vercel.app" src="https://img.shields.io/badge/WEBSITE-u--mote.vercel.app-2F81F7?style=for-the-badge&logo=vercel&logoColor=white"></a>
+  <a href="https://github.com/DLinacre/u-mote/releases/latest"><img alt="Download the latest APK" src="https://img.shields.io/badge/DOWNLOAD-APK-35D07F?style=for-the-badge&logo=android&logoColor=white"></a>
+  <a href="https://github.com/DLinacre/u-mote/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/DLinacre/u-mote?style=for-the-badge&logo=github&label=RELEASE&color=2F81F7"></a>
+  <a href="https://github.com/DLinacre/u-mote/actions/workflows/build.yml"><img alt="Build status" src="https://img.shields.io/github/actions/workflow/status/DLinacre/u-mote/build.yml?style=for-the-badge&label=BUILD"></a>
+</p>
+
+<p align="center">
+  <img alt="Android 7.0+" src="https://img.shields.io/badge/ANDROID-7.0%E2%80%93API%2037-3DDC84?style=flat-square&logo=android&logoColor=white">
+  <img alt="397 infrared maps" src="https://img.shields.io/badge/IR%20MAPS-397-2F81F7?style=flat-square">
+  <img alt="117 brands" src="https://img.shields.io/badge/BRANDS-117-2F81F7?style=flat-square">
+  <img alt="10,865 keys" src="https://img.shields.io/badge/KEYS-10%2C865-2F81F7?style=flat-square">
+  <img alt="No account or cloud" src="https://img.shields.io/badge/ACCOUNT-NONE-35D07F?style=flat-square">
+</p>
+
+**Website:** **[u-mote.vercel.app](https://u-mote.vercel.app)** · **Download:** **[latest release](https://github.com/DLinacre/u-mote/releases/latest)** · **Source:** **[GitHub](https://github.com/DLinacre/u-mote)**
+
+U-Mote is an open Android universal TV remote. The universal catalogue is built from **every TV map in [Flipper-IRDB](https://github.com/Lucaslhm/Flipper-IRDB)** — 397 remote maps across 117 brands — grouped by brand and searchable in the app. Five curated JVC maps keep their original capture-level evidence; JVC is one brand among many, not a default.
 
 **Infrared requires a phone with an Android consumer IR transmitter.** When that hardware is available, IR works without Wi-Fi, a router, account, TV pairing, IP address, or TV network connection. A phone without an IR transmitter cannot send IR.
+
+## Screenshots
+
+<p align="center">
+  <a href="docs/screenshots/remote.png"><img src="docs/screenshots/remote.png" alt="U-Mote remote screen: connected Android TV, D-pad, volume, channel and number keys" width="23%"></a>
+  &nbsp;
+  <a href="docs/screenshots/choose-tv.png"><img src="docs/screenshots/choose-tv.png" alt="U-Mote brand browser: searchable, alphabetical, no brand preselected" width="23%"></a>
+  &nbsp;
+  <a href="docs/screenshots/find-tv.png"><img src="docs/screenshots/find-tv.png" alt="U-Mote discovery: Android TV, Roku, Fire TV and Vestel with their setup requirements" width="23%"></a>
+  &nbsp;
+  <a href="docs/screenshots/ir-map.png"><img src="docs/screenshots/ir-map.png" alt="U-Mote infrared map detail with a single Volume Up test and evidence labels" width="23%"></a>
+</p>
+
+<p align="center"><sub>UI previews of the shipped layouts. Device names are examples; no physical-TV result is shown or implied.</sub></p>
 
 ## Download
 
@@ -153,6 +193,17 @@ python3 tools/build_universal_db.py --irdb Flipper-IRDB \
 ```
 
 The generator refuses a missing `TVs/` tree, verifies the upstream commit when asked, writes atomically, records the commit in the header **and in every remote's provenance field**, keeps one profile per source `.ir` file, maps common key names to canonical actions, and prints every skip reason and count. `--check` fails if the committed catalogue differs from a fresh build. Re-run the tests after regenerating.
+
+## Brand assets
+
+| Asset | File |
+| --- | --- |
+| Icon | [`assets/brand/u-mote-icon-1024.png`](assets/brand/u-mote-icon-1024.png), [`u-mote-icon-512.png`](assets/brand/u-mote-icon-512.png), [`u-mote-icon-192.png`](assets/brand/u-mote-icon-192.png), [`u-mote-mark.svg`](assets/brand/u-mote-mark.svg) |
+| Logo | [`assets/brand/u-mote-logo.svg`](assets/brand/u-mote-logo.svg) · [`PNG`](assets/brand/u-mote-logo.png) |
+| GitHub banner | [`assets/brand/github-banner.svg`](assets/brand/github-banner.svg) · [`PNG`](assets/brand/github-banner.png) |
+| Social preview | [`assets/brand/github-social-preview.png`](assets/brand/github-social-preview.png) (1280×640) |
+
+The GitHub repository social preview is uploaded in **Settings → General → Social preview**; GitHub has no API for that setting. Use `assets/brand/github-social-preview.png`.
 
 ## Source and evidence
 

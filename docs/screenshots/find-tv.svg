@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="390" height="844" viewBox="0 0 390 844">
+  <title>Find my TV</title>
+  <desc>Local discovery results for Android TV, Roku, Fire TV and Vestel, with honest setup requirements.</desc>
+  <rect width="390" height="844" fill="#10141B"/>
+  <text x="22" y="30" font-family="DejaVu Sans, Arial, sans-serif" font-size="12" font-weight="700" fill="#F2F4F8">9:41</text>
+  <g fill="#9AA6B5"><rect x="323" y="21" width="16" height="9" rx="2"/><rect x="342" y="19" width="26" height="12" rx="3" fill="none" stroke="#9AA6B5" stroke-width="1.4"/><rect x="344" y="21" width="18" height="8" rx="1.5"/><circle cx="371" cy="25" r="1.8"/></g>
+  <path d="M26 72l-12 10 12 10" fill="none" stroke="#F2F4F8" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="38" y="86" font-family="DejaVu Sans, Arial, sans-serif" font-size="12" font-weight="700" letter-spacing="1.4" fill="#2F81F7">BACK</text>
+  <text x="22" y="122" font-family="DejaVu Sans, Arial, sans-serif" font-size="26" font-weight="700" fill="#F2F4F8">Find my TV</text>
+  <text x="22" y="146" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" fill="#9AA6B5">Same Wi-Fi · no account · no cloud</text>
+  <rect x="18" y="164" width="354" height="54" rx="12" fill="#1A2029" stroke="#26303E"/>
+  <circle cx="40" cy="191" r="9" fill="none" stroke="#2F81F7" stroke-width="2"/><path d="M40 183a8 8 0 0 1 0 16" fill="none" stroke="#79B8FF" stroke-width="3"/>
+  <text x="60" y="188" font-family="DejaVu Sans, Arial, sans-serif" font-size="12" font-weight="700" fill="#F2F4F8">Looking on your Wi-Fi…</text>
+  <text x="60" y="205" font-family="DejaVu Sans, Arial, sans-serif" font-size="10" fill="#9AA6B5">mDNS + SSDP · read-only probes</text>
+  <rect x="18" y="236" width="354" height="88" rx="14" fill="#1A2029" stroke="#26303E"/>
+  <text x="34" y="262" font-family="DejaVu Sans, Arial, sans-serif" font-size="15" font-weight="700" fill="#F2F4F8">Living room TV</text>
+  <text x="34" y="281" font-family="DejaVu Sans, Arial, sans-serif" font-size="9" font-weight="700" letter-spacing=".6" fill="#79B8FF">ANDROID TV / GOOGLE TV</text>
+  <text x="34" y="299" font-family="DejaVu Sans, Arial, sans-serif" font-size="10.5" fill="#9AA6B5">192.168.1.42</text>
+  <text x="34" y="314" font-family="DejaVu Sans, Arial, sans-serif" font-size="9.5" fill="#73839A">Pairing code shown on the TV</text>
+  <path d="M350 276l6 7-6 7" fill="none" stroke="#9AA6B5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="18" y="334" width="354" height="88" rx="14" fill="#1A2029" stroke="#26303E"/>
+  <text x="34" y="360" font-family="DejaVu Sans, Arial, sans-serif" font-size="15" font-weight="700" fill="#F2F4F8">Roku Express</text>
+  <text x="34" y="379" font-family="DejaVu Sans, Arial, sans-serif" font-size="9" font-weight="700" letter-spacing=".6" fill="#C9A7FF">ROKU · ECP</text>
+  <text x="34" y="397" font-family="DejaVu Sans, Arial, sans-serif" font-size="10.5" fill="#9AA6B5">192.168.1.51</text>
+  <text x="34" y="412" font-family="DejaVu Sans, Arial, sans-serif" font-size="9.5" fill="#73839A">Enable Control by mobile apps</text>
+  <path d="M350 374l6 7-6 7" fill="none" stroke="#9AA6B5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="18" y="432" width="354" height="88" rx="14" fill="#1A2029" stroke="#26303E"/>
+  <text x="34" y="458" font-family="DejaVu Sans, Arial, sans-serif" font-size="15" font-weight="700" fill="#F2F4F8">Fire TV Cube</text>
+  <text x="34" y="477" font-family="DejaVu Sans, Arial, sans-serif" font-size="9" font-weight="700" letter-spacing=".6" fill="#F5C518">AMAZON FIRE TV · ADB</text>
+  <text x="34" y="495" font-family="DejaVu Sans, Arial, sans-serif" font-size="10.5" fill="#9AA6B5">192.168.1.63</text>
+  <text x="34" y="510" font-family="DejaVu Sans, Arial, sans-serif" font-size="9.5" fill="#73839A">Enable ADB debugging + approve prompt</text>
+  <path d="M350 472l6 7-6 7" fill="none" stroke="#9AA6B5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="18" y="530" width="354" height="88" rx="14" fill="#1A2029" stroke="#26303E"/>
+  <text x="34" y="556" font-family="DejaVu Sans, Arial, sans-serif" font-size="15" font-weight="700" fill="#F2F4F8">Vestel Smart TV</text>
+  <text x="34" y="575" font-family="DejaVu Sans, Arial, sans-serif" font-size="9" font-weight="700" letter-spacing=".6" fill="#35D07F">VESTEL · DIAL</text>
+  <text x="34" y="593" font-family="DejaVu Sans, Arial, sans-serif" font-size="10.5" fill="#9AA6B5">192.168.1.77</text>
+  <text x="34" y="608" font-family="DejaVu Sans, Arial, sans-serif" font-size="9.5" fill="#73839A">Enable mobile-app remote control</text>
+  <path d="M350 570l6 7-6 7" fill="none" stroke="#9AA6B5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="18" y="640" width="354" height="64" rx="14" fill="#2F81F7"/><text x="195" y="668" text-anchor="middle" font-family="DejaVu Sans, Arial, sans-serif" font-size="14" font-weight="700" fill="#FFFFFF">USE INFRARED INSTEAD</text><text x="195" y="687" text-anchor="middle" font-family="DejaVu Sans, Arial, sans-serif" font-size="10" fill="#DCEBFF">No Wi-Fi, pairing or TV network setting</text>
+  <text x="195" y="734" text-anchor="middle" font-family="DejaVu Sans, Arial, sans-serif" font-size="11" fill="#9AA6B5">Nothing listed? Enter the TV IP address manually.</text>
+  <rect x="108" y="748" width="174" height="34" rx="17" fill="none" stroke="#3A4657"/><text x="195" y="770" text-anchor="middle" font-family="DejaVu Sans, Arial, sans-serif" font-size="10.5" font-weight="700" fill="#E8ECF2">ENTER IP ADDRESS</text>
+  <text x="195" y="818" text-anchor="middle" font-family="DejaVu Sans, Arial, sans-serif" font-size="9.5" fill="#73839A">Discovery never sends Power or changes TV settings.</text>
+</svg>

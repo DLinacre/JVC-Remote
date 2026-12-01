@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="390" height="844" viewBox="0 0 390 844">
+  <title>U-Mote remote screen</title>
+  <desc>Connected Android TV remote with D-pad, volume, channel and number keys.</desc>
+  <defs>
+    <linearGradient id="top" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#162235"/><stop offset="1" stop-color="#10141B"/></linearGradient>
+    <filter id="sh"><feDropShadow dx="0" dy="8" stdDeviation="12" flood-color="#000" flood-opacity=".35"/></filter>
+  </defs>
+  <rect width="390" height="844" fill="#10141B"/>
+  <rect width="390" height="250" fill="url(#top)"/>
+  <text x="22" y="30" font-family="DejaVu Sans, Arial, sans-serif" font-size="12" font-weight="700" fill="#F2F4F8">9:41</text>
+  <g fill="#9AA6B5"><rect x="323" y="21" width="16" height="9" rx="2"/><rect x="342" y="19" width="26" height="12" rx="3" fill="none" stroke="#9AA6B5" stroke-width="1.4"/><rect x="344" y="21" width="18" height="8" rx="1.5"/><circle cx="371" cy="25" r="1.8"/></g>
+  <rect x="22" y="52" width="30" height="30" rx="8" fill="#0C1524" stroke="#2E4A6B"/><rect x="31" y="58" width="12" height="19" rx="3" fill="#F4F8FE"/><circle cx="37" cy="63" r="1.6" fill="#2F81F7"/><circle cx="37" cy="69" r="4" fill="#242C38"/><circle cx="37" cy="69" r="1.6" fill="#fff"/>
+  <text x="62" y="73" font-family="DejaVu Sans, Arial, sans-serif" font-size="15" font-weight="700" letter-spacing="3" fill="#F2F4F8">U-MOTE</text>
+  <circle cx="344" cy="67" r="17" fill="#1A2029"/><circle cx="344" cy="67" r="4" fill="#9AA6B5"/><g stroke="#9AA6B5" stroke-width="2" stroke-linecap="round"><path d="M337 60l-3-3M351 60l3-3M337 74l-3 3M351 74l3 3"/></g>
+  <rect x="18" y="96" width="354" height="82" rx="16" fill="#1A2029" stroke="#26303E"/>
+  <circle cx="40" cy="122" r="5" fill="#35D07F"/>
+  <text x="54" y="127" font-family="DejaVu Sans, Arial, sans-serif" font-size="16" font-weight="700" fill="#F2F4F8">Living room</text>
+  <text x="40" y="150" font-family="DejaVu Sans, Arial, sans-serif" font-size="11.5" fill="#9AA6B5">Android TV / Google TV  ·  192.168.1.42</text>
+  <rect x="298" y="112" width="58" height="24" rx="12" fill="#10291E" stroke="#1E5A3A"/><text x="311" y="128" font-family="DejaVu Sans, Arial, sans-serif" font-size="9" font-weight="700" fill="#35D07F">READY</text>
+  <rect x="40" y="160" width="104" height="18" rx="9" fill="#122238"/><text x="52" y="173" font-family="DejaVu Sans, Arial, sans-serif" font-size="9" font-weight="700" fill="#79B8FF">MODE: WIFI</text>
+  <rect x="150" y="160" width="102" height="18" rx="9" fill="#122238"/><text x="162" y="173" font-family="DejaVu Sans, Arial, sans-serif" font-size="9" font-weight="700" fill="#79B8FF">PAIRED</text>
+  <text x="22" y="212" font-family="DejaVu Sans, Arial, sans-serif" font-size="10" font-weight="700" letter-spacing="2" fill="#9AA6B5">REMOTE  ·  SWIPE-FREE PAD</text>
+  <circle cx="195" cy="342" r="94" fill="#171E29" stroke="#2E3A4B"/>
+  <circle cx="195" cy="342" r="74" fill="#242C38"/>
+  <circle cx="195" cy="342" r="31" fill="#F2F4F8"/>
+  <text x="195" y="348" text-anchor="middle" font-family="DejaVu Sans, Arial, sans-serif" font-size="12" font-weight="700" fill="#10141B">OK</text>
+  <path d="M195 284l13 19h-26zM195 400l13-19h-26zM137 342l19-13v26zM253 342l-19-13v26z" fill="#8FA0B5"/>
+  <rect x="28" y="292" width="46" height="100" rx="23" fill="#2B3442"/><text x="51" y="326" text-anchor="middle" font-family="DejaVu Sans, Arial, sans-serif" font-size="24" font-weight="700" fill="#F2F4F8">+</text><text x="51" y="352" text-anchor="middle" font-family="DejaVu Sans, Arial, sans-serif" font-size="9" fill="#9AA6B5">VOL</text><text x="51" y="380" text-anchor="middle" font-family="DejaVu Sans, Arial, sans-serif" font-size="22" font-weight="700" fill="#F2F4F8">−</text>
+  <rect x="316" y="292" width="46" height="100" rx="23" fill="#2B3442"/><text x="339" y="326" text-anchor="middle" font-family="DejaVu Sans, Arial, sans-serif" font-size="24" font-weight="700" fill="#F2F4F8">+</text><text x="339" y="352" text-anchor="middle" font-family="DejaVu Sans, Arial, sans-serif" font-size="9" fill="#9AA6B5">CH</text><text x="339" y="380" text-anchor="middle" font-family="DejaVu Sans, Arial, sans-serif" font-size="22" font-weight="700" fill="#F2F4F8">−</text>
+  <rect x="88" y="292" width="214" height="100" rx="50" fill="none" stroke="#22324A" stroke-width="1"/>
+  <rect x="18" y="454" width="108" height="38" rx="10" fill="#2B3442"/><text x="72.0" y="478" text-anchor="middle" font-family="DejaVu Sans, Arial, sans-serif" font-size="10.5" font-weight="700" fill="#E8ECF2">◀ BACK</text>
+  <rect x="132" y="454" width="104" height="38" rx="10" fill="#2B3442"/><text x="184.0" y="478" text-anchor="middle" font-family="DejaVu Sans, Arial, sans-serif" font-size="10.5" font-weight="700" fill="#E8ECF2">⌂ HOME</text>
+  <rect x="242" y="454" width="64" height="38" rx="10" fill="#2B3442"/><text x="274.0" y="478" text-anchor="middle" font-family="DejaVu Sans, Arial, sans-serif" font-size="10.5" font-weight="700" fill="#E8ECF2">MENU</text>
+  <rect x="312" y="454" width="60" height="38" rx="10" fill="#2B3442"/><text x="342.0" y="478" text-anchor="middle" font-family="DejaVu Sans, Arial, sans-serif" font-size="10.5" font-weight="700" fill="#E8ECF2">EXIT</text>
+  <rect x="18" y="510" width="112" height="42" rx="10" fill="#242C38"/><text x="74" y="537" text-anchor="middle" font-family="DejaVu Sans, Arial, sans-serif" font-size="16" font-weight="700" fill="#F2F4F8">1</text>
+  <rect x="138" y="510" width="112" height="42" rx="10" fill="#242C38"/><text x="194" y="537" text-anchor="middle" font-family="DejaVu Sans, Arial, sans-serif" font-size="16" font-weight="700" fill="#F2F4F8">2</text>
+  <rect x="258" y="510" width="112" height="42" rx="10" fill="#242C38"/><text x="314" y="537" text-anchor="middle" font-family="DejaVu Sans, Arial, sans-serif" font-size="16" font-weight="700" fill="#F2F4F8">3</text>
+  <rect x="18" y="562" width="112" height="42" rx="10" fill="#242C38"/><text x="74" y="589" text-anchor="middle" font-family="DejaVu Sans, Arial, sans-serif" font-size="16" font-weight="700" fill="#F2F4F8">4</text>
+  <rect x="138" y="562" width="112" height="42" rx="10" fill="#242C38"/><text x="194" y="589" text-anchor="middle" font-family="DejaVu Sans, Arial, sans-serif" font-size="16" font-weight="700" fill="#F2F4F8">5</text>
+  <rect x="258" y="562" width="112" height="42" rx="10" fill="#242C38"/><text x="314" y="589" text-anchor="middle" font-family="DejaVu Sans, Arial, sans-serif" font-size="16" font-weight="700" fill="#F2F4F8">6</text>
+  <rect x="18" y="614" width="112" height="42" rx="10" fill="#242C38"/><text x="74" y="641" text-anchor="middle" font-family="DejaVu Sans, Arial, sans-serif" font-size="16" font-weight="700" fill="#F2F4F8">7</text>
+  <rect x="138" y="614" width="112" height="42" rx="10" fill="#242C38"/><text x="194" y="641" text-anchor="middle" font-family="DejaVu Sans, Arial, sans-serif" font-size="16" font-weight="700" fill="#F2F4F8">8</text>
+  <rect x="258" y="614" width="112" height="42" rx="10" fill="#242C38"/><text x="314" y="641" text-anchor="middle" font-family="DejaVu Sans, Arial, sans-serif" font-size="16" font-weight="700" fill="#F2F4F8">9</text>
+  <rect x="18" y="666" width="112" height="42" rx="10" fill="#242C38"/><text x="74" y="693" text-anchor="middle" font-family="DejaVu Sans, Arial, sans-serif" font-size="10.5" font-weight="700" fill="#9AA6B5">SOURCE</text>
+  <rect x="138" y="666" width="112" height="42" rx="10" fill="#242C38"/><text x="194" y="693" text-anchor="middle" font-family="DejaVu Sans, Arial, sans-serif" font-size="16" font-weight="700" fill="#F2F4F8">0</text>
+  <rect x="258" y="666" width="112" height="42" rx="10" fill="#242C38"/><text x="314" y="693" text-anchor="middle" font-family="DejaVu Sans, Arial, sans-serif" font-size="10.5" font-weight="700" fill="#9AA6B5">LAST</text>
+  <rect x="18" y="740" width="354" height="70" rx="18" fill="#1A2029" stroke="#26303E"/>
+  <text x="72" y="782" text-anchor="middle" font-family="DejaVu Sans, Arial, sans-serif" font-size="10" font-weight="700" fill="#79B8FF">REMOTES</text>
+  <text x="195" y="782" text-anchor="middle" font-family="DejaVu Sans, Arial, sans-serif" font-size="10" font-weight="700" fill="#9AA6B5">MORE KEYS</text>
+  <text x="318" y="782" text-anchor="middle" font-family="DejaVu Sans, Arial, sans-serif" font-size="10" font-weight="700" fill="#9AA6B5">DEVICES</text>
+  <circle cx="72" cy="762" r="3" fill="#2F81F7"/><circle cx="195" cy="762" r="3" fill="#3A4657"/><circle cx="318" cy="762" r="3" fill="#3A4657"/>
+</svg>
