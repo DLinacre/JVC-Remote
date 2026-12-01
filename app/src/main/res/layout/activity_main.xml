@@ -263,10 +263,10 @@
             android:layout_height="wrap_content"
             android:orientation="horizontal"
             android:layout_marginTop="8dp">
-          <Button android:id="@+id/btnFindRemote" style="@style/SmallUtilButton" android:layout_width="0dp" android:layout_height="40dp" android:text="IR SETUP" />
-          <Button android:id="@+id/btnPair" style="@style/SmallUtilButton" android:layout_width="0dp" android:layout_height="40dp" android:text="LINK TV" />
-          <Button android:id="@+id/btnWol" style="@style/SmallUtilButton" android:layout_width="0dp" android:layout_height="40dp" android:text="WAKE TV" />
-          <Button android:id="@+id/btnForget" style="@style/SmallUtilButton" android:layout_width="0dp" android:layout_height="40dp" android:text="FORGET" />
+          <Button android:id="@+id/btnFindRemote" style="@style/SmallUtilButton" android:layout_width="0dp" android:layout_height="40dp" android:layout_weight="1" android:text="IR SETUP" />
+          <Button android:id="@+id/btnPair" style="@style/SmallUtilButton" android:layout_width="0dp" android:layout_height="40dp" android:layout_weight="1" android:text="LINK TV" />
+          <Button android:id="@+id/btnWol" style="@style/SmallUtilButton" android:layout_width="0dp" android:layout_height="40dp" android:layout_weight="1" android:text="WAKE TV" />
+          <Button android:id="@+id/btnForget" style="@style/SmallUtilButton" android:layout_width="0dp" android:layout_height="40dp" android:layout_weight="1" android:text="FORGET" />
         </LinearLayout>
 
         <LinearLayout
@@ -274,10 +274,10 @@
             android:layout_height="wrap_content"
             android:orientation="horizontal"
             android:layout_marginTop="6dp">
-          <Button android:id="@+id/btnLayoutMode" style="@style/SmallUtilButton" android:layout_width="0dp" android:layout_height="40dp" android:text="LAYOUT: FULL" />
-          <Button android:id="@+id/btnMacros" style="@style/SmallUtilButton" android:layout_width="0dp" android:layout_height="40dp" android:text="MACROS" />
-          <Button android:id="@+id/btnVoice" style="@style/SmallUtilButton" android:layout_width="0dp" android:layout_height="40dp" android:text="🎤 VOICE" />
-          <Button android:id="@+id/btnTheme" style="@style/SmallUtilButton" android:layout_width="0dp" android:layout_height="40dp" android:text="THEME" />
+          <Button android:id="@+id/btnLayoutMode" style="@style/SmallUtilButton" android:layout_width="0dp" android:layout_height="40dp" android:layout_weight="1" android:text="LAYOUT: FULL" />
+          <Button android:id="@+id/btnMacros" style="@style/SmallUtilButton" android:layout_width="0dp" android:layout_height="40dp" android:layout_weight="1" android:text="MACROS" />
+          <Button android:id="@+id/btnVoice" style="@style/SmallUtilButton" android:layout_width="0dp" android:layout_height="40dp" android:layout_weight="1" android:text="🎤 VOICE" />
+          <Button android:id="@+id/btnTheme" style="@style/SmallUtilButton" android:layout_width="0dp" android:layout_height="40dp" android:layout_weight="1" android:text="THEME" />
         </LinearLayout>
 
         <LinearLayout
@@ -285,9 +285,9 @@
             android:layout_height="wrap_content"
             android:orientation="horizontal"
             android:layout_marginTop="6dp">
-          <Button android:id="@+id/btnDiagnostics" style="@style/SmallUtilButton" android:layout_width="0dp" android:layout_height="40dp" android:text="DIAGNOSTICS" />
-          <Button android:id="@+id/btnCheckUpdates" style="@style/SmallUtilButton" android:layout_width="0dp" android:layout_height="40dp" android:text="UPDATES" />
-          <Button android:id="@+id/btnAbout" style="@style/SmallUtilButton" android:layout_width="0dp" android:layout_height="40dp" android:text="ABOUT" />
+          <Button android:id="@+id/btnDiagnostics" style="@style/SmallUtilButton" android:layout_width="0dp" android:layout_height="40dp" android:layout_weight="1" android:text="DIAGNOSTICS" />
+          <Button android:id="@+id/btnCheckUpdates" style="@style/SmallUtilButton" android:layout_width="0dp" android:layout_height="40dp" android:layout_weight="1" android:text="UPDATES" />
+          <Button android:id="@+id/btnAbout" style="@style/SmallUtilButton" android:layout_width="0dp" android:layout_height="40dp" android:layout_weight="1" android:text="ABOUT" />
         </LinearLayout>
       </LinearLayout>
     </LinearLayout>
@@ -564,18 +564,18 @@
           android:layout_marginTop="10dp"
           android:columnCount="3"
           android:rowCount="4">
-        <Button android:id="@+id/btnNum1" style="@style/NumberButton" android:layout_width="0dp" android:layout_height="46dp" android:text="1" />
-        <Button android:id="@+id/btnNum2" style="@style/NumberButton" android:layout_width="0dp" android:layout_height="46dp" android:text="2" />
-        <Button android:id="@+id/btnNum3" style="@style/NumberButton" android:layout_width="0dp" android:layout_height="46dp" android:text="3" />
-        <Button android:id="@+id/btnNum4" style="@style/NumberButton" android:layout_width="0dp" android:layout_height="46dp" android:text="4" />
-        <Button android:id="@+id/btnNum5" style="@style/NumberButton" android:layout_width="0dp" android:layout_height="46dp" android:text="5" />
-        <Button android:id="@+id/btnNum6" style="@style/NumberButton" android:layout_width="0dp" android:layout_height="46dp" android:text="6" />
-        <Button android:id="@+id/btnNum7" style="@style/NumberButton" android:layout_width="0dp" android:layout_height="46dp" android:text="7" />
-        <Button android:id="@+id/btnNum8" style="@style/NumberButton" android:layout_width="0dp" android:layout_height="46dp" android:text="8" />
-        <Button android:id="@+id/btnNum9" style="@style/NumberButton" android:layout_width="0dp" android:layout_height="46dp" android:text="9" />
-        <Button android:id="@+id/btnSource" style="@style/NumberButton" android:layout_width="0dp" android:layout_height="46dp" android:text="SOURCE" android:textSize="11sp" android:textColor="@color/text_secondary" />
-        <Button android:id="@+id/btnNum0" style="@style/NumberButton" android:layout_width="0dp" android:layout_height="46dp" android:text="0" />
-        <Button android:id="@+id/btnLastCh" style="@style/NumberButton" android:layout_width="0dp" android:layout_height="46dp" android:text="LAST" android:textSize="11sp" android:textColor="@color/text_secondary" />
+        <Button android:id="@+id/btnNum1" style="@style/NumberButton" android:layout_width="0dp" android:layout_height="46dp" android:layout_columnWeight="1" android:text="1" />
+        <Button android:id="@+id/btnNum2" style="@style/NumberButton" android:layout_width="0dp" android:layout_height="46dp" android:layout_columnWeight="1" android:text="2" />
+        <Button android:id="@+id/btnNum3" style="@style/NumberButton" android:layout_width="0dp" android:layout_height="46dp" android:layout_columnWeight="1" android:text="3" />
+        <Button android:id="@+id/btnNum4" style="@style/NumberButton" android:layout_width="0dp" android:layout_height="46dp" android:layout_columnWeight="1" android:text="4" />
+        <Button android:id="@+id/btnNum5" style="@style/NumberButton" android:layout_width="0dp" android:layout_height="46dp" android:layout_columnWeight="1" android:text="5" />
+        <Button android:id="@+id/btnNum6" style="@style/NumberButton" android:layout_width="0dp" android:layout_height="46dp" android:layout_columnWeight="1" android:text="6" />
+        <Button android:id="@+id/btnNum7" style="@style/NumberButton" android:layout_width="0dp" android:layout_height="46dp" android:layout_columnWeight="1" android:text="7" />
+        <Button android:id="@+id/btnNum8" style="@style/NumberButton" android:layout_width="0dp" android:layout_height="46dp" android:layout_columnWeight="1" android:text="8" />
+        <Button android:id="@+id/btnNum9" style="@style/NumberButton" android:layout_width="0dp" android:layout_height="46dp" android:layout_columnWeight="1" android:text="9" />
+        <Button android:id="@+id/btnSource" style="@style/NumberButton" android:layout_width="0dp" android:layout_height="46dp" android:layout_columnWeight="1" android:text="SOURCE" android:textSize="11sp" android:textColor="@color/text_secondary" />
+        <Button android:id="@+id/btnNum0" style="@style/NumberButton" android:layout_width="0dp" android:layout_height="46dp" android:layout_columnWeight="1" android:text="0" />
+        <Button android:id="@+id/btnLastCh" style="@style/NumberButton" android:layout_width="0dp" android:layout_height="46dp" android:layout_columnWeight="1" android:text="LAST" android:textSize="11sp" android:textColor="@color/text_secondary" />
       </GridLayout>
 
       <!-- Bottom Dock Bar: REMOTES · MORE KEYS · DEVICES (matches docs/screenshots/remote.svg) -->
@@ -689,11 +689,11 @@
             android:layout_height="wrap_content"
             android:orientation="horizontal"
             android:layout_marginTop="8dp">
-          <Button android:id="@+id/btnRewind" style="@style/RemoteMediaButton" android:layout_width="0dp" android:layout_height="42dp" android:text="⏮" android:contentDescription="Rewind" />
-          <Button android:id="@+id/btnPlayPause" style="@style/RemoteMediaButton" android:layout_width="0dp" android:layout_height="42dp" android:layout_marginStart="6dp" android:text="⏯" android:contentDescription="Play or pause" />
-          <Button android:id="@+id/btnStop" style="@style/RemoteMediaButton" android:layout_width="0dp" android:layout_height="42dp" android:layout_marginStart="6dp" android:text="⏹" android:contentDescription="Stop" />
-          <Button android:id="@+id/btnFastForward" style="@style/RemoteMediaButton" android:layout_width="0dp" android:layout_height="42dp" android:layout_marginStart="6dp" android:text="⏭" android:contentDescription="Fast forward" />
-          <Button android:id="@+id/btnRecord" style="@style/RemoteMediaButton" android:layout_width="0dp" android:layout_height="42dp" android:layout_marginStart="6dp" android:text="⏺" android:textColor="@color/accent" android:contentDescription="Record" />
+          <Button android:id="@+id/btnRewind" style="@style/RemoteMediaButton" android:layout_width="0dp" android:layout_height="42dp" android:layout_weight="1" android:text="⏮" android:contentDescription="Rewind" />
+          <Button android:id="@+id/btnPlayPause" style="@style/RemoteMediaButton" android:layout_width="0dp" android:layout_height="42dp" android:layout_weight="1" android:layout_marginStart="6dp" android:text="⏯" android:contentDescription="Play or pause" />
+          <Button android:id="@+id/btnStop" style="@style/RemoteMediaButton" android:layout_width="0dp" android:layout_height="42dp" android:layout_weight="1" android:layout_marginStart="6dp" android:text="⏹" android:contentDescription="Stop" />
+          <Button android:id="@+id/btnFastForward" style="@style/RemoteMediaButton" android:layout_width="0dp" android:layout_height="42dp" android:layout_weight="1" android:layout_marginStart="6dp" android:text="⏭" android:contentDescription="Fast forward" />
+          <Button android:id="@+id/btnRecord" style="@style/RemoteMediaButton" android:layout_width="0dp" android:layout_height="42dp" android:layout_weight="1" android:layout_marginStart="6dp" android:text="⏺" android:textColor="@color/accent" android:contentDescription="Record" />
         </LinearLayout>
 
         <LinearLayout
@@ -702,10 +702,10 @@
             android:layout_height="wrap_content"
             android:orientation="horizontal"
             android:layout_marginTop="8dp">
-          <Button android:id="@+id/btnRed" style="@style/ColourButton" android:layout_width="0dp" android:layout_height="38dp" android:text="RED" android:textColor="#FF6F66" />
-          <Button android:id="@+id/btnGreen" style="@style/ColourButton" android:layout_width="0dp" android:layout_height="38dp" android:layout_marginStart="6dp" android:text="GREEN" android:textColor="#51D88A" />
-          <Button android:id="@+id/btnYellow" style="@style/ColourButton" android:layout_width="0dp" android:layout_height="38dp" android:layout_marginStart="6dp" android:text="YELLOW" android:textColor="#F5C518" />
-          <Button android:id="@+id/btnBlue" style="@style/ColourButton" android:layout_width="0dp" android:layout_height="38dp" android:layout_marginStart="6dp" android:text="BLUE" android:textColor="#5AA2FF" />
+          <Button android:id="@+id/btnRed" style="@style/ColourButton" android:layout_width="0dp" android:layout_height="38dp" android:layout_weight="1" android:text="RED" android:textColor="#FF6F66" />
+          <Button android:id="@+id/btnGreen" style="@style/ColourButton" android:layout_width="0dp" android:layout_height="38dp" android:layout_weight="1" android:layout_marginStart="6dp" android:text="GREEN" android:textColor="#51D88A" />
+          <Button android:id="@+id/btnYellow" style="@style/ColourButton" android:layout_width="0dp" android:layout_height="38dp" android:layout_weight="1" android:layout_marginStart="6dp" android:text="YELLOW" android:textColor="#F5C518" />
+          <Button android:id="@+id/btnBlue" style="@style/ColourButton" android:layout_width="0dp" android:layout_height="38dp" android:layout_weight="1" android:layout_marginStart="6dp" android:text="BLUE" android:textColor="#5AA2FF" />
         </LinearLayout>
 
         <LinearLayout
@@ -714,8 +714,8 @@
             android:layout_height="wrap_content"
             android:orientation="horizontal"
             android:layout_marginTop="8dp">
-          <Button android:id="@+id/btnNetflix" style="@style/AppShortcutButton" android:layout_width="0dp" android:layout_height="44dp" android:text="NETFLIX" android:textColor="#FF5A4E" />
-          <Button android:id="@+id/btnYoutube" style="@style/AppShortcutButton" android:layout_width="0dp" android:layout_height="44dp" android:layout_marginStart="6dp" android:text="YOUTUBE" android:textColor="#FF6F66" />
+          <Button android:id="@+id/btnNetflix" style="@style/AppShortcutButton" android:layout_width="0dp" android:layout_height="44dp" android:layout_weight="1" android:text="NETFLIX" android:textColor="#FF5A4E" />
+          <Button android:id="@+id/btnYoutube" style="@style/AppShortcutButton" android:layout_width="0dp" android:layout_height="44dp" android:layout_weight="1" android:layout_marginStart="6dp" android:text="YOUTUBE" android:textColor="#FF6F66" />
         </LinearLayout>
 
         <LinearLayout

@@ -114,6 +114,12 @@ public class ManifestTest {
                 String id = el.getAttribute("android:id");
                 assertTrue(layoutFile.getName() + " <" + tag + " id=" + id + "> missing layout_width", hasW);
                 assertTrue(layoutFile.getName() + " <" + tag + " id=" + id + "> missing layout_height", hasH);
+                if ("0dp".equals(el.getAttribute("android:layout_width"))) {
+                    String wt = el.getAttribute("android:layout_weight");
+                    String cwt = el.getAttribute("android:layout_columnWeight");
+                    assertTrue(layoutFile.getName() + " <" + tag + " id=" + id + "> has 0dp width without weight",
+                            (wt != null && !wt.isEmpty()) || (cwt != null && !cwt.isEmpty()));
+                }
             }
         }
     }
