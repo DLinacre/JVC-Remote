@@ -23,7 +23,7 @@ public class UniversalIrDatabaseTest {
 
     private static List<IrProfile> database() throws Exception {
         if (loaded == null) {
-            File asset = new File("app/src/main/assets/universal_ir.tsv");
+            File asset = new File(findRepositoryRoot(), "app/src/main/assets/universal_ir.tsv");
             assertTrue("universal asset must exist at " + asset.getAbsolutePath(), asset.isFile());
             try (InputStream in = new FileInputStream(asset)) {
                 IrCodeDatabase.loadUniversal(in);
@@ -147,6 +147,19 @@ public class UniversalIrDatabaseTest {
         assertTrue(counts.containsKey(IrProfile.Protocol.KASEIKYO));
         assertTrue(counts.containsKey(IrProfile.Protocol.RC6));
         assertTrue(counts.containsKey(IrProfile.Protocol.RAW));
+    }
+
+    private static File findRepositoryRoot() {
+        File dir = new File(System.getProperty("user.dir")).getAbsoluteFile();
+        while (dir != null) {
+            if (new File(dir, "settings.gradle").isFile()
+                    && new File(dir, "apk/version.json").isFile()) {
+                return dir;
+            }
+            dir = dir.getParentFile();
+        }
+        throw new AssertionError("Could not locate repository root from "
+                + System.getProperty("user.dir"));
     }
 
     private static int countWith(List<IrProfile> profiles, String action) {
