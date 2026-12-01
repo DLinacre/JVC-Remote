@@ -1,8 +1,47 @@
 # IR protocol implementation and provenance
 
-This document separates protocol data provenance, app implementation/tests, and physical-TV testing. The encoders and database are unit-tested; **no physical JVC television has been confirmed working by this app**.
+This document separates protocol data provenance, app implementation/tests, and physical-TV testing. The encoders and database are unit-tested; **no television has been physically confirmed working by this app**.
 
-## JVC 16-bit framing
+## Universal protocol set (Flipper-compatible)
+
+The universal catalogue needs every protocol family that appears in
+Flipper-IRDB. All fifteen are implemented in `com.umote.remote.ir`, plus raw
+passthrough. Timing tables, bit layouts and frame construction are Java ports of
+the Apache-2.0 [libwiiir](https://github.com/quatric/libwiiir) encoder, which
+follows Flipper Zero's infrared application. See [`NOTICE`](../NOTICE).
+
+| Flipper name | Java encoder | Carrier | Frame summary |
+|---|---|---:|---|
+| `NEC` | `NecProtocol.encode` | 38 kHz | 9000/4500 header, 560 µs mark; address, ~address, command, ~command; 110 ms period |
+| `NECext` | `NecProtocol.encodeExtended` | 38 kHz | 16-bit address + 16-bit command |
+| `NEC42` | `NecProtocol.encode42` | 38 kHz | 13-bit address + inverse + 8-bit command + inverse, 42 bits |
+| `NEC42ext` | `NecProtocol.encode42Extended` | 38 kHz | 26-bit address + 16-bit command, 42 bits |
+| `Samsung32` | `SamsungFlipperProtocol.encode` | 38 kHz | 4500/4500 header; address twice, command + inverse; 108 ms period |
+| `RC5` | `Rc5FlipperProtocol.encode` | 36 kHz | 14 biphase bits, 889 µs half-bit, 27 ms trailer |
+| `RC5X` | `Rc5FlipperProtocol.encodeX` | 36 kHz | 14 bits; field cleared, command low 6 bits |
+| `RC6` | `Rc6Protocol.encode` | 36 kHz | 2666/889 leader, mode 0, toggle, 8-bit address, 8-bit command |
+| `SIRC` | `SircProtocol.encode` | 40 kHz | 2400/600 header, 12 bits, 3 frames |
+| `SIRC15` | `SircProtocol.encode15` | 40 kHz | 15 bits |
+| `SIRC20` | `SircProtocol.encode20` | 40 kHz | 20 bits |
+| `Kaseikyo` | `KaseikyoProtocol.encode` | 38 kHz | 48-bit Panasonic frame with checksum byte |
+| `RCA` | `RcaProtocol.encode` | 38 kHz | 24 bits: 4-bit address + inverse, 8-bit command + inverse |
+| `Pioneer` | `PioneerProtocol.encode` | 40 kHz | 32 bits: address + inverse + command + inverse, 2 frames |
+| `JVC` | `JvcFlipperProtocol.encode` | 38 kHz | 16 bits: address then command, 60 ms period |
+| `RAW` | `RawProtocol.encode` | recorded | validated mark/space pairs, replayed unchanged |
+
+Frame construction follows libwiiir: pulse-distance frames send bits LSB-first,
+end with a trailing mark, and are padded to the nominal period or by at least
+the minimum gap; SIRC repeats three times; Pioneer repeats twice. The Android
+pattern builder merges equal-polarity neighbours and drops a leading space so
+the array starts with a mark.
+
+**Test evidence:** `UniversalEncoderFixtureTest` compares all fifteen encoders
+with waveforms produced by a direct port of libwiiir's reference algorithm.
+`UniversalIrDatabaseTest` loads all 397 maps and encodes all 10,871 keys,
+asserting that every pattern satisfies Android's rules and the two-second limit.
+This is software evidence, not a hardware test.
+
+## Curated JVC 16-bit framing
 
 **Specification:** [JVC RemoteCodes.pdf](https://support.jvc.com/consumer/support/documents/RemoteCodes.pdf), “Physical Specification for JVC Infrared Remote Control.” The specified carrier is 37.9 kHz ±0.4 kHz. Header: 8.44 ms mark + 4.22 ms space. Pulse width: 527 µs ±60 µs. Zero interval: 1.055 ms ±60 µs. One interval: 2.110 ms ±100 µs. Word cycle: 46.42 ms ±2 ms. The source notes that the header is output when transmission starts and can be omitted on following words.
 

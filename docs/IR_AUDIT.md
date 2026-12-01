@@ -1,6 +1,12 @@
 # Critical IR audit and corrections
 
-**Audit status:** this document records the v1.4.0 critical repair. The v1.5.0 additions (per-key custom codes, expanded classic map, REMOTES/MORE KEYS, two additional JVC code sets) are recorded in [ENGINEERING_REPORT.md](ENGINEERING_REPORT.md) and [REMOTES.md](REMOTES.md). Physical TV testing remains outstanding; no real-TV result is claimed.
+**Audit status:** this document records the v1.4.0 critical repair and the v1.5.0 JVC additions. The v2.0.0 universal catalogue and encoder port are recorded in [ENGINEERING_REPORT.md](ENGINEERING_REPORT.md), [IR_PROTOCOLS.md](IR_PROTOCOLS.md) and [REMOTES.md](REMOTES.md). Physical TV testing remains outstanding; no real-TV result is claimed.
+
+**v2.0.0 audit addition:** the universal catalogue is generated from a pinned
+Flipper-IRDB commit, validates every protocol field, and every retained key is
+encoded during tests. This widens *coverage*, not the evidence tier. Community
+maps are selectable but excluded from automatic search, and no physical
+verification is claimed for any brand.
 
 ## Critical defects corrected
 

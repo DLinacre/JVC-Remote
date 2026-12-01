@@ -1,5 +1,46 @@
 # Changelog
 
+## 2.0.0 — version code 7
+
+### Added
+
+- **Universal TV browser**: 397 Flipper-IRDB TV maps across 117 brands, grouped
+  brand-first, with 10,871 mapped keys. Source pinned at IRDB commit
+  `d126fb1b6f1e114c52b4a8c19839ea65e3a9c24d`.
+- **All Flipper IR protocol families**: NEC, NECext, NEC42, NEC42ext,
+  Samsung32, RC5, RC5X, RC6, SIRC, SIRC15, SIRC20, Kaseikyo, RCA, Pioneer and
+  JVC, plus raw-timing passthrough.
+- **Per-key protocol, address and carrier**, so 72 mixed-protocol source maps
+  keep each key's real encoding.
+- **Reference-waveform tests** derived from a direct port of libwiiir's
+  Apache-2.0 encoder, plus a full-catalogue encode test over every key.
+- `tools/build_universal_db.py`: reproducible Flipper `.ir` → brand-pack
+  importer with protocol range validation and a printed skip count.
+- Apache-2.0 and CC0 attribution in `NOTICE`, `THIRD_PARTY_NOTICES.md` and
+  `licenses/Apache-2.0.txt`.
+
+### Changed
+
+- Product renamed **U-Mote**; application ID is now `com.umote.remote`
+  (installs alongside `com.jvc.remote`).
+- APK asset name (`apk/U-Mote.apk`), updater paths and release metadata use the
+  new brand. The GitHub repository rename is pending; existing
+  `DLinacre/JVC-Remote` links remain valid until it is applied.
+- Version 2.0.0 / code 7.
+- REMOTES is a two-step brand → model browser. The five curated JVC maps appear
+  under JVC with their original evidence labels.
+- Netflix/YouTube now use an IR app key when the selected map has one, instead
+  of always requiring Wi-Fi.
+- About and diagnostics report universal-map and protocol counts.
+
+### Unchanged safety rules
+
+- Automatic search sends **Volume Up only** and never Power.
+- Only independently captured JVC maps with a sourced Volume Up command are
+  searchable; community maps are selectable but never auto-probed.
+- Unmapped keys are disabled, not guessed.
+- No physical TV verification is claimed.
+
 ## 1.5.0 — version code 6
 
 ### Added

@@ -29,10 +29,10 @@ jobs:
         run: |
           set -euo pipefail
           test "v$(jq -r .version_name apk/version.json)" = "$TAG"
-          test "$(jq -r .download_url apk/version.json)" = "https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}/JVC-Remote.apk"
-          test -s apk/JVC-Remote.apk
-          unzip -t apk/JVC-Remote.apk
-          sha256sum apk/JVC-Remote.apk
+          test "$(jq -r .download_url apk/version.json)" = "https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}/U-Mote.apk"
+          test -s apk/U-Mote.apk
+          unzip -t apk/U-Mote.apk
+          sha256sum apk/U-Mote.apk
           gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null
 
       - name: Upload APK and verify release asset
@@ -41,7 +41,7 @@ jobs:
           TAG: ${{ inputs.tag }}
         run: |
           set -euo pipefail
-          gh release upload "$TAG" apk/JVC-Remote.apk --repo "$GITHUB_REPOSITORY" --clobber
-          asset_url="$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[] | select(.name == "JVC-Remote.apk") | .url')"
+          gh release upload "$TAG" apk/U-Mote.apk --repo "$GITHUB_REPOSITORY" --clobber
+          asset_url="$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[] | select(.name == "U-Mote.apk") | .url')"
           test -n "$asset_url"
           echo "Published asset: $asset_url"

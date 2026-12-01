@@ -55,7 +55,7 @@
               android:id="@+id/deviceLine2"
               android:layout_width="wrap_content"
               android:layout_height="wrap_content"
-              android:text="Tap SCAN to find your JVC TV on WiFi"
+              android:text="Tap SCAN to find your TV on WiFi"
               android:textColor="@color/text_secondary"
               android:textSize="12sp"
               android:singleLine="true"

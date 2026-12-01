@@ -77,15 +77,15 @@ jobs:
         if: steps.build.outputs.exit == '0'
         run: |
           mkdir -p dist
-          cp app/build/outputs/apk/debug/app-debug.apk dist/JVC-Remote.apk
+          cp app/build/outputs/apk/debug/app-debug.apk dist/U-Mote.apk
           ls -lh dist/
 
       - name: Upload APK artifact
         if: steps.build.outputs.exit == '0'
         uses: actions/upload-artifact@v4
         with:
-          name: JVC-Remote-apk
-          path: dist/JVC-Remote.apk
+          name: U-Mote-apk
+          path: dist/U-Mote.apk
           if-no-files-found: error
           retention-days: 90
 
@@ -95,11 +95,11 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           mkdir -p apk
-          cp dist/JVC-Remote.apk apk/JVC-Remote.apk
-          git add apk/JVC-Remote.apk
+          cp dist/U-Mote.apk apk/U-Mote.apk
+          git add apk/U-Mote.apk
           if git diff --cached --quiet; then
             echo "APK unchanged"
           else
-            git commit -m "[skip ci] Build JVC-Remote.apk"
+            git commit -m "[skip ci] Build U-Mote.apk"
             git push origin "${GITHUB_REF_NAME}"
           fi

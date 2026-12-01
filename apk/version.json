@@ -1,6 +1,6 @@
 {
-  "version_code": 6,
-  "version_name": "1.5.0",
-  "download_url": "https://github.com/DLinacre/JVC-Remote/releases/download/v1.5.0/JVC-Remote.apk",
-  "notes": "Five selectable JVC remote maps: classic 16-bit 0x03 (58 actions, including captured media keys on custom code 0x0F and teletext/colour keys on 0x23), 0x0F AV/media, 0x43 TV/VCR, RC5 4K and Samsung32 LT-49HW97U. Adds REMOTES and MORE KEYS, per-key custom-code addressing, sequential volume steps and serialised IR frames. Automatic search still sends Volume Up only; no physical TV verification is claimed."
+  "version_code": 7,
+  "version_name": "2.0.0",
+  "download_url": "https://github.com/DLinacre/JVC-Remote/releases/download/v2.0.0/U-Mote.apk",
+  "notes": "U-Mote 2.0 is a universal TV remote: 397 Flipper-IRDB TV maps across 117 brands, grouped by brand, plus the five curated JVC maps. New application ID com.umote.remote. All fifteen Flipper IR protocols are implemented and timing-tested; community maps are selectable but never auto-tested, and no physical-TV verification is claimed."
 }

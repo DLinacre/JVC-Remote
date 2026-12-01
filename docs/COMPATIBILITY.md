@@ -3,43 +3,80 @@
 ## Evidence categories
 
 - **Captured:** an original remote's protocol/signal was captured on real hardware. This proves the capture's waveform, not that this app controls a TV.
-- **Database-sourced:** a command is taken from a named third-party remote database (LIRC) with the specific remote model recorded. It is a source claim, not a capture made for this project.
+- **Database-sourced:** a command is taken from a named third-party remote database. For U-Mote's universal catalogue this is Flipper-IRDB (CC0); for curated JVC extras it is named LIRC remotes. It is a source claim, not a capture made for this project.
 - **Implemented + unit-tested:** this app encodes the sourced command and regression tests pass. This still does not prove a television received or understood it.
 - **Physically verified:** a named tester observed the named television respond, with model, region, remote, handset, app version, profile, and per-key results recorded. **There are currently no entries in this category.**
 - **Unsupported / unverified:** no independent command evidence is available, or required IR hardware is absent. Such commands/families are not offered as known-compatible.
 
 IR is unidirectional. A successful Android `transmit()` call is not a receiver acknowledgement.
 
-## Current supported evidence
+## Universal catalogue
 
-| Profile / device | Exact evidence scope | State in this app | Physical TV record |
+| | |
+|---|---|
+| Source | Flipper-IRDB `TVs/`, CC0-1.0, commit `d126fb1b6f1e114c52b4a8c19839ea65e3a9c24d` |
+| Scope | 397 remote maps, 117 brands, 10,871 keys |
+| State | selectable; every key encoded and validated by the JVM suite |
+| Physical TV record | none |
+| Automatic search | never |
+
+The universal maps are community-contributed. A model name in the picker means
+“the source file is named this”, not “this app has confirmed your TV”. Some
+brands have several remotes with overlapping names, and some files are generic
+or hotel variants. Try the closest model, use **TEST VOL +**, and fall back to
+another map if the TV does not respond.
+
+Seventy-two maps mix protocols. Each key carries its own protocol, address,
+command and carrier; the picker marks these maps “mixed protocols”. Raw-only
+keys replay the recorded timings with their recorded carrier (38,000 Hz in the
+corpus, with one 36,700 Hz file).
+
+## Curated JVC maps
+
+| Profile | Exact evidence scope | State in this app | Physical TV |
 |---|---|---|---|
-| `jvc_16bit_0x03` — classic JVC TV | Raw [JVC RMT-JR01 capture](https://github.com/Lucaslhm/Flipper-IRDB/blob/main/TVs/JVC/JVC_RMT-JR01.ir): 32 TV keys on custom code `0x03` plus 11 media/PC keys on `0x0F`. Additional TV keys are derived from named LIRC remotes: RM-C241, RM-C360, RM-C422, RM-C462, RM-C475W, RM-C530, RM-C670, RM-C860, RM-C1100, RM-C1251G, RM-C795. Teletext/colour keys use custom code `0x23` in those LIRC remotes. Each key carries its own address and provenance. | 58 mapped actions. Captured and LIRC-sourced keys are unit-tested against the capture and a derived fact table. Safe-search eligible. Not a model-wide compatibility claim. | None |
-| `jvc_16bit_0x0f_media` — JVC AV/media | The same raw RMT-JR01 capture, restricted to its `0x0F` code set: media select, rewind, fast forward, play, stop, pause, audio, PC, computer, music, dash. | Captured; encoder and map unit-tested. No volume command, so not searchable. | None |
-| `jvc_16bit_0x43_tvvcr` — JVC TV/VCR combo | LIRC `0x43` transport/tuner facts from RM-C860 (JVC TV & VCR), RM-C795 and PQ21953F/A (VCR HR-A637E/EH), commit `e4a7580`. | Sourced; map compared to a derived fact table. Not recaptured here. No volume command, so not searchable. | None |
-| `jvc_rc5_4k` — JVC 4K TV | Flipper-IRDB capture titled “JVC 4K TV”, RC5 system `0x01`; only captured actions appear. | Captured; encoder, map and safe Volume Up search unit-tested. “4K” capture label does not mean all JVC 4K sets. | None |
-| `jvc_samsung32_49hw97u` — LT-49HW97U | RM-C3311 remote capture for JVC LT-49HW97U (2016), Samsung32 address `0x0E`; only captured actions appear. | Captured; encoder, map and safe Volume Up search unit-tested. | None |
-| Other JVC 16-bit custom codes, including `0x01`, `0x02`, `0x04` | No independently evidenced safe test mapping is bundled for these profiles. JVC's command tables vary by family. | Not included in the profile database or automatic search. | Unsupported/unverified |
-| Android device without consumer IR transmitter | Android exposes a transmitter only on devices with compatible hardware. | IR reports unavailable; no Wi-Fi fallback is presented as IR. | Not applicable |
+| `jvc_16bit_0x03` — classic JVC TV | Raw [RMT-JR01 capture](https://github.com/Lucaslhm/Flipper-IRDB/blob/main/TVs/JVC/JVC_RMT-JR01.ir): 32 TV keys on `0x03` plus 11 media/PC keys on `0x0F`. Additional keys from named LIRC remotes (RM-C241/C360/C422/C462/C475W/C530/C670/C860/C1100/C1251G/C795); teletext/colour use `0x23`. | 58 actions; capture and derived facts unit-tested; safe-search eligible | None |
+| `jvc_16bit_0x0f_media` | The same capture's `0x0F` set only. | 11 actions; no volume key, so not searchable | None |
+| `jvc_16bit_0x43_tvvcr` | LIRC `0x43` facts from RM-C860, RM-C795, PQ21953F/A. | 24 actions; not recaptured; no volume key | None |
+| `jvc_rc5_4k` | Flipper-IRDB “JVC 4K TV” RC5 capture, system `0x01`. | 14 actions; safe-search eligible; “4K” is the capture label, not a family-wide claim | None |
+| `jvc_samsung32_49hw97u` | RM-C3311 capture for the LT-49HW97U (2016), Samsung32 address `0x0E`. | 27 actions; safe-search eligible | None |
+| Other JVC custom-code families | No independently evidenced safe map is bundled. | Not offered as known-compatible | Unsupported/unverified |
+| Android device without consumer IR | Android exposes a transmitter only on compatible hardware. | IR reports unavailable; Wi-Fi paths remain separate | Not applicable |
 
-## Multi-code remotes are represented honestly
+## Multi-code and multi-protocol fidelity
 
-The RMT-JR01 capture is not one code family. Its `Vol_up`, `Power`, navigation and digits use custom code `0x03`; its `Rewind`, `Play`, `Pause`, `Stop`, `Fastforward`, `Media`, `Audio`, `PC`, `Computer`, `Music` and `_d_` signals use `0x0F`; and JVC teletext/colour keys in the LIRC remotes use `0x23`. The app stores a per-key address override and transmits each key with the code recorded for it. This is why the classic profile shows **3 custom codes** in the REMOTES picker and DIAGNOSTICS.
+The classic JVC capture is one handset with three custom codes. U-Mote stores a
+per-key address override and transmits each key with the code recorded for it.
 
-It also means the `0x0F`-only and `0x43`-only profiles must not borrow the `0x03` volume table. They do not: those profiles have no Volume Up command, are marked accordingly, and are excluded from automatic search.
+The universal catalogue goes further: some Flipper files mix whole protocols.
+U-Mote stores a per-key protocol override, so an NEC section and an SIRC20
+section in the same file are both encoded correctly. This is covered by a test
+that finds the LG MR21GC mixed map and checks its protocol count.
 
-The JVC `0x03` map is **not** copied to other custom-code families. JVC's source document shows why: in its `0x0F` table `0x1C` is Digital Channel, while the independently captured `0x03` remote uses `0x1C` for Mute. No `0x0F` Volume Up code is established here.
+The JVC `0x03` map is **not** copied to other JVC custom-code families. JVC's
+source document shows why: in its `0x0F` table `0x1C` is Digital Channel, while
+the captured `0x03` remote uses `0x1C` for Mute.
 
 ## Automatic setup safety
 
-- Setup and profile search use only an explicitly sourced **Volume Up** command.
-- The search candidates are limited to the three captured profiles that contain Volume Up: classic `0x03`, RC5 4K and Samsung32 LT-49HW97U.
-- Search never sends Power, Source, or any inferred command. The code enforces `safeSearchAction == "vol_up"`.
-- LIRC-sourced profiles are selectable from REMOTES but are never auto-probed.
-- A profile is saved only after the user explicitly confirms a visible TV response.
-- An unsupported action is disabled. No button is populated by copying a different profile's table.
-- MORE KEYS is an explicit IR sheet; it uses the IR path even when Wi-Fi is linked, because those keys belong to the IR profile.
+- Search and setup use only an explicitly sourced **Volume Up** command.
+- Candidates are limited to the three captured JVC profiles containing Volume Up.
+- Search never sends Power, Source or an inferred command. The code enforces
+  `safeSearchAction == "vol_up"`.
+- Universal and LIRC-derived maps are selectable but never auto-probed.
+- A profile is saved only after the user confirms a visible TV response.
+- Unsupported actions are disabled; no button is populated by copying another
+  profile's table.
+- MORE KEYS is an explicit IR sheet and uses the IR path even when Wi-Fi is linked.
 
 ## Physical test checklist
 
-Use a POCO F7 with its Consumer IR capability detected and physical JVC televisions from different model families. Record handset/OS/app APK versions, TV exact model/region, original remote model, selected profile and carrier range. With network connectivity off, explicitly test and record Power (with its starting state), Volume Up/Down, Mute, Channel Up/Down, Source, navigation, OK, Back, Menu and each number key. Repeat each relevant command enough to distinguish an intermittent transmission from a stable match. Record `Pass`, `Fail` or `Ambiguous` per key. The TV must visibly respond; app logs and passing unit tests do not qualify as physical verification.
+Use a phone with a detected Consumer IR transmitter and televisions from several
+brands and model families. Record handset/OS/app APK versions, TV exact
+model/region, original remote model, selected map, protocol and carrier report.
+With network connectivity off, test and record Power (with its starting state),
+Volume Up/Down, Mute, Channel Up/Down, Source, navigation, OK, Back, Menu and
+each number key. Repeat each command enough to distinguish an intermittent
+transmission from a stable match. Record `Pass`, `Fail` or `Ambiguous` per key.
+The TV must visibly respond; app logs and passing unit tests do not qualify as
+physical verification.
