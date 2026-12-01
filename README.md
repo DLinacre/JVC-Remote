@@ -1,6 +1,6 @@
 # U-Mote
 
-**One remote for every TV.** U-Mote is an open Android remote with local infrared as the primary path and optional Android TV Remote v2 and Vestel DIAL network paths.
+**One remote for every TV.** U-Mote is an open Android remote with local infrared as the primary path and optional Android TV / Google TV Remote v2, Roku ECP and Vestel DIAL network paths.
 
 The universal catalogue is built from **every TV map in [Flipper-IRDB](https://github.com/Lucaslhm/Flipper-IRDB)** — 397 remote maps across 117 brands — grouped by brand and searchable in the app. Five curated JVC maps keep their original capture-level evidence and remain the only maps used by automatic code search.
 
@@ -16,7 +16,17 @@ Only install an APK whose version matches [`apk/version.json`](apk/version.json)
 
 Application ID: `com.umote.remote` (new in 2.0.0; it installs alongside the old `com.jvc.remote` app rather than replacing it).
 
-## What is new in 2.0.0
+## What is new in 2.1.0
+
+- **A real first-run choice** — the app opens with **FIND MY TV** and **USE INFRARED**, explains that compatible TVs can be discovered automatically, and does not ask for an account, sign-in, API key or cloud service. Phones without an IR emitter get an explicit explanation and a Wi-Fi path instead of a dead end.
+- **Roku control and discovery** — SSDP `roku:ecp` replies are verified against `/query/device-info` before a device is shown, then keys use Roku's External Control Protocol on port 8060. No channel IDs are guessed.
+- **Saved multi-TV library** — name each TV, assign a room, remember its IR profile and reconnect without one device overwriting another (APK-private storage; no sync).
+- **Android TV certificate pinning** — the previous trust-all TLS manager is gone. The first connection pins the TV's certificate; every later connection must match it, and a changed certificate fails closed with a Forget/re-pair instruction.
+- **Locked-down network stack** — Android's platform cleartext HTTP is disabled by a network-security config. The only plaintext traffic is U-Mote's own bounded HTTP/1.1 socket client to the TV address the user selected.
+- **Independent catalogue audit in CI** — `tools/audit_universal_db.py` re-reads every record and checks ids, key counts, protocol ranges, provenance, raw patterns and Android's 2-second limit.
+- **Version 2.1.0 (code 8).**
+
+## What was new in 2.0.0
 
 - **Universal TV browser** — 397 Flipper-IRDB TV maps, 10,865 mapped keys and 117 brands, grouped brand-first. Samsung (57), LG (37), Sony (26), Panasonic (21), Philips (20), Hisense (14), Vizio (14), TCL (12), Toshiba (11) and Sharp (10) lead the catalogue.
 - **All Flipper IR protocol families implemented and timing-tested** — NEC, NEC extended, NEC42, NEC42 extended, Samsung32, RC5, RC5X, RC6, SIRC, SIRC15, SIRC20, Kaseikyo, RCA, Pioneer and JVC, plus raw-timing passthrough.
@@ -72,7 +82,17 @@ The main pad covers Power, volume, mute, channels, digits, source, navigation, O
 
 ## Optional network control
 
-The existing Android TV Remote v2 (TLS pairing) and Vestel DIAL/Wi-Fi paths remain in the app. Those paths require their respective network connectivity and setup; **the IR path does not**. Wi-Fi is never required to configure or transmit IR.
+Wi-Fi control is optional and covers:
+
+| Family | Discovery | Control | What the user may need to enable |
+|---|---|---|---|
+| Android TV / Google TV | mDNS `_androidtvremote2._tcp` | Android TV Remote v2 over TLS on 6466, six-character pairing code | Pair once with **LINK TV** |
+| Roku | SSDP `roku:ecp`, verified by `/query/device-info` | Roku ECP HTTP on 8060 | Settings → System → Advanced → Control by mobile apps |
+| JVC / Vestel Smart TV | SSDP DIAL description | DIAL launch plus `vr/remote` key endpoint | TV's mobile-app / remote-control setting |
+
+Discovery only lists families with an implemented, tested control path; a UPnP reply alone is not presented as a supported TV. Manual IP entry remains available when multicast is blocked. **The IR path needs no network at all.**
+
+Wi-Fi credentials are not used. Android TV pairing identities live in the app's private storage; the paired TV's certificate is pinned by SHA-256. `adb` is not used, and no Fire TV or other manufacturer is claimed without a real control implementation.
 
 ## Build and tests
 
@@ -81,13 +101,14 @@ gradle :app:testDebugUnitTest
 gradle :app:assembleDebug
 ```
 
-CI runs the JVM regression suite before assembling the APK. The suite currently contains **92 JUnit tests**, including:
+CI validates the shipped catalogue, runs the JVM regression suite and runs Android lint before assembling the APK. The suite currently contains **96 JUnit tests**, including:
 
 - reference-waveform fixtures for all 15 protocol encoders, generated from a direct port of libwiiir's Apache-2.0 `ir_encode.c` (which follows Flipper Zero);
 - a full-catalogue test that loads all 397 maps and encodes all 10,865 keys, rejecting any pattern Android would not transmit;
 - JVC 69-segment word framing, gap calculation and captured-signal regression;
 - per-key protocol/address/carrier handling, independent JVC command maps and derived LIRC fact tables;
 - pattern/carrier validation, database/search safety and action-label coverage;
+- local HTTP parsing (status, headers, chunked bodies, POST bodies and scheme refusal);
 - version lockstep with `apk/version.json`.
 
 Unit tests, captures and database facts do **not** count as physical TV compatibility testing.
@@ -95,12 +116,19 @@ Unit tests, captures and database facts do **not** count as physical TV compatib
 ### Regenerating the universal catalogue
 
 ```bash
+git clone https://github.com/Lucaslhm/Flipper-IRDB
+git -C Flipper-IRDB checkout d126fb1b6f1e114c52b4a8c19839ea65e3a9c24d
 python3 tools/build_universal_db.py \
-  --irdb /path/to/Flipper-IRDB \
-  --out app/src/main/assets/universal_ir.tsv
+  --irdb Flipper-IRDB \
+  --out app/src/main/assets/universal_ir.tsv \
+  --commit d126fb1b6f1e114c52b4a8c19839ea65e3a9c24d \
+  --verify-commit
+python3 tools/audit_universal_db.py
+python3 tools/build_universal_db.py --irdb Flipper-IRDB \
+  --out app/src/main/assets/universal_ir.tsv --check
 ```
 
-The generator pins the IRDB commit in the file header, keeps one profile per source `.ir` file, maps common key names to canonical actions, and skips unsupported/invalid rows with a printed count. Re-run the tests after regenerating.
+The generator refuses a missing `TVs/` tree, verifies the upstream commit when asked, writes atomically, records the commit in the header **and in every remote's provenance field**, keeps one profile per source `.ir` file, maps common key names to canonical actions, and prints every skip reason and count. `--check` fails if the committed catalogue differs from a fresh build. Re-run the tests after regenerating.
 
 ## Source and evidence
 

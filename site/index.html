@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>U-Mote — one remote for every TV</title>
-<meta name="description" content="Free, open Android universal TV remote. 397 Flipper-IRDB maps across 117 brands, infrared-first (no WiFi needed), plus Android TV and Vestel DIAL over WiFi. Honest evidence labels: nothing claims to be tested unless it was.">
+<meta name="description" content="Free, open Android universal TV remote. 397 Flipper-IRDB maps across 117 brands, infrared-first (no WiFi needed), plus Android TV / Google TV, Roku and Vestel DIAL over WiFi. Honest evidence labels: nothing claims to be tested unless it was.">
 <style>
 :root{--bg:#0E1116;--card:#161B22;--card2:#1C232E;--line:#262E3A;--text:#E8ECF2;--muted:#8B96A5;--accent:#2F81F7;--accent2:#79B8FF;--ok:#35D07F;--warn:#F5C518;--bad:#FF5A4E;--gold:#E3B341}
 *{box-sizing:border-box;margin:0;padding:0}
@@ -60,24 +60,26 @@ footer a{color:var(--accent2)}
   <p class="sub">397 TV maps across 117 brands from Flipper-IRDB, grouped by brand and searchable in the app. Infrared first — no WiFi, account or cloud needed. The five curated JVC maps keep their capture-level evidence.<br>IR requires an Android phone with a supported consumer IR transmitter; ordinary browser hardware cannot emit IR.</p>
   <div class="cta">
     <a class="btn btn-primary" href="https://github.com/DLinacre/JVC-Remote/releases/latest">⬇ Download APK</a>
-    <a class="btn btn-ghost" href="https://github.com/DLinacre/JVC-Remote/releases/tag/v2.0.0">v2.0.0 release notes</a>
+    <a class="btn btn-ghost" href="https://github.com/DLinacre/JVC-Remote/releases/tag/v2.1.0">v2.1.0 release notes</a>
     <a class="btn btn-ghost" href="https://github.com/DLinacre/JVC-Remote">GitHub</a>
   </div>
   <p class="tiny">Android 7+ · sideload · no ads · no tracking · source on GitHub</p>
 </header>
 
 <section id="new">
-  <h2>What changed in 2.0.0<span class="tag">UNIVERSAL</span></h2>
+  <h2>What changed in 2.1.0<span class="tag">UNIVERSAL</span></h2>
   <div class="grid">
     <div class="card"><h3>397 TV maps, 117 brands</h3><p>Samsung, LG, Sony, Panasonic, Philips, Hisense, Vizio, TCL, Toshiba, Sharp and more. Pick a brand, then the model or remote closest to yours.</p></div>
     <div class="card"><h3>Every Flipper protocol</h3><p>NEC, NECext, NEC42, NEC42ext, Samsung32, RC5, RC5X, RC6, SIRC/15/20, Kaseikyo, RCA, Pioneer, JVC and raw timing — implemented and timing-tested in the app.</p></div>
     <div class="card"><h3>Per-key fidelity</h3><p>72 source maps mix protocols. Each key keeps its own protocol, address, command and carrier instead of being flattened into one guess.</p></div>
-    <div class="card"><h3>New identity</h3><p><b>U-Mote</b>, application ID <code>com.umote.remote</code>, version 2.0.0. It installs alongside the old JVC app rather than replacing it.</p></div>
+    <div class="card"><h3>First run that makes sense</h3><p>Two choices: <b>FIND MY TV</b> on Wi-Fi or <b>USE INFRARED</b>. No account, no API key, no cloud. A phone without an IR emitter gets a clear explanation instead of a dead end.</p></div>
+    <div class="card"><h3>Roku + saved TVs</h3><p>Roku ECP discovery and control, plus a private library where each TV keeps its own name, room, address and IR profile.</p></div>
+    <div class="card"><h3>New identity</h3><p><b>U-Mote</b>, application ID <code>com.umote.remote</code>, version 2.1.0. It installs alongside the old JVC app rather than replacing it.</p></div>
   </div>
 </section>
 
 <section id="honesty">
-  <h2>Honest by design<span class="tag">2.0.0</span></h2>
+  <h2>Honest by design<span class="tag">2.1.0</span></h2>
   <p>A capture, a database entry, a passing unit test, and a TV responding are four different claims. Community maps are labelled as such; <b>no physical-TV verification is recorded for U-Mote</b>.</p>
   <table>
     <thead><tr><th>Map</th><th>Evidence</th><th>Status</th></tr></thead>
@@ -88,7 +90,8 @@ footer a{color:var(--accent2)}
       <tr><td>JVC TV/VCR <code>jvc_16bit_0x43_tvvcr</code></td><td>LIRC remotes RM-C860, RM-C795, PQ21953F/A. Not recaptured here. No volume key.</td><td><span class="pill w">🧪 database-sourced; TV not confirmed</span></td></tr>
       <tr><td>JVC 4K TV <code>jvc_rc5_4k</code></td><td>Flipper capture titled “JVC 4K TV” (RC5). Not all 4K sets.</td><td><span class="pill w">🧪 captured; TV not confirmed</span></td></tr>
       <tr><td>JVC LT-49HW97U <code>jvc_samsung32_49hw97u</code></td><td>Model-specific RM-C3311 capture (2016).</td><td><span class="pill w">🧪 captured; TV not confirmed</span></td></tr>
-      <tr><td>JVC Android TV / Google TV</td><td>WiFi — Android TV Remote v2</td><td><span class="pill w">🧪 implemented, CI-tested</span></td></tr>
+      <tr><td>Roku players</td><td>WiFi — Roku ECP (8060)</td><td><span class="pill w">🧪 implemented, HTTP-tested</span></td></tr>
+      <tr><td>JVC / other Android TV / Google TV</td><td>WiFi — Android TV Remote v2</td><td><span class="pill w">🧪 implemented, CI-tested</span></td></tr>
       <tr><td>Vestel-based Smart TV / Freeview Play</td><td>WiFi — HTTP DIAL</td><td><span class="pill w">🧪 implemented, CI-tested</span></td></tr>
       <tr><td>Phone without IR blaster</td><td>—</td><td><span class="pill no">❌ IR impossible — use WiFi if supported</span></td></tr>
     </tbody>
@@ -115,7 +118,8 @@ footer a{color:var(--accent2)}
 <section id="wifi">
   <h2>WiFi — fully independent<span class="tag">OPTIONAL</span></h2>
   <ul>
-    <li><b>Android TV / Google TV</b> — Android TV Remote v2 over TLS. LINK TV → type the 6-digit code on the TV.</li>
+    <li><b>Android TV / Google TV</b> — Android TV Remote v2 over TLS. FIND MY TV → LINK TV → type the pairing code on the TV. The TV's certificate is pinned after pairing.</li>
+    <li><b>Roku</b> — ECP on port 8060. Enable Settings → System → Advanced → Control by mobile apps.</li>
     <li><b>Vestel-based Smart TV / Freeview Play</b> — HTTP DIAL when supported by the exact TV/firmware. No broad regional compatibility is implied.</li>
     <li>Wake-on-LAN, SSDP + mDNS discovery, Netflix &amp; YouTube launch, type-to-TV on Android TV.</li>
     <li>MODE cycles <b>IR → WIFI → AUTO</b>. WiFi never gates IR; IR never needs WiFi. MORE KEYS deliberately uses IR because those are IR-profile functions.</li>
@@ -126,17 +130,17 @@ footer a{color:var(--accent2)}
   <h2>Get it</h2>
   <div class="links">
     <a href="https://github.com/DLinacre/JVC-Remote/releases/latest">⬇️ Latest release APK</a>
-    <a href="https://github.com/DLinacre/JVC-Remote/releases/tag/v2.0.0">📦 v2.0.0 release notes</a>
+    <a href="https://github.com/DLinacre/JVC-Remote/releases/tag/v2.1.0">📦 v2.1.0 release notes</a>
     <a href="https://raw.githubusercontent.com/DLinacre/JVC-Remote/main/apk/U-Mote.apk">↘ Raw APK fallback</a>
     <a href="https://github.com/DLinacre/JVC-Remote">💻 Source, README, docs &amp; test suite</a>
     <a href="https://github.com/DLinacre/JVC-Remote/blob/main/docs/REMOTES.md">📡 Remote catalogue and provenance</a>
     <a href="https://github.com/DLinacre/JVC-Remote/blob/main/docs/COMPATIBILITY.md">📋 Compatibility evidence and physical test checklist</a>
   </div>
-  <p class="tiny" style="margin-top:14px">Sideload: open the APK on your phone → allow “install unknown apps” → install. The updater checks for releases when online. 92 unit tests run in CI before every build; none count as physical TV verification.</p>
+  <p class="tiny" style="margin-top:14px">Sideload: open the APK on your phone → allow “install unknown apps” → install. The updater checks for releases when online. 96 unit tests and an independent 10,865-key catalogue audit run in CI before every build; none count as physical TV verification.</p>
 </section>
 
 <footer>
-  v2.0.0 · source on GitHub · no account, no cloud, no ads<br>
+  v2.1.0 · source on GitHub · no account, no cloud, no ads<br>
   IR data: Flipper-IRDB (CC0-1.0) · encoders ported from libwiiir (Apache-2.0) · WiFi: Android TV / Vestel documented protocols<br>
   <a href="https://github.com/DLinacre/JVC-Remote">github.com/DLinacre/JVC-Remote</a>
 </footer>

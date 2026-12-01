@@ -10,7 +10,7 @@ permissions:
 
 jobs:
   build:
-    name: Build debug APK
+    name: Build and verify APK
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
@@ -24,25 +24,14 @@ jobs:
           echo "ANDROID_HOME=$ANDROID_HOME"
           ls "$ANDROID_HOME/platforms" 2>/dev/null || true
 
-      - name: Run unit tests
-        id: tests
-        continue-on-error: true
-        run: |
-          set +e
-          gradle --no-daemon --console=plain :app:testDebugUnitTest > test.log 2>&1
-          echo "exit=$?" >> "$GITHUB_OUTPUT"
+      - name: Validate IR catalogue
+        run: python3 tools/audit_universal_db.py
 
-      - name: Surface test log as annotation
-        if: steps.tests.outputs.exit != '0'
-        run: |
-          python3 - <<'PY'
-          log = open('test.log', 'r', errors='replace').read()
-          print(log[-6000:])
-          tail = log[-9000:]
-          enc = tail.replace('%', '%25').replace('\r', '%0D').replace('\n', '%0A')
-          print(f"::error title=Unit tests failed (tail of test.log)::{enc}")
-          PY
-          exit 1
+      - name: Run unit tests
+        run: gradle --no-daemon --console=plain :app:testDebugUnitTest
+
+      - name: Run Android lint
+        run: gradle --no-daemon --console=plain :app:lintDebug
 
       - name: Upload test report
         if: always()
@@ -53,35 +42,52 @@ jobs:
           if-no-files-found: ignore
           retention-days: 90
 
-      - name: Build APK
-        id: build
-        continue-on-error: true
+      - name: Decode release signing key (if configured)
+        env:
+          KEYSTORE_BASE64: ${{ secrets.UMOTE_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.UMOTE_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.UMOTE_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.UMOTE_KEY_PASSWORD }}
         run: |
-          set +e
-          gradle --no-daemon --console=plain :app:assembleDebug > build.log 2>&1
-          echo "exit=$?" >> "$GITHUB_OUTPUT"
+          set -euo pipefail
+          if [ -z "${KEYSTORE_BASE64:-}" ]; then
+            echo "No release keystore configured; the build will be a debug APK."
+            exit 0
+          fi
+          printf '%s' "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/umote-release.jks"
+          {
+            echo "UMOTE_KEYSTORE_FILE=$RUNNER_TEMP/umote-release.jks"
+            echo "UMOTE_KEYSTORE_PASSWORD=$KEYSTORE_PASSWORD"
+            echo "UMOTE_KEY_ALIAS=$KEY_ALIAS"
+            echo "UMOTE_KEY_PASSWORD=$KEY_PASSWORD"
+          } >> "$GITHUB_ENV"
 
-      - name: Surface build log as annotation
-        if: steps.build.outputs.exit != '0'
+      - name: Build APK
         run: |
-          python3 - <<'PY'
-          log = open('build.log', 'r', errors='replace').read()
-          print(log[-6000:])
-          tail = log[-9000:]
-          enc = tail.replace('%', '%25').replace('\r', '%0D').replace('\n', '%0A')
-          print(f"::error title=Gradle failed (tail of build.log)::{enc}")
-          PY
-          exit 1
+          set -euo pipefail
+          if [ -n "${UMOTE_KEYSTORE_FILE:-}" ]; then
+            gradle --no-daemon --console=plain :app:assembleRelease
+            test -s app/build/outputs/apk/release/app-release.apk
+            echo "Built signed release APK"
+          else
+            gradle --no-daemon --console=plain :app:assembleDebug
+            test -s app/build/outputs/apk/debug/app-debug.apk
+            echo "::warning title=Unsigned build::No release keystore is configured; this APK is a debug build and must not be presented as a signed release."
+          fi
 
       - name: Stage APK
-        if: steps.build.outputs.exit == '0'
         run: |
+          set -euo pipefail
           mkdir -p dist
-          cp app/build/outputs/apk/debug/app-debug.apk dist/U-Mote.apk
+          if [ -n "${UMOTE_KEYSTORE_FILE:-}" ]; then
+            cp app/build/outputs/apk/release/app-release.apk dist/U-Mote.apk
+            "$ANDROID_HOME"/build-tools/*/apksigner verify --print-certs dist/U-Mote.apk
+          else
+            cp app/build/outputs/apk/debug/app-debug.apk dist/U-Mote.apk
+          fi
           ls -lh dist/
 
       - name: Upload APK artifact
-        if: steps.build.outputs.exit == '0'
         uses: actions/upload-artifact@v4
         with:
           name: U-Mote-apk
@@ -90,7 +96,7 @@ jobs:
           retention-days: 90
 
       - name: Commit APK back to the current Arena work branch
-        if: steps.build.outputs.exit == '0' && startsWith(github.ref, 'refs/heads/arena/')
+        if: startsWith(github.ref, 'refs/heads/arena/')
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"

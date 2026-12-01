@@ -1,6 +1,6 @@
 {
-  "version_code": 7,
-  "version_name": "2.0.0",
-  "download_url": "https://github.com/DLinacre/JVC-Remote/releases/download/v2.0.0/U-Mote.apk",
-  "notes": "U-Mote 2.0 is a universal TV remote: 397 Flipper-IRDB TV maps across 117 brands, grouped by brand, plus the five curated JVC maps. New application ID com.umote.remote. All fifteen Flipper IR protocols are implemented and timing-tested; community maps are selectable but never auto-tested, and no physical-TV verification is claimed."
+  "version_code": 8,
+  "version_name": "2.1.0",
+  "download_url": "https://github.com/DLinacre/JVC-Remote/releases/download/v2.1.0/U-Mote.apk",
+  "notes": "U-Mote 2.1 adds a first-run welcome choice (find my TV or use infrared), Roku ECP control and discovery, a saved multi-TV library with rooms, certificate pinning for Android TV, and a locked-down network stack. The catalogue is 397 Flipper-IRDB TV maps across 117 brands, independently audited in CI. No physical-TV verification is claimed."
 }

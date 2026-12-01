@@ -10,13 +10,33 @@ android {
         applicationId 'com.umote.remote'
         minSdk 24
         targetSdk 34
-        versionCode 7
-        versionName '2.0.0'
+        versionCode 8
+        versionName '2.1.0'
     }
 
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
+    }
+
+    def releaseStore = System.getenv("UMOTE_KEYSTORE_FILE")
+    def releaseStorePassword = System.getenv("UMOTE_KEYSTORE_PASSWORD")
+    def releaseKeyAlias = System.getenv("UMOTE_KEY_ALIAS")
+    def releaseKeyPassword = System.getenv("UMOTE_KEY_PASSWORD")
+    def hasReleaseSigning = releaseStore != null && file(releaseStore).isFile()
+            && releaseStorePassword != null && releaseKeyAlias != null
+            && releaseKeyPassword != null
+
+    signingConfigs {
+        if (hasReleaseSigning) {
+            release {
+                storeFile file(releaseStore)
+                storeType "PKCS12"
+                storePassword releaseStorePassword
+                keyAlias releaseKeyAlias
+                keyPassword releaseKeyPassword
+            }
+        }
     }
 
     buildTypes {
@@ -25,6 +45,12 @@ android {
         }
         release {
             minifyEnabled false
+            // A real release key comes from CI secrets; no keystore or password is
+            // ever committed. Without it Gradle produces an unsigned release APK,
+            // which the publish workflow refuses to ship.
+            if (hasReleaseSigning) {
+                signingConfig signingConfigs.release
+            }
         }
     }
 
@@ -33,7 +59,8 @@ android {
     }
 
     lint {
-        abortOnError false
+        abortOnError true
+        checkReleaseBuilds true
     }
 
     packaging {

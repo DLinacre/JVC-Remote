@@ -201,6 +201,16 @@
             style="@style/SmallUtilButton"
             android:text="ABOUT" />
       </LinearLayout>
+
+      <Button
+          android:id="@+id/btnDevices"
+          style="@style/SmallUtilButton"
+          android:layout_width="match_parent"
+          android:layout_height="44dp"
+          android:layout_weight="0"
+          android:layout_marginTop="8dp"
+          android:text="MY DEVICES · ROOMS &amp; SAVED TVs"
+          android:textColor="@color/accent" />
     </LinearLayout>
 
     <!-- ===== Remote card ===== -->

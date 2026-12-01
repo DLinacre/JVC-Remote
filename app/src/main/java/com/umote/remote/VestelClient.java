@@ -3,16 +3,11 @@ package com.umote.remote;
 import android.content.Context;
 import android.net.wifi.WifiManager;
 
-import java.io.ByteArrayOutputStream;
-import java.io.InputStream;
-import java.io.OutputStream;
 import java.net.DatagramPacket;
 import java.net.DatagramSocket;
 import java.net.InetAddress;
-import java.net.HttpURLConnection;
 import java.net.InetSocketAddress;
 import java.net.Socket;
-import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
@@ -68,7 +63,7 @@ final class VestelClient {
             WifiManager wifi = (WifiManager) context.getApplicationContext()
                     .getSystemService(Context.WIFI_SERVICE);
             if (wifi != null) {
-                lock = wifi.createMulticastLock("jvc-remote");
+                lock = wifi.createMulticastLock("umote-discovery");
                 lock.setReferenceCounted(true);
                 lock.acquire();
             }
@@ -133,21 +128,14 @@ final class VestelClient {
             return new DiscoveryResult(host, "http://" + host + ":56791/apps/", null, mac);
         }
         try {
-            HttpURLConnection conn = (HttpURLConnection) new URL(location).openConnection();
-            conn.setConnectTimeout(2200);
-            conn.setReadTimeout(2200);
-            conn.setRequestMethod("GET");
-            int code = conn.getResponseCode();
-            String appUrl = conn.getHeaderField("Application-URL");
+            LanHttp.Response response = LanHttp.get(location);
+            String appUrl = response.header("Application-URL");
             String name = null;
-            if (code == 200) {
-                byte[] data = readAll(conn.getInputStream(), 8192);
-                name = extractXmlTag(new String(data, StandardCharsets.UTF_8), "friendlyName");
-                if (name == null) {
-                    name = extractXmlTag(new String(data, StandardCharsets.UTF_8), "modelName");
-                }
+            if (response.code == 200) {
+                String xml = response.bodyText();
+                name = extractXmlTag(xml, "friendlyName");
+                if (name == null) name = extractXmlTag(xml, "modelName");
             }
-            conn.disconnect();
             if (appUrl == null || appUrl.isEmpty()) {
                 appUrl = "http://" + host + ":56791/apps/";
             }
@@ -186,26 +174,7 @@ final class VestelClient {
 
     private static int post(String urlString, String body, String contentType) {
         try {
-            URL url = new URL(urlString);
-            HttpURLConnection conn = (HttpURLConnection) url.openConnection();
-            conn.setRequestMethod("POST");
-            conn.setConnectTimeout(2200);
-            conn.setReadTimeout(2500);
-            conn.setDoOutput(true);
-            conn.setRequestProperty("Content-Type", contentType);
-            byte[] data = body.getBytes(StandardCharsets.UTF_8);
-            conn.setFixedLengthStreamingMode(data.length);
-            OutputStream out = conn.getOutputStream();
-            out.write(data);
-            out.flush();
-            out.close();
-            int code = conn.getResponseCode();
-            // drain to free sockets
-            try {
-                readAll(conn.getInputStream(), 512);
-            } catch (Exception ignored) { }
-            conn.disconnect();
-            return code;
+            return LanHttp.post(urlString, body.getBytes(StandardCharsets.UTF_8), contentType).code;
         } catch (Exception e) {
             return -1;
         }
@@ -265,21 +234,5 @@ final class VestelClient {
         }
         String value = xml.substring(tagEnd + 1, close).trim();
         return value.isEmpty() ? null : value;
-    }
-
-    private static byte[] readAll(InputStream in, int maxBytes) {
-        try {
-            ByteArrayOutputStream out = new ByteArrayOutputStream();
-            byte[] buf = new byte[1024];
-            int total = 0;
-            int n;
-            while ((n = in.read(buf)) != -1 && total < maxBytes) {
-                out.write(buf, 0, n);
-                total += n;
-            }
-            return out.toByteArray();
-        } catch (Exception e) {
-            return new byte[0];
-        }
     }
 }

@@ -1,5 +1,60 @@
 # Changelog
 
+## 2.1.0 — version code 8
+
+### Added
+
+- **First-run welcome screen**: FIND MY TV or USE INFRARED, with a plain-language
+  explanation that compatible TVs can be discovered automatically and that no
+  account, sign-in, API key or cloud service is involved. Phones without an IR
+  emitter get an explicit "no infrared transmitter" path.
+- **Roku support**: SSDP `roku:ecp` discovery, verified with
+  `/query/device-info`, and key/text control through Roku's External Control
+  Protocol on port 8060. App shortcuts and unsupported keys stay disabled
+  instead of guessing channel IDs.
+- **Saved device library**: TV name, room, connection kind, host and IR profile
+  are stored per device in app-private storage. Add, rename, set room,
+  reconnect and forget without a second TV overwriting the first.
+- **Friendly discovery fallback**: "We couldn't find your TV." offers scan
+  again, infrared, manual IP and troubleshooting.
+- `tools/audit_universal_db.py`, an independent catalogue validator run by CI.
+  The generator now records the upstream commit in every remote's provenance,
+  supports `--verify-commit`, atomic writes and `--check` reproducibility.
+- Local HTTP tests covering status/headers, chunked responses, POST bodies and
+  scheme refusal.
+
+### Security and platform
+
+- **Removed the trust-all TLS manager.** Android TV server certificates are
+  pinned by SHA-256 on first connection; a later mismatch fails closed and tells
+  the user to forget and re-pair. Pairing deliberately replaces the pin.
+- Platform cleartext HTTP is disabled with a network-security config. TV HTTP
+  requests use `LanHttp`, a bounded local HTTP/1.1 client that does not follow
+  redirects; no general cleartext stack remains.
+- `allowBackup` is off so the paired-TV pin and device library are not copied
+  into cloud backups.
+- Android 17's `ACCESS_LOCAL_NETWORK` permission is declared and requested at
+  use time on API 37+, while the current release keeps target API 34 and
+  Android 7+ support.
+- CI now runs Android lint with `abortOnError true`, runs the catalogue audit,
+  builds a real release APK when signing secrets exist, verifies its signature,
+  and refuses to publish a debug-signed APK.
+
+### Changed
+
+- Version 2.1.0 / code 8.
+- JVC / Vestel discovery results and diagnostics describe the DIAL control path
+  instead of only "Smart TV".
+- Device names and control methods are shown in the discovery list.
+
+### Unchanged safety rules
+
+- Automatic IR search sends **Volume Up only** and never Power.
+- Only curated JVC maps with a sourced Volume Up command are searchable;
+  community maps are selectable but never auto-probed.
+- Unmapped keys are disabled, not guessed.
+- No physical TV verification is claimed.
+
 ## 2.0.0 — version code 7
 
 ### Added

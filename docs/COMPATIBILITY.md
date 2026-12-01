@@ -31,6 +31,29 @@ command and carrier; the picker marks these maps “mixed protocols”. Raw-only
 keys replay the recorded timings with their recorded carrier (38,000 Hz in the
 corpus, with one 36,700 Hz file).
 
+## Network control
+
+Network control is separate from IR. A family is listed only when U-Mote has a
+concrete discovery signal and a command path it can send; an SSDP/DIAL reply on
+its own is not enough.
+
+| Family | Discovery signal | Command path | Evidence state | Physical test |
+|---|---|---|---|---|
+| Android TV / Google TV | mDNS `_androidtvremote2._tcp` | Android TV Remote v2, TLS 6466/6467, six-digit pairing code | protocol implemented; pairing and TLS pinning code-reviewed; JVM tests cover pairing message fields | None recorded |
+| Roku | SSDP `roku:ecp` reply, then `/query/device-info` with model name | Roku ECP HTTP 8060: `/keypress/{key}`, `/keypress/Lit_{char}` | ECP paths implemented and covered by local HTTP tests; real-device behaviour unverified | None recorded |
+| JVC / Vestel Smart TV | SSDP DIAL description with `Application-URL` | DIAL launch plus `vr/remote` XML key POST | implemented from the Vestel SmartCenter protocol; unverified on every JVC model | None recorded |
+| Other brands | may answer SSDP/DIAL | no implemented controller | **not listed as supported** | Not applicable |
+
+Requirements shown to the user: keep the phone and TV on the same normal Wi-Fi
+network, accept Android TV's pairing code, enable Roku's *Control by mobile apps*,
+and enable the JVC/Vestel mobile-app setting. Discovery does not send Power,
+does not run destructive commands and does not write to the TV.
+
+Android TV certificates are pinned on first connection. A TV reset creates a new
+certificate, which U-Mote refuses until the user forgets the TV and pairs again;
+that is deliberate. The pin and device library are app-private and excluded from
+backup.
+
 ## Curated JVC maps
 
 | Profile | Exact evidence scope | State in this app | Physical TV |

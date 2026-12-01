@@ -219,7 +219,22 @@ def main():
     ap.add_argument("--irdb", required=True, help="path to a Flipper-IRDB checkout")
     ap.add_argument("--out", required=True)
     ap.add_argument("--commit", default=DEFAULT_COMMIT)
+    ap.add_argument("--verify-commit", action="store_true",
+                    help="fail unless the checkout's git HEAD matches --commit")
+    ap.add_argument("--check", action="store_true",
+                    help="do not write; fail if --out differs from freshly generated output")
     args = ap.parse_args()
+
+    if args.verify_commit:
+        import subprocess
+        try:
+            head = subprocess.check_output(
+                ["git", "-C", args.irdb, "rev-parse", "HEAD"], text=True).strip()
+        except (OSError, subprocess.CalledProcessError) as exc:
+            sys.exit("Cannot verify upstream commit: %s" % exc)
+        if head != args.commit:
+            sys.exit("Upstream commit mismatch: checkout is %s, expected %s"
+                     % (head, args.commit))
 
     tv_root = os.path.join(args.irdb, "TVs")
     files = sorted(glob.glob(os.path.join(tv_root, "**", "*.ir"), recursive=True))
@@ -240,7 +255,7 @@ def main():
         model = os.path.splitext(parts[2])[0].replace("_", " ").strip()
         brands.add(brand)
         remote_id = "%s-%s-%03d" % (slug(brand), slug(model), index)
-        source = "Flipper-IRDB CC0, %s @ %s" % (rel, args.commit[:12])
+        source = "Flipper-IRDB CC0-1.0, %s @ %s" % (rel, args.commit[:12])
 
         keys = []
         used_actions = set()
@@ -280,7 +295,7 @@ def main():
             skipped["empty remotes"] += 1
             continue
 
-        rows.append(("R", remote_id, brand, model, model, rel, str(len(keys))))
+        rows.append(("R", remote_id, brand, model, model, source, str(len(keys))))
         for key in keys:
             action, label, protocol, address, command, frequency, timings = key
             raw = ",".join(str(x) for x in timings) if timings else "0"
@@ -288,22 +303,47 @@ def main():
                          "%08X" % address, "%08X" % command, str(frequency), raw))
             stats[protocol] += 1
 
+    lines = []
+    lines.append("# U-Mote universal IR database\n")
+    lines.append("# Source: Flipper-IRDB (CC0-1.0), commit %s\n" % args.commit)
+    lines.append("# TV files: %d, brands: %d, remotes: %d\n" % (len(files), len(brands), sum(1 for r in rows if r[0] == "R")))
+    lines.append("# Columns R: R id brand model label source keycount\n")
+    lines.append("# Columns K: K id action label protocol address command frequency raw\n")
+    for row in rows:
+        lines.append("\t".join(row) + "\n")
+    text = "".join(lines)
+
+    if args.check:
+        try:
+            with open(args.out, encoding="utf-8", newline="") as current:
+                existing = current.read()
+        except OSError as exc:
+            sys.exit("Cannot read %s: %s" % (args.out, exc))
+        if existing != text:
+            import difflib
+            diff = list(difflib.unified_diff(
+                existing.splitlines(), text.splitlines(),
+                fromfile=args.out, tofile="freshly generated", n=1))
+            print("\n".join(diff[:40]))
+            print("Catalogue is not reproducible from this source.", file=sys.stderr)
+            return 1
+        print("catalogue matches source (%d remotes, %d keys)"
+              % (sum(1 for r in rows if r[0] == "R"), sum(stats.values())))
+        return 0
+
     os.makedirs(os.path.dirname(os.path.abspath(args.out)), exist_ok=True)
-    with open(args.out, "w", encoding="utf-8", newline="\n") as out:
-        out.write("# U-Mote universal IR database\n")
-        out.write("# Source: Flipper-IRDB (CC0-1.0), commit %s\n" % args.commit)
-        out.write("# TV files: %d, brands: %d, remotes: %d\n" % (len(files), len(brands), sum(1 for r in rows if r[0] == "R")))
-        out.write("# Columns R: R id brand model label source keycount\n")
-        out.write("# Columns K: K id action label protocol address command frequency raw\n")
-        for row in rows:
-            out.write("\t".join(row) + "\n")
+    temp = args.out + ".tmp"
+    with open(temp, "w", encoding="utf-8", newline="\n") as out:
+        out.write(text)
+    os.replace(temp, args.out)
 
     print("wrote %s" % args.out)
     print("files=%d brands=%d remotes=%d keys=%d" %
           (len(files), len(brands), sum(1 for r in rows if r[0] == "R"), sum(stats.values())))
     print("protocols:", dict(stats.most_common()))
     print("skipped:", dict(skipped.most_common()))
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

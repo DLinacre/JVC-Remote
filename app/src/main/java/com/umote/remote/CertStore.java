@@ -1,6 +1,7 @@
 package com.umote.remote;
 
 import android.content.Context;
+import android.content.SharedPreferences;
 import android.util.Base64;
 
 import org.bouncycastle.asn1.x500.X500Name;
@@ -22,13 +23,16 @@ import java.security.KeyFactory;
 import java.security.KeyPair;
 import java.security.KeyPairGenerator;
 import java.security.KeyStore;
+import java.security.MessageDigest;
 import java.security.PrivateKey;
 import java.security.SecureRandom;
 import java.security.Security;
+import java.security.cert.CertificateException;
 import java.security.cert.CertificateFactory;
 import java.security.cert.X509Certificate;
 import java.security.spec.PKCS8EncodedKeySpec;
 import java.util.Date;
+import java.util.Locale;
 
 import javax.net.ssl.KeyManagerFactory;
 import javax.net.ssl.SSLContext;
@@ -44,10 +48,12 @@ final class CertStore {
 
     private static final String CERT_FILE = "atv_client.crt";
     private static final String KEY_FILE = "atv_client.key";
-    private static final String KEYSTORE_PASSWORD = "jvc-remote";
+    private static final String KEYSTORE_PASSWORD = "umote-pairing";
+    private static final String PIN_PREFS = "umote_tls_pins";
 
     private final File certFile;
     private final File keyFile;
+    private final SharedPreferences pins;
 
     private volatile X509Certificate certificate;
     private volatile PrivateKey privateKey;
@@ -56,6 +62,7 @@ final class CertStore {
         File dir = context.getFilesDir();
         certFile = new File(dir, CERT_FILE);
         keyFile = new File(dir, KEY_FILE);
+        pins = context.getApplicationContext().getSharedPreferences(PIN_PREFS, Context.MODE_PRIVATE);
         if (Security.getProvider(BouncyCastleProvider.PROVIDER_NAME) == null) {
             Security.addProvider(new BouncyCastleProvider());
         }
@@ -96,8 +103,47 @@ final class CertStore {
         return ((java.security.interfaces.RSAPublicKey) cert.getPublicKey()).getPublicExponent();
     }
 
-    /** SSLContext presenting our client certificate and trusting all server certificates. */
-    SSLContext createSslContext() throws Exception {
+    /**
+     * SHA-256 of the peer certificate, lower-case hex. This is the pin used for
+     * the TV. Android TV presents a self-signed certificate, so the certificate
+     * itself is the identity: a changed certificate must never be accepted
+     * silently after the first successful connection.
+     */
+    static String fingerprint(X509Certificate cert) throws Exception {
+        byte[] digest = MessageDigest.getInstance("SHA-256").digest(cert.getEncoded());
+        StringBuilder hex = new StringBuilder(digest.length * 2);
+        for (byte b : digest) hex.append(String.format(Locale.US, "%02x", b));
+        return hex.toString();
+    }
+
+    String pinnedFingerprint(String host) {
+        return pins.getString(pinKey(host), null);
+    }
+
+    void pin(String host, String fingerprint) {
+        if (host == null || fingerprint == null || fingerprint.isEmpty()) return;
+        pins.edit().putString(pinKey(host), fingerprint).apply();
+    }
+
+    void clearPin(String host) {
+        if (host == null) return;
+        pins.edit().remove(pinKey(host)).apply();
+    }
+
+    private static String pinKey(String host) {
+        return host == null ? "" : host.trim().toLowerCase(Locale.US);
+    }
+
+    /**
+     * SSLContext presenting our client certificate and enforcing a pinned peer
+     * certificate for {@code host}.
+     *
+     * The first connection is trust-on-first-use: the certificate fingerprint is
+     * remembered. Every later connection must match exactly. {@code replacePin}
+     * is used only for an explicit pairing request, which is how the user
+     * recovers from a TV reset without weakening normal connections.
+     */
+    SSLContext createSslContext(String host, boolean replacePin) throws Exception {
         ensure();
 
         KeyStore ks = KeyStore.getInstance("PKCS12");
@@ -109,12 +155,40 @@ final class CertStore {
                 KeyManagerFactory.getDefaultAlgorithm());
         kmf.init(ks, KEYSTORE_PASSWORD.toCharArray());
 
-        TrustManager trustAll = new X509TrustManager() {
+        X509TrustManager pinned = new X509TrustManager() {
             @Override
-            public void checkClientTrusted(X509Certificate[] chain, String authType) { }
+            public void checkClientTrusted(X509Certificate[] chain, String authType)
+                    throws CertificateException {
+                throw new CertificateException("Client certificates are not accepted");
+            }
 
             @Override
-            public void checkServerTrusted(X509Certificate[] chain, String authType) { }
+            public void checkServerTrusted(X509Certificate[] chain, String authType)
+                    throws CertificateException {
+                if (chain == null || chain.length == 0) {
+                    throw new CertificateException("TV did not present a certificate");
+                }
+                String actual;
+                try {
+                    actual = fingerprint(chain[0]);
+                } catch (Exception e) {
+                    throw new CertificateException("Could not read TV certificate", e);
+                }
+                String expected = pinnedFingerprint(host);
+                if (expected == null) {
+                    // First contact: remember it, then require this exact cert.
+                    pin(host, actual);
+                    return;
+                }
+                if (replacePin) {
+                    pin(host, actual);
+                    return;
+                }
+                if (!expected.equalsIgnoreCase(actual)) {
+                    throw new CertificateException(
+                            "TV certificate changed. Forget the TV and pair again.");
+                }
+            }
 
             @Override
             public X509Certificate[] getAcceptedIssuers() {
@@ -123,7 +197,7 @@ final class CertStore {
         };
 
         SSLContext ssl = SSLContext.getInstance("TLS");
-        ssl.init(kmf.getKeyManagers(), new TrustManager[]{trustAll}, null);
+        ssl.init(kmf.getKeyManagers(), new TrustManager[]{pinned}, null);
         return ssl;
     }
 

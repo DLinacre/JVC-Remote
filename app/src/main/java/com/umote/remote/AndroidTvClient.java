@@ -109,7 +109,7 @@ final class AndroidTvClient {
     private void doConnect() {
         closeRemoteSocket();
         try {
-            SSLSocketFactory factory = certStore.createSslContext().getSocketFactory();
+            SSLSocketFactory factory = certStore.createSslContext(host, false).getSocketFactory();
             SSLSocket s = (SSLSocket) factory.createSocket();
             s.setEnabledProtocols(new String[]{"TLSv1.2", "TLSv1.3"});
             s.setEnabledCipherSuites(s.getSupportedCipherSuites());
@@ -451,6 +451,11 @@ final class AndroidTvClient {
         }
     }
 
+    /** Remove the pinned certificate for a TV after the user taps FORGET. */
+    void clearPin(String targetHost) {
+        certStore.clearPin(targetHost);
+    }
+
     // ================= pairing =================
 
     void startPairing(String host, String clientName) {
@@ -463,7 +468,7 @@ final class AndroidTvClient {
         closePairingSocket();
         pairingInProgress = false;
         try {
-            SSLSocketFactory factory = certStore.createSslContext().getSocketFactory();
+            SSLSocketFactory factory = certStore.createSslContext(host, true).getSocketFactory();
             SSLSocket s = (SSLSocket) factory.createSocket();
             s.setEnabledProtocols(new String[]{"TLSv1.2", "TLSv1.3"});
             s.connect(new InetSocketAddress(host, PAIR_PORT), 5000);

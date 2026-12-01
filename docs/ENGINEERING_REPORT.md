@@ -73,7 +73,7 @@ selectable, and are never searchable because they have no
   marker.
 - Netflix/YouTube use an IR app key when the selected map has one; Wi-Fi app
   launching remains available on linked Android TV devices.
-- App name U-Mote, application ID `com.umote.remote`, version 2.0.0/code 7.
+- App name U-Mote, application ID `com.umote.remote`, version 2.1.0/code 8.
 - Updater, APK asset, release workflow, site and documentation use the new
   brand and `U-Mote.apk` asset name. The GitHub repository rename is pending
   because the automation token lacks repository-admin permission; existing
@@ -81,7 +81,28 @@ selectable, and are never searchable because they have no
 
 ### Regression coverage
 
-The JVM suite contains **92 tests**, including:
+### Network and security (2.1.0)
+
+- `CertStore` no longer installs a trust-all `X509TrustManager`. The peer
+  certificate is hashed (SHA-256) and pinned per TV host on first contact;
+  subsequent connections must match, and explicit pairing replaces the pin.
+  A mismatch fails with a Forget/re-pair instruction rather than silently
+  trusting a new certificate.
+- Platform cleartext traffic is disabled in `network_security_config.xml`.
+  Vestel DIAL and Roku ECP use `LanHttp`, a bounded HTTP/1.1 socket client that
+  refuses non-HTTP schemes, does not follow redirects, caps responses and is
+  covered by JVM tests. HTTPS update checks continue through the platform stack.
+- `allowBackup` is false; the pin and device library are private app data.
+- Discovery adds Roku ECP and keeps only families with a real controller.
+  It is read-only: SSDP/mDNS probes and `/query/device-info`.
+- `ACCESS_LOCAL_NETWORK` is declared and requested at use time on API 37+, but
+  the app still targets API 34 and supports Android 7+. Raising the target needs
+  a newer Android Gradle Plugin and a device/emulator test pass; it is not
+  claimed here.
+
+### Regression coverage
+
+The JVM suite contains **96 tests**, including:
 
 - all fifteen encoder reference fixtures;
 - loading all 397 universal maps and encoding all 10,865 keys, with pattern and
@@ -89,6 +110,7 @@ The JVM suite contains **92 tests**, including:
 - per-key protocol lookup on a mixed NEC/SIRC20 map;
 - raw playback identity;
 - community maps proved selectable but not searchable;
+- local HTTP status/header/chunked/POST/scheme tests;
 - all previous JVC capture, LIRC fact-table, framing, addressing, search-safety
   and version-lockstep tests.
 

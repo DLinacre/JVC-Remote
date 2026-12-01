@@ -5,8 +5,10 @@ import android.app.AlertDialog;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
 import android.graphics.Color;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -48,6 +50,7 @@ import java.util.concurrent.Executors;
  * off, needs no WiFi and no internet, and is the default on first launch
  * (phones with an IR blaster). WiFi is an optional, fully independent second
  * path — use either one, or both:
+ *  - Roku players via the External Control Protocol (ECP)
  *  - TVs with a compatible Vestel SmartCenter/DIAL implementation
  *  - Android TV / Google TV models via Android TV Remote v2
  *
@@ -64,8 +67,9 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
 
     private static final String PREFS = "umote";
     private static final String KEY_HOST = "host";
-    private static final String KEY_KIND = "kind";     // "vestel" | "atv"
+    private static final String KEY_KIND = "kind";     // "vestel" | "atv" | "roku"
     private static final String KEY_NAME = "name";
+    private static final String KEY_ACTIVE_DEVICE = "active_device_id";
     private static final String KEY_MAC = "mac";
     private static final String KEY_VOL = "vol";
     private static final String KEY_IR_PROFILE = "ir_profile";       // legacy (int index), migrated on first launch
@@ -104,8 +108,13 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
     private SharedPreferences prefs;
     private AndroidTvClient atvClient;
     private VestelClient vestelClient;
+    private RokuClient rokuClient;
+    private DeviceStore deviceStore;
+    private String activeDeviceId;
     private IrTransmitter irTx;
-    private volatile String connectedKind = null;   // null | "vestel" | "atv"
+    private volatile String connectedKind = null;   // null | "vestel" | "atv" | "roku"
+    private static final int REQUEST_LOCAL_NETWORK = 407;
+    private Runnable pendingNetworkAction;
     private volatile String connectedHost = null;
     private String pendingPairingHost = null;
     private AlertDialog pairingDialog;
@@ -132,6 +141,8 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
 
         atvClient = new AndroidTvClient(this, this);
         irTx = new IrTransmitter(this);
+        deviceStore = new DeviceStore(this);
+        activeDeviceId = prefs.getString(KEY_ACTIVE_DEVICE, null);
         loadUniversalDatabase();
         migrateLegacyIrProfile();
 
@@ -241,6 +252,7 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
         findViewById(R.id.btnMoreKeys).setOnClickListener(v -> showMoreKeys());
         findViewById(R.id.btnTestVolume).setOnClickListener(v -> testCurrentVolume());
         findViewById(R.id.btnAbout).setOnClickListener(v -> showAbout());
+        findViewById(R.id.btnDevices).setOnClickListener(v -> showDevices());
         btnMode.setOnClickListener(v -> cycleModeTapped());
         findViewById(R.id.btnDiagnostics).setOnClickListener(v -> showDiagnostics());
     }
@@ -262,7 +274,7 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
             Toast.makeText(this, "Enter your TV's IP address first (or tap SCAN)", Toast.LENGTH_LONG).show();
             return;
         }
-        connectTo(host, null, false);
+        withLocalNetworkAccess(() -> connectTo(host, null, false));
     }
 
     private void connectTo(String host, String kindHint, boolean silent) {
@@ -283,8 +295,30 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
                 connectedKind = "vestel";
                 connectedHost = host;
                 persistDevice(host, "vestel", prefs.getString(KEY_NAME, null));
-                postStatus("Connected — Smart TV (DIAL) at " + host, COLOR_OK, true,
-                        () -> updateConnectedUi(host, "Smart TV (DIAL)", host));
+                postStatus("Connected — JVC / Vestel Smart TV at " + host, COLOR_OK, true,
+                        () -> {
+                            updateConnectedUi(host, "JVC / Vestel Smart TV", host);
+                            tintDot(COLOR_OK);
+                        });
+            } else if ("roku".equals(resolvedKind)) {
+                RokuClient roku = new RokuClient(host);
+                if (!roku.connect()) {
+                    postStatus("Roku found at " + host + " but ECP did not answer. "
+                            + "Enable Settings → System → Advanced → Control by mobile apps.",
+                            COLOR_BAD, false, null);
+                    return;
+                }
+                rokuClient = roku;
+                connectedKind = "roku";
+                connectedHost = host;
+                persistDevice(host, "roku", roku.getDeviceName());
+                String label = roku.getDeviceName() != null ? roku.getDeviceName() : "Roku";
+                String model = roku.getModelName();
+                String title = model != null ? label + " (" + model + ")" : label;
+                postStatus("Connected — " + title, COLOR_OK, true, () -> {
+                    updateConnectedUi(host, title, host);
+                    tintDot(COLOR_OK);
+                });
             } else { // atv
                 connectedHost = host;
                 connectedKind = "atv";
@@ -294,13 +328,16 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
         });
     }
 
-    /** Probe well-known ports; returns "atv", "vestel" or null. */
+    /** Probe well-known ports; returns "atv", "vestel", "roku" or null. */
     private String detectKind(String host) {
         if (isPortOpen(host, 6466)) {
             return "atv"; // Android TV Remote v2 remote service
         }
         if (isPortOpen(host, 56791) || isPortOpen(host, 56792)) {
             return "vestel"; // Vestel SmartCenter remote service
+        }
+        if (isPortOpen(host, RokuClient.PORT)) {
+            return "roku"; // Roku ECP; verified by connect() before being trusted
         }
         return null;
     }
@@ -321,6 +358,9 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
         if (name != null) {
             editor.putString(KEY_NAME, name);
         }
+        DeviceStore.Entry entry = deviceStore.upsert(host, kind, name, null);
+        activeDeviceId = entry.id;
+        editor.putString(KEY_ACTIVE_DEVICE, entry.id).apply();
         editor.apply();
     }
 
@@ -429,6 +469,9 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
             Integer code = Keys.androidTvCode(action);
             result = code == null ? SendResult.UNSUPPORTED
                     : (atvClient.sendKey(code) ? SendResult.OK : SendResult.FAIL);
+        } else if (useWifi && "roku".equals(connectedKind) && rokuClient != null
+                && rokuClient.isConnected()) {
+            result = rokuClient.sendKey(action) ? SendResult.OK : SendResult.FAIL;
         } else {
             result = sendIr(action);
             viaIr = true;
@@ -460,6 +503,9 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
     }
 
     private boolean sendApp(String app) {
+        if ("roku".equals(connectedKind)) {
+            return false; // app IDs vary by Roku model/region; never guess a channel
+        }
         if ("vestel".equals(connectedKind) && vestelClient != null) {
             return vestelClient.launchApp("netflix".equals(app) ? "Netflix" : "YouTube");
         }
@@ -511,8 +557,17 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
         if (text.isEmpty()) {
             return;
         }
+        if ("roku".equals(connectedKind) && rokuClient != null && rokuClient.isConnected()) {
+            worker.execute(() -> {
+                boolean ok = rokuClient.sendLiteral(text);
+                postStatus(ok ? "✓ Text sent to Roku" : "Text was not accepted by the Roku",
+                        ok ? COLOR_OK : COLOR_BAD, false, null);
+            });
+            input.setText("");
+            return;
+        }
         if (!"atv".equals(connectedKind) || !atvClient.isConnected()) {
-            Toast.makeText(this, "Text input works on Android TV only", Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, "Text input works on Android TV and Roku", Toast.LENGTH_SHORT).show();
             return;
         }
         atvClient.sendText(text);
@@ -523,25 +578,224 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
     // ---------------- scan / pair / wol / forget ----------------
 
     private void scanTapped() {
-        inputIp.clearFocus();
-        Toast.makeText(this, "Scanning your WiFi for a compatible TV…", Toast.LENGTH_SHORT).show();
-        new DiscoveryManager(this).discover(devices -> ui.post(() -> showDevicePicker(devices)));
+        withLocalNetworkAccess(() -> {
+            inputIp.clearFocus();
+            Toast.makeText(this, "Looking for TVs on your WiFi…", Toast.LENGTH_SHORT).show();
+            new DiscoveryManager(this).discover(devices -> ui.post(() -> showDevicePicker(devices)));
+        });
     }
 
-    private void showDevicePicker(List<DiscoveryManager.Device> devices) {
-        if (devices.isEmpty()) {
+    /**
+     * Android 17 (API 37) makes local-network access a runtime permission. The
+     * app targets API 34 today, so this is a no-op on every current release, but
+     * asking at the moment of use keeps discovery working if the target is
+     * raised. There is no prompt on older Android versions.
+     */
+    private void withLocalNetworkAccess(Runnable action) {
+        if (Build.VERSION.SDK_INT < 37) {
+            action.run();
+            return;
+        }
+        String permission = "android.permission.ACCESS_LOCAL_NETWORK";
+        if (checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED) {
+            action.run();
+            return;
+        }
+        pendingNetworkAction = action;
+        requestPermissions(new String[]{permission}, REQUEST_LOCAL_NETWORK);
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int requestCode, String[] permissions,
+                                           int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode != REQUEST_LOCAL_NETWORK) return;
+        Runnable action = pendingNetworkAction;
+        pendingNetworkAction = null;
+        boolean granted = grantResults.length > 0
+                && grantResults[0] == PackageManager.PERMISSION_GRANTED;
+        if (granted && action != null) {
+            action.run();
+            return;
+        }
+        new AlertDialog.Builder(this)
+                .setTitle("Local network access needed")
+                .setMessage("Android needs permission to find TVs on your WiFi. "
+                        + "You can grant it in Settings → Apps → U-Mote → Permissions, "
+                        + "or keep using infrared, which needs no network permission.")
+                .setPositiveButton("Open settings", (d, w) -> {
+                    try {
+                        startActivity(new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                Uri.parse("package:" + getPackageName())));
+                    } catch (Exception ignored) { }
+                })
+                .setNegativeButton("Use infrared", null)
+                .show();
+    }
+
+    /** Saved TVs, names, rooms and remembered IR profiles; no cloud sync. */
+    private void showDevices() {
+        List<DeviceStore.Entry> entries = deviceStore.all();
+        if (entries.isEmpty()) {
             new AlertDialog.Builder(this)
-                    .setTitle("No TVs found")
-                    .setMessage("Make sure your TV is powered on and on the same WiFi network, "
-                            + "then try again.\n\nIf it still doesn't appear, enter the TV's IP "
-                            + "address manually (find it in the TV's Network / About settings).")
-                    .setPositiveButton("OK", null)
+                    .setTitle("No saved TVs yet")
+                    .setMessage("Connect or pair a TV once and it will appear here with its "
+                            + "name, room and code set.")
+                    .setPositiveButton("Find my TV", (d, w) -> scanTapped())
+                    .setNegativeButton("Use infrared", (d, w) -> {
+                        prefs.edit().putString(KEY_MODE, MODE_IR).apply();
+                        updateModeButton();
+                        if (irAvailable()) maybeShowIrSetup(); else showNoIrDialog();
+                    })
                     .show();
             return;
         }
         List<String> labels = new ArrayList<>();
+        for (DeviceStore.Entry e : entries) {
+            String active = e.id.equals(activeDeviceId) ? "● " : "";
+            labels.add(active + e.title() + "\n" + e.subtitle());
+        }
+        ListView list = new ListView(this);
+        list.setAdapter(new ArrayAdapter<>(this, android.R.layout.simple_list_item_1, labels));
+        AlertDialog dialog = new AlertDialog.Builder(this)
+                .setTitle("My devices")
+                .setView(list)
+                .setPositiveButton("Add TV", (d, w) -> scanTapped())
+                .setNeutralButton("Use infrared", (d, w) -> {
+                    prefs.edit().putString(KEY_MODE, MODE_IR).apply();
+                    updateModeButton();
+                    updateIdleHint();
+                })
+                .setNegativeButton("Close", null)
+                .show();
+        list.setOnItemClickListener((parent, view, position, id) -> {
+            DeviceStore.Entry e = entries.get(position);
+            dialog.dismiss();
+            activeDeviceId = e.id;
+            inputIp.setText(e.host);
+            prefs.edit().putString(KEY_ACTIVE_DEVICE, e.id).apply();
+            if (e.irProfileId != null) {
+                prefs.edit().putString(KEY_IR_PROFILE_ID, e.irProfileId).apply();
+            }
+            connectTo(e.host, e.kind, false);
+        });
+        list.setOnItemLongClickListener((parent, view, position, id) -> {
+            DeviceStore.Entry e = entries.get(position);
+            showDeviceActions(dialog, e);
+            return true;
+        });
+    }
+
+    private void showDeviceActions(AlertDialog parent, DeviceStore.Entry entry) {
+        String[] actions = {"Rename TV", "Set room", "Forget this TV"};
+        new AlertDialog.Builder(this)
+                .setTitle(entry.title())
+                .setItems(actions, (d, which) -> {
+                    if (which == 0 || which == 1) {
+                        EditText input = new EditText(this);
+                        input.setSingleLine(true);
+                        input.setText(which == 0 ? entry.name : entry.room);
+                        input.setHint(which == 0 ? "e.g. Living room TV" : "e.g. Lounge");
+                        new AlertDialog.Builder(this)
+                                .setTitle(which == 0 ? "Rename TV" : "Room")
+                                .setView(input)
+                                .setPositiveButton("Save", (bd, bw) -> {
+                                    String value = input.getText().toString().trim();
+                                    if (which == 0) deviceStore.rename(entry.id, value);
+                                    else deviceStore.setRoom(entry.id, value);
+                                    parent.dismiss();
+                                    showDevices();
+                                })
+                                .setNegativeButton("Cancel", null)
+                                .show();
+                        return;
+                    }
+                    new AlertDialog.Builder(this)
+                            .setTitle("Forget " + entry.title() + "?")
+                            .setMessage("This removes the saved TV and its pinned certificate. "
+                                    + "The TV itself is not changed. You can pair it again later.")
+                            .setPositiveButton("Forget", (fd, fw) -> {
+                                deviceStore.remove(entry.id);
+                                atvClient.clearPin(entry.host);
+                                if (entry.id.equals(activeDeviceId)) {
+                                    forgetTapped();
+                                }
+                                parent.dismiss();
+                                showDevices();
+                            })
+                            .setNegativeButton("Cancel", null)
+                            .show();
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
+    }
+
+    /** Friendly fallback that always offers a next step instead of a dead end. */
+    private void showNotFoundDialog() {
+        String[] choices = {
+                "Scan again",
+                "Use infrared instead",
+                "Enter my TV's IP address",
+                "Troubleshooting"
+        };
+        new AlertDialog.Builder(this)
+                .setTitle("We couldn't find your TV.")
+                .setMessage("This doesn't mean your TV is unsupported. Make sure it is switched "
+                        + "on and joined to the same Wi-Fi network as this phone (guest networks "
+                        + "and isolated Wi-Fi often block discovery).")
+                .setItems(choices, (d, which) -> {
+                    switch (which) {
+                        case 0:
+                            scanTapped();
+                            break;
+                        case 1:
+                            prefs.edit().putString(KEY_MODE, MODE_IR).apply();
+                            updateModeButton();
+                            if (irAvailable()) {
+                                maybeShowIrSetup();
+                            } else {
+                                showNoIrDialog();
+                            }
+                            break;
+                        case 2:
+                            inputIp.requestFocus();
+                            Toast.makeText(this, "Find the address in the TV's Network settings",
+                                    Toast.LENGTH_LONG).show();
+                            break;
+                        default:
+                            showTroubleshootingDialog();
+                    }
+                })
+                .setNegativeButton("Close", null)
+                .show();
+    }
+
+    private void showTroubleshootingDialog() {
+        new AlertDialog.Builder(this)
+                .setTitle("Troubleshooting")
+                .setMessage("1. Put the phone and TV on the same normal Wi-Fi network.\n\n"
+                        + "2. Android TV / Google TV: keep the TV awake and accept the pairing "
+                        + "code when it appears.\n\n"
+                        + "3. Roku: Settings → System → Advanced → Control by mobile apps must "
+                        + "allow network access.\n\n"
+                        + "4. JVC / Vestel: enable the TV's mobile-app / remote control setting.\n\n"
+                        + "5. Some routers block multicast discovery. Enter the TV's IP address "
+                        + "manually instead — the address is in the TV's Network / About screen.\n\n"
+                        + "6. If the TV has no network control, use infrared on a phone with an "
+                        + "IR blaster.")
+                .setPositiveButton("Try scan again", (d, w) -> scanTapped())
+                .setNegativeButton("Close", null)
+                .show();
+    }
+
+    private void showDevicePicker(List<DiscoveryManager.Device> devices) {
+        if (devices.isEmpty()) {
+            showNotFoundDialog();
+            return;
+        }
+        List<String> labels = new ArrayList<>();
         for (DiscoveryManager.Device d : devices) {
-            labels.add(d.displayName() + "  —  " + d.kindLabel() + "  (" + d.host + ")");
+            labels.add(d.detailLine());
         }
         ListView list = new ListView(this);
         list.setAdapter(new ArrayAdapter<>(this, android.R.layout.simple_list_item_1, labels));
@@ -561,10 +815,11 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
             if (d.name != null) {
                 prefs.edit().putString(KEY_NAME, d.name).apply();
             }
-            prefs.edit().putString(KEY_KIND, "androidtv".equals(d.kind) ? "atv" : "vestel").apply();
+            String kind = "androidtv".equals(d.kind) ? "atv" : d.kind;
+            prefs.edit().putString(KEY_KIND, kind).apply();
             inputIp.setText(d.host);
             dialog.dismiss();
-            connectTo(d.host, "androidtv".equals(d.kind) ? "atv" : "vestel", false);
+            connectTo(d.host, kind, false);
         });
     }
 
@@ -647,11 +902,23 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
     }
 
     private void forgetTapped() {
+        String oldHost = connectedHost;
         vestelClient = null;
+        rokuClient = null;
         connectedKind = null;
         connectedHost = null;
         atvClient.disconnect();
-        prefs.edit().remove(KEY_HOST).remove(KEY_KIND).remove(KEY_NAME).apply();
+        if (oldHost != null) {
+            // Forgetting a TV also forgets its pinned certificate, so a replacement
+            // TV at the same address is not locked out by the old pin.
+            atvClient.clearPin(oldHost);
+        }
+        if (activeDeviceId != null) {
+            deviceStore.remove(activeDeviceId);
+            activeDeviceId = null;
+        }
+        prefs.edit().remove(KEY_HOST).remove(KEY_KIND).remove(KEY_NAME)
+                .remove(KEY_ACTIVE_DEVICE).apply();
         deviceLine1.setText("No TV connected");
         deviceLine2.setText("Tap SCAN or enter your TV's IP");
         updateIdleHint();
@@ -684,7 +951,8 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
             if (wifiModeWithoutLink) {
                 supported = false; // nothing can be sent until SCAN/LINK succeeds
             } else if (appShortcut) {
-                supported = wifiUp; // IR cannot launch apps
+                // IR cannot launch apps, and Roku channel IDs are model/region-specific.
+                supported = wifiUp && ("atv".equals(connectedKind) || "vestel".equals(connectedKind));
             } else if (irRoute) {
                 supported = irAvailable() && profile.supports(action);
             } else {
@@ -710,12 +978,18 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
         if ("atv".equals(connectedKind) && atvClient.isConnected()) {
             return Keys.androidTvCode(action) != null;
         }
+        if ("roku".equals(connectedKind) && rokuClient != null && rokuClient.isConnected()) {
+            return rokuClient.supports(action);
+        }
         return false;
     }
 
     private boolean isWifiActive() {
         if ("vestel".equals(connectedKind) && vestelClient != null) {
             return true;
+        }
+        if ("roku".equals(connectedKind) && rokuClient != null) {
+            return rokuClient.isConnected();
         }
         return "atv".equals(connectedKind) && atvClient.isConnected();
     }
@@ -744,6 +1018,7 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
     /** Persist the selected IR profile id and refresh dependent UI. */
     private void saveIrProfile(String profileId) {
         prefs.edit().putString(KEY_IR_PROFILE_ID, profileId).apply();
+        if (activeDeviceId != null) deviceStore.setIrProfile(activeDeviceId, profileId);
         refreshIrKeyAvailability();
     }
 
@@ -951,16 +1226,60 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
         if (prefs.getBoolean(KEY_FIRST_RUN_DONE, false) || isFinishing()) {
             return;
         }
+        showWelcomeDialog();
+    }
+
+    /**
+     * The first screen is a choice, not a dashboard: find the TV on Wi-Fi or use
+     * infrared. Both paths stay available afterwards from the main screen.
+     */
+    private void showWelcomeDialog() {
+        View content = getLayoutInflater().inflate(R.layout.dialog_welcome, null, false);
+        final AlertDialog dialog = new AlertDialog.Builder(this)
+                .setView(content)
+                .setCancelable(false)
+                .create();
+        content.findViewById(R.id.welcomeFindTv).setOnClickListener(v -> {
+            markFirstRunDone();
+            dialog.dismiss();
+            scanTapped();
+        });
+        content.findViewById(R.id.welcomeUseIr).setOnClickListener(v -> {
+            markFirstRunDone();
+            dialog.dismiss();
+            prefs.edit().putString(KEY_MODE, MODE_IR).apply();
+            updateModeButton();
+            if (!irAvailable()) {
+                showNoIrDialog();
+            } else {
+                maybeShowIrSetup();
+            }
+        });
+        content.findViewById(R.id.welcomeSkip).setOnClickListener(v -> {
+            markFirstRunDone();
+            dialog.dismiss();
+            Toast.makeText(this, "You can tap FIND MY TV or REMOTES at any time",
+                    Toast.LENGTH_LONG).show();
+        });
+        dialog.show();
+    }
+
+    /** Explicit, non-scary path for phones that genuinely have no IR emitter. */
+    private void showNoIrDialog() {
+        new AlertDialog.Builder(this)
+                .setTitle("No infrared transmitter")
+                .setMessage("Your phone doesn't have a built-in infrared transmitter, so it "
+                        + "can't send IR. That's normal on most recent phones.\n\n"
+                        + "Wi-Fi control still works for Android TV / Google TV, Roku and "
+                        + "JVC / Vestel sets that are on the same network.")
+                .setPositiveButton("Find my TV", (d, w) -> scanTapped())
+                .setNegativeButton("Not now", null)
+                .show();
+    }
+
+    private void maybeShowIrSetup() {
         if (!irAvailable()) {
-            new AlertDialog.Builder(this)
-                    .setTitle("IR not available on this phone")
-                    .setMessage("Infrared isn't usable on this device, so IR control can't be set up.\n\n"
-                            + irTx.capabilities().report()
-                            + "\nWiFi still works: tap SCAN to find your TV on the network. "
-                            + "IR setup would need a phone with an IR blaster.")
-                    .setPositiveButton("OK", (d, w) -> markFirstRunDone())
-                    .setOnCancelListener(d -> { /* leave the flag unset — ask again next launch */ })
-                    .show();
+            showNoIrDialog();
             return;
         }
         IrProfile p = currentIrProfile();
