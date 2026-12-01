@@ -1,5 +1,29 @@
 # Changelog
 
+## 2.3.3 — version code 14
+
+### Added & Improved
+
+- **Guided Startup Setup Wizard (`dialog_welcome.xml`, `MainActivity`).**
+  Automatically launches on startup whenever no TV is configured yet (and can
+  be re-opened at any time by tapping the Hero Status Card, `IR SETUP`, or
+  `DEVICES`). Live-checks your phone's IR blaster and Wi-Fi status, and walks
+  you through:
+  - **Option 1 — Wi-Fi Smart TV Discovery**: Live progress scanner across SSDP,
+    mDNS, and the `/24` local subnet, plus a dedicated **Connect by IP Address**
+    modal (`showManualIpDialog`) with pre-filled local subnet prefix and optional
+    TV brand/protocol selector.
+  - **Option 2 — Infrared (No Wi-Fi Needed)**: Includes 1-tap quick-pick brand
+    chips (`Samsung`, `LG`, `Sony`, `JVC`, `Bush`, `Panasonic`, `Philips`,
+    `Hisense`, `TCL`, `Toshiba`, `Hitachi`, `Sky`) that jump straight into that
+    brand's remote maps and safe `VOLUME +` verification.
+- **Full-Opacity Responsive Remote Keys & Ripple Drawables (`btn_*.xml`, `MainActivity`).**
+  Keeps all remote buttons crisp at `100%` opacity before setup (opening the
+  Guided Setup Wizard if tapped before a TV is configured), upgrades all button
+  drawables to smooth `<ripple>` feedback with subtle borders, and styles all
+  dialogs (`Find my TV`, `Choose your TV`, `My TVs & Remotes`, `More keys`) with
+  the rounded dark `@drawable/bg_dialog_surface` frame.
+
 ## 2.3.2 — version code 13
 
 ### Fixed

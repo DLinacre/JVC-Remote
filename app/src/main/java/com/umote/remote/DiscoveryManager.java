@@ -266,4 +266,24 @@ final class DiscoveryManager {
         String name = raw.replace('_', ' ').trim();
         return name.isEmpty() ? null : name;
     }
+
+    static List<String> localIpv4Addresses() {
+        List<String> out = new ArrayList<>();
+        try {
+            java.util.Enumeration<java.net.NetworkInterface> nifs =
+                    java.net.NetworkInterface.getNetworkInterfaces();
+            while (nifs != null && nifs.hasMoreElements()) {
+                java.net.NetworkInterface nif = nifs.nextElement();
+                if (!nif.isUp() || nif.isLoopback()) continue;
+                java.util.Enumeration<java.net.InetAddress> addrs = nif.getInetAddresses();
+                while (addrs.hasMoreElements()) {
+                    java.net.InetAddress a = addrs.nextElement();
+                    if (a instanceof java.net.Inet4Address && a.isSiteLocalAddress()) {
+                        out.add(a.getHostAddress());
+                    }
+                }
+            }
+        } catch (Exception ignored) { }
+        return out;
+    }
 }
