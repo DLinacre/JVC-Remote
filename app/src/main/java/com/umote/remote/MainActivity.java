@@ -188,7 +188,12 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
         String savedHost = prefs.getString(KEY_HOST, null);
         if (savedHost != null) {
             inputIp.setText(savedHost);
-            connectTo(savedHost, prefs.getString(KEY_KIND, null), true);
+            // Network access may have been revoked since the last launch.
+            if (hasLocalNetworkAccess()) {
+                connectTo(savedHost, prefs.getString(KEY_KIND, null), true);
+            } else {
+                updateIdleHint();
+            }
         } else {
             updateIdleHint();
         }
@@ -277,7 +282,19 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
         withLocalNetworkAccess(() -> connectTo(host, null, false));
     }
 
-    private void connectTo(String host, String kindHint, boolean silent) {
+    private void connectTo(String rawHost, String kindHint, boolean silent) {
+        if (!hasLocalNetworkAccess()) {
+            postStatus("Grant local network access to reach a TV over WiFi",
+                    COLOR_BAD, false, null);
+            return;
+        }
+        String cleanHost = normaliseManualHost(rawHost);
+        if (cleanHost == null) {
+            postStatus("Enter the TV's private IP address, e.g. 192.168.1.50",
+                    COLOR_BAD, false, null);
+            return;
+        }
+        final String host = cleanHost;
         setStatus("Connecting to " + host + "…", COLOR_BUSY, true);
         worker.execute(() -> {
             if (fireTvClient != null && !host.equals(connectedHost)) {
@@ -367,7 +384,22 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
         return null;
     }
 
+    /** Only a bare private/link-local IP or local hostname; never a public URL. */
+    private static String normaliseManualHost(String raw) {
+        if (raw == null) return null;
+        String host = raw.trim();
+        if (host.startsWith("[") && host.endsWith("]")) {
+            host = host.substring(1, host.length() - 1);
+        }
+        if (host.isEmpty() || host.indexOf('/') >= 0 || host.indexOf('@') >= 0
+                || host.indexOf(' ') >= 0 || host.contains("://")) {
+            return null;
+        }
+        return LocalNetwork.isLocalHost(host) ? host : null;
+    }
+
     private static boolean isPortOpen(String host, int port) {
+        if (!LocalNetwork.isLocalHost(host)) return false;
         try (Socket socket = new Socket()) {
             socket.connect(new InetSocketAddress(host, port), 1500);
             return true;
@@ -465,6 +497,14 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
             useWifi = wifiAvailable; // AUTO: WiFi when linked, IR otherwise
         }
 
+        if (useWifi && !hasLocalNetworkAccess()) {
+            if (announce) {
+                postStatus("Local network access was revoked — tap SCAN to allow it again",
+                        COLOR_BAD, false, null);
+                ui.post(this::scanTapped);
+            }
+            return SendResult.FAIL;
+        }
         if (!forceIr && MODE_WIFI.equals(mode) && !wifiAvailable) {
             if (announce) {
                 postStatus("WiFi mode but not connected — tap SCAN (or cycle MODE)",
@@ -530,8 +570,9 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
     }
 
     private boolean sendApp(String app) {
-        if ("roku".equals(connectedKind)) {
-            return false; // app IDs vary by Roku model/region; never guess a channel
+        if ("roku".equals(connectedKind) && rokuClient != null) {
+            // Only channels the Roku itself listed are launched, by their real id.
+            return rokuClient.launchApp(app);
         }
         if ("firetv".equals(connectedKind)) {
             return false; // Fire TV launcher intents vary by model; never guess a deep link
@@ -629,18 +670,24 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
      * asking at the moment of use keeps discovery working if the target is
      * raised. There is no prompt on older Android versions.
      */
+    private boolean hasLocalNetworkAccess() {
+        if (Build.VERSION.SDK_INT < 37) return true;
+        return checkSelfPermission("android.permission.ACCESS_LOCAL_NETWORK")
+                == PackageManager.PERMISSION_GRANTED;
+    }
+
     private void withLocalNetworkAccess(Runnable action) {
+        if (hasLocalNetworkAccess()) {
+            action.run();
+            return;
+        }
         if (Build.VERSION.SDK_INT < 37) {
             action.run();
             return;
         }
-        String permission = "android.permission.ACCESS_LOCAL_NETWORK";
-        if (checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED) {
-            action.run();
-            return;
-        }
         pendingNetworkAction = action;
-        requestPermissions(new String[]{permission}, REQUEST_LOCAL_NETWORK);
+        requestPermissions(new String[]{"android.permission.ACCESS_LOCAL_NETWORK"},
+                REQUEST_LOCAL_NETWORK);
     }
 
     @Override
@@ -715,7 +762,7 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
             if (e.irProfileId != null) {
                 prefs.edit().putString(KEY_IR_PROFILE_ID, e.irProfileId).apply();
             }
-            connectTo(e.host, e.kind, false);
+            withLocalNetworkAccess(() -> connectTo(e.host, e.kind, false));
         });
         list.setOnItemLongClickListener((parent, view, position, id) -> {
             DeviceStore.Entry e = entries.get(position);
@@ -866,7 +913,7 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
                         prefs.edit().putString(KEY_KIND, kind).apply();
                         inputIp.setText(d.host);
                         dialog.dismiss();
-                        connectTo(d.host, kind, false);
+                        withLocalNetworkAccess(() -> connectTo(d.host, kind, false));
                     })
                     .setNegativeButton("Cancel", null)
                     .show();
@@ -881,9 +928,18 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
             Toast.makeText(this, "Enter the TV's IP address first (or tap SCAN)", Toast.LENGTH_LONG).show();
             return;
         }
-        pendingPairingHost = host;
-        Toast.makeText(this, "Linking with " + host + "…", Toast.LENGTH_SHORT).show();
-        atvClient.startPairing(host, "U-Mote");
+        String cleanHost = normaliseManualHost(host);
+        if (cleanHost == null) {
+            Toast.makeText(this, "Enter the TV's private IP address, e.g. 192.168.1.50",
+                    Toast.LENGTH_LONG).show();
+            return;
+        }
+        final String pairHost = cleanHost;
+        pendingPairingHost = pairHost;
+        withLocalNetworkAccess(() -> {
+            Toast.makeText(this, "Linking with " + pairHost + "…", Toast.LENGTH_SHORT).show();
+            atvClient.startPairing(pairHost, "U-Mote");
+        });
     }
 
     private void showPairingCodeDialog() {
@@ -920,6 +976,10 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
     }
 
     private void wolTapped() {
+        if (!hasLocalNetworkAccess()) {
+            withLocalNetworkAccess(this::wolTapped);
+            return;
+        }
         String mac = prefs.getString(KEY_MAC, null);
         if (mac != null) {
             boolean sent = WakeOnLan.send(mac);
@@ -945,6 +1005,10 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
                         return;
                     }
                     prefs.edit().putString(KEY_MAC, value.toUpperCase(Locale.US)).apply();
+                    if (!hasLocalNetworkAccess()) {
+                        withLocalNetworkAccess(this::wolTapped);
+                        return;
+                    }
                     boolean sent = WakeOnLan.send(value);
                     Toast.makeText(this, sent ? "Wake-on-LAN packet sent" : "Send failed", Toast.LENGTH_LONG).show();
                 })
@@ -1003,8 +1067,11 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
             if (wifiModeWithoutLink) {
                 supported = false; // nothing can be sent until SCAN/LINK succeeds
             } else if (appShortcut) {
-                // IR cannot launch apps, and Roku channel IDs are model/region-specific.
-                supported = wifiUp && ("atv".equals(connectedKind) || "vestel".equals(connectedKind));
+                // IR cannot launch apps. Roku only offers shortcuts for channels
+                // it actually reported in /query/apps.
+                supported = wifiUp && ("atv".equals(connectedKind) || "vestel".equals(connectedKind)
+                        || ("roku".equals(connectedKind) && rokuClient != null
+                            && rokuClient.supports(action)));
             } else if (irRoute) {
                 supported = irAvailable() && profile.supports(action);
             } else {

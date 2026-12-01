@@ -1,5 +1,57 @@
 # Changelog
 
+## 2.2.1 — version code 10
+
+### Security
+
+- **Local HTTP is a validated allow-list.** `LanHttp` resolves the host once and
+  accepts only private, link-local or loopback addresses. LAN hosts must use a
+  known TV port; loopback is unrestricted for tests/simulators. The socket uses
+  the validated address so DNS cannot change after the check. URLs with
+  user-info or fragments are rejected. Redirects are returned to the caller but
+  never followed, and only 2xx responses count as success.
+- **Strict HTTP framing.** Response headers, `Content-Length`, chunk sizes, chunk
+  terminators and read-until-close bodies are bounded; truncated bodies and
+  malformed chunks throw instead of being treated as a short success.
+- **DIAL/SSDP identity checks.** A Vestel `LOCATION` and `Application-URL` must
+  be `http` and resolve back to the SSDP responder; Roku SSDP replies from
+  non-local addresses are ignored.
+- **Android TV pinning after pairing.** A pairing handshake keeps its certificate
+  fingerprint in memory. `commitPendingPin` runs only after the TV accepts the
+  pairing code. A pin can never be created or replaced by a normal connection;
+  a mismatch requires Forget and a fresh pairing. The API port may only be
+  pinned to the identity committed by pairing.
+- **Validated manual addresses.** Manual connect and LINK TV accept only a bare
+  private/link-local host; raw port probes validate the address first.
+
+### Fixed
+
+- Roku no longer reports `stop`, `source`/`hdmi`, `netflix`/`youtube` as
+  keypresses, no longer maps `menu` to Info or `exit` to Back, and no longer
+  exposes numeric keys ECP does not have. Volume keys appear only when the
+  device reports itself as a TV. Netflix/YouTube launch only when `/query/apps`
+  returns the channel, using its real id.
+- Roku literal text is RFC 3986 path-encoded (space is `Lit_%20`) and limited to
+  printable ASCII; unsupported characters fail instead of sending a guessed key.
+- Vestel reports success only for 2xx responses and validates app names.
+
+### Platform
+
+- Android 17: compileSdk/targetSdk 37, AGP 9.5.2, Gradle 9.6.0, Java 21 in CI.
+  `ACCESS_LOCAL_NETWORK` is declared and requested at use time. Every network
+  entry point (discovery, manual connect, pairing, saved-device reconnect,
+  Wake-on-LAN) checks the grant; a revoked grant blocks sends and prompts again.
+  Infra-red control remains permission-free and minSdk stays 24 (Android 7.0).
+- CI installs platform 37/build-tools 37.0.0, verifies the release certificate
+  fingerprint, package, version and APK SHA-256 before publishing, and still
+  refuses unsigned or debug-signed release uploads.
+
+### Tests
+
+- 128 JVM tests, adding local address/port policy, redirect/oversized/truncated/
+  malformed-chunk handling, TLS pin lifecycle, Roku mapping/app parsing,
+  manifest/permission lockstep and multi-TV library isolation.
+
 ## 2.2.0 — version code 9
 
 ### Added

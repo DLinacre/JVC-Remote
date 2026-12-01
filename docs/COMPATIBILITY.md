@@ -43,7 +43,10 @@ its own is not enough.
 | Roku | SSDP `roku:ecp` reply, then `/query/device-info` with model name | Roku ECP HTTP 8060: `/keypress/{key}`, `/keypress/Lit_{char}` | ECP paths implemented and covered by local HTTP tests; real-device behaviour unverified | None recorded |
 | Amazon Fire TV | mDNS `_amzn-wplay._tcp` or a DIAL description that identifies Amazon/Fire TV | Fire TV network ADB on TCP 5555: CNXN/AUTH RSA handshake, then `shell:input keyevent <n>` | protocol implemented with packet/framing, key-layout, signature and mock-server tests; real Fire TV unverified | None recorded |
 | Vestel-built Smart TV | SSDP DIAL description identified as Vestel/JVC/Toshiba/Hitachi or the `:56791` service | DIAL launch plus `vr/remote` XML key POST | implemented from the Vestel SmartCenter protocol; unverified on every model | None recorded |
-| Other brands | may answer SSDP/DIAL | no implemented controller | **not listed as supported** | Not applicable |
+| Samsung Tizen | may answer SSDP/DIAL | no implemented controller | **not supported** | Not applicable |
+| LG webOS | may answer SSDP/DIAL | no implemented controller | **not supported** | Not applicable |
+| Sony BRAVIA IRCC-IP | may answer SSDP/DIAL | no implemented controller | **not supported** | Not applicable |
+| Hisense, Philips, Panasonic, Toshiba, TCL, Sharp, Hitachi, Vizio and other brands | may answer SSDP/DIAL | no implemented controller | **not listed as supported** | Not applicable |
 
 Requirements shown to the user: keep the phone and TV on the same normal Wi-Fi
 network, accept Android TV's pairing code, enable Roku's *Control by mobile apps*,
@@ -58,10 +61,18 @@ normally reach the TV over CEC/IR when that is configured, but U-Mote cannot
 read the resulting volume. Power may sleep the Fire TV or do nothing depending
 on the TV. No volume or power state is invented.
 
-Android TV certificates are pinned on first connection. A TV reset creates a new
-certificate, which U-Mote refuses until the user forgets the TV and pairs again;
-that is deliberate. The pin and device library are app-private and excluded from
-backup.
+Android TV certificate pinning happens **only after the TV confirms the
+pairing code**. The pairing handshake's candidate fingerprint is held in memory;
+if pairing fails or is cancelled it is discarded. A normal connection cannot
+create or replace a pin, and a changed certificate fails closed until the user
+forgets the TV and pairs again. The pin and device library are app-private and
+excluded from backup.
+
+On Android 17+ a build targeting API 37 needs `ACCESS_LOCAL_NETWORK` before it
+can open sockets to LAN addresses. U-Mote requests it at the point of use and
+checks it before discovery, connection, pairing, reconnect and Wake-on-LAN. If
+the user denies or later revokes it, network control stops and IR remains
+available. The permission is not requested on Android 16 or older.
 
 ## Curated JVC maps
 

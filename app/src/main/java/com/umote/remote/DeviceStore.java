@@ -72,12 +72,34 @@ final class DeviceStore {
     private static final String FIELD_SEP = "\t";
     private static final int FIELDS = 8;
 
-    private final SharedPreferences prefs;
+    interface Storage {
+        String read();
+        void write(String value);
+    }
+
+    private final Storage storage;
     private final List<Entry> entries = new ArrayList<>();
 
     DeviceStore(Context context) {
-        prefs = context.getApplicationContext()
-                .getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        this(new Storage() {
+            private final SharedPreferences prefs = context.getApplicationContext()
+                    .getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+
+            @Override
+            public String read() {
+                return prefs.getString(KEY, "");
+            }
+
+            @Override
+            public void write(String value) {
+                prefs.edit().putString(KEY, value).apply();
+            }
+        });
+    }
+
+    /** Visible for tests: the library is plain text and needs no Android framework. */
+    DeviceStore(Storage storage) {
+        this.storage = storage;
         reload();
     }
 
@@ -147,7 +169,7 @@ final class DeviceStore {
 
     private void reload() {
         entries.clear();
-        String raw = prefs.getString(KEY, "");
+        String raw = storage.read();
         if (raw == null || raw.isEmpty()) return;
         for (String line : raw.split("\n", -1)) {
             if (line.isEmpty()) continue;
@@ -179,7 +201,7 @@ final class DeviceStore {
                     .append(encode(e.irProfileId)).append(FIELD_SEP)
                     .append(encode(Long.toString(e.lastConnected))).append('\n');
         }
-        prefs.edit().putString(KEY, out.toString()).apply();
+        storage.write(out.toString());
     }
 
     private static String clean(String value) {

@@ -12,9 +12,18 @@ The universal catalogue is built from **every TV map in [Flipper-IRDB](https://g
 - [Raw APK fallback](https://github.com/DLinacre/u-mote/releases/latest/download/U-Mote.apk)
 - [Source on GitHub](https://github.com/DLinacre/u-mote)
 
-Only install an APK whose version matches [`apk/version.json`](apk/version.json). The 2.2.0 release APK is **release-signed** (not debug): `CN=U-Mote Release`, certificate SHA-256 `F3:70:0B:D8:BB:0E:0A:9B:EA:5F:2D:4F:DB:D3:76:12:4C:1A:A2:53:88:F3:89:67:35:D5:3C:FD:EF:62:0A:B7`, APK SHA-256 `45e33b9d726c4745342f50a1925424d9965a2e22fee92e91bd65aad292f44ab0` (also in [`apk/U-Mote.apk.sha256`](apk/U-Mote.apk.sha256)). The raw APK is a fallback, not evidence of TV compatibility. CI signing needs the four repository secrets described in `signing/README.md`; the token available to this automation cannot create them (403), so the 2.2.0 key was applied to the CI-built unsigned release APK and the key is kept out of Git.
+Only install an APK whose version matches [`apk/version.json`](apk/version.json). The 2.2.1 release APK is **release-signed** (not debug) with `CN=U-Mote Release`, certificate SHA-256 `F3:70:0B:D8:BB:0E:0A:9B:EA:5F:2D:4F:DB:D3:76:12:4C:1A:A2:53:88:F3:89:67:35:D5:3C:FD:EF:62:0A:B7`; the exact APK SHA-256 is in [`apk/U-Mote.apk.sha256`](apk/U-Mote.apk.sha256) and is checked by the publish workflow. The raw APK is a fallback, not evidence of TV compatibility. CI signing needs the four repository secrets described in [`docs/RELEASE_SIGNING.md`](docs/RELEASE_SIGNING.md); the token available to this automation cannot create them (403), so the owner's key is applied to the CI-built unsigned release APK and the key is kept out of Git.
 
 Application ID: `com.umote.remote` (new in 2.0.0; it installs alongside the old `com.jvc.remote` app rather than replacing it).
+
+## What is new in 2.2.1
+
+- **Local network is a closed allow-list.** `LanHttp` now resolves every TV URL once, refuses any public/multicast address and any port a TV protocol does not use, connects to the validated address (not the hostname), refuses user-info/fragments, never follows a 3xx, and rejects malformed, truncated or oversized bodies and chunk framing. Vestel DIAL and Roku SSDP replies must point back at the responder; `Application-URL` is checked too.
+- **Android TV pins only after pairing succeeds.** A pairing handshake keeps its candidate certificate in memory. The pin is committed only when the TV confirms the six-character code. A changed certificate fails closed with an explicit Forget/re-pair instruction; normal connections cannot create or replace a pin.
+- **Roku keys are honest.** Fake `stop`, `source`/`hdmi`, `netflix`/`youtube`, `menu`/`exit` and numeric mappings are gone. Volume keys are offered only on Roku TVs, and Netflix/YouTube shortcuts launch only channel IDs that `/query/apps` actually reported. Literal text is path-encoded.
+- **Android 17 (API 37).** The app compiles and targets API 37 on AGP 9.5.2/Gradle 9.6.0, declares `ACCESS_LOCAL_NETWORK`, and requests it at the point of use for discovery, manual connections, pairing, saved-device reconnect and Wake-on-LAN. A revoked grant blocks network actions and re-prompts; fused IR remains permission-free. Android 7.0 (API 24) is still supported.
+- **Security tests and device-library tests.** The JVM suite now covers address/port policy, redirect and body-limit handling, pin lifecycle decisions, Roku mapping/app parsing, and multi-TV library isolation.
+- **Version 2.2.1 (code 10).**
 
 ## What is new in 2.2.0
 
@@ -94,16 +103,18 @@ The main pad covers Power, volume, mute, channels, digits, source, navigation, O
 
 Wi-Fi control is optional and covers:
 
+On Android 17+, the first local-network action asks for **Access local network devices** (Nearby devices group). The app checks the grant before discovery, connection, pairing, saved-device reconnect and Wake-on-LAN; denying it leaves infrared available. Samsung Tizen, LG webOS and Sony IRCC-IP are **not implemented** in this release and are not offered as supported.
+
 | Family | Discovery | Control | What the user may need to enable |
 |---|---|---|---|
 | Android TV / Google TV | mDNS `_androidtvremote2._tcp` | Android TV Remote v2 over TLS on 6466, six-character pairing code | Pair once with **LINK TV** |
-| Roku | SSDP `roku:ecp`, verified by `/query/device-info` | Roku ECP HTTP on 8060 | Settings → System → Advanced → Control by mobile apps |
+| Roku | SSDP `roku:ecp`, verified by `/query/device-info` | Roku ECP HTTP on 8060; app shortcuts only for channels returned by `/query/apps` | Settings → System → Advanced → Control by mobile apps |
 | Amazon Fire TV | mDNS `_amzn-wplay._tcp` and DIAL identification | Fire TV network ADB on 5555 (`CNXN`/`AUTH`, `input keyevent`) | Enable Developer Options (About → tap device name 7×), then **ADB debugging**; approve the on-TV prompt |
 | Vestel-built Smart TV | SSDP DIAL description, identified as Vestel/JVC/Toshiba/Hitachi or the `:56791` service | DIAL launch plus `vr/remote` key endpoint | TV's mobile-app / remote-control setting |
 
 Discovery only lists families with an implemented, tested control path; a UPnP reply alone is not presented as a supported TV. Manual IP entry remains available when multicast is blocked. **The IR path needs no network at all.**
 
-Wi-Fi credentials are not used. Android TV pairing identities live in the app's private storage; the paired TV's certificate is pinned by SHA-256. Fire TV uses an app-private RSA key for ADB authentication; the Fire TV shows an Allow dialog the first time. No other manufacturer is claimed without a real control implementation.
+Wi-Fi credentials are not used. Android TV pairing identities live in the app's private storage; the TV's certificate is pinned only after pairing succeeds and is never replaced by a normal connection. Fire TV uses an app-private RSA key for ADB authentication; the Fire TV shows an Allow dialog the first time. No other manufacturer is claimed without a real control implementation.
 
 ## Build and tests
 
@@ -112,14 +123,15 @@ gradle :app:testDebugUnitTest
 gradle :app:assembleDebug
 ```
 
-CI validates the shipped catalogue, runs the JVM regression suite and runs Android lint before assembling the APK. The suite currently contains **102 JUnit tests**, including:
+CI validates the shipped catalogue, runs the JVM regression suite and runs Android lint before assembling the APK. The suite currently contains **128 JUnit tests**, including:
 
 - reference-waveform fixtures for all 15 protocol encoders, generated from a direct port of libwiiir's Apache-2.0 `ir_encode.c` (which follows Flipper Zero);
 - a full-catalogue test that loads all 397 maps and encodes all 10,865 keys, rejecting any pattern Android would not transmit;
 - JVC 69-segment word framing, gap calculation and captured-signal regression;
 - per-key protocol/address/carrier handling, independent JVC command maps and derived LIRC fact tables;
 - pattern/carrier validation, database/search safety and action-label coverage;
-- local HTTP parsing (status, headers, chunked bodies, POST bodies and scheme refusal);
+- local HTTP parsing (status, headers, chunked bodies, POST bodies, scheme refusal, public-address/port refusal, redirect refusal, truncated/oversized bodies and malformed chunks);
+- local address policy, Android TV pin lifecycle, Roku mappings/app parsing and multi-TV library isolation;
 - ADB packet framing, Android public-key layout, token signing, and an authenticated mock Fire TV shell round-trip;
 - version lockstep with `apk/version.json`.
 

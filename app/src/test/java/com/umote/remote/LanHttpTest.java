@@ -75,6 +75,110 @@ public class LanHttpTest {
         }
     }
 
+
+    @Test
+    public void refusesPublicAddressesAndUnexpectedPorts() {
+        try {
+            LanHttp.get("http://8.8.8.8:8060/");
+            fail("expected a public address to be refused");
+        } catch (IOException expected) {
+            assertTrue(expected.getMessage().contains("non-local"));
+        }
+        try {
+            LanHttp.get("http://192.168.1.10:4444/");
+            fail("expected an unknown port to be refused");
+        } catch (IOException expected) {
+            assertTrue(expected.getMessage().contains("port"));
+        }
+    }
+
+    @Test
+    public void refusesCredentialsAndFragments() {
+        try {
+            LanHttp.get("http://user:pass@127.0.0.1:8060/");
+            fail("expected user info to be refused");
+        } catch (IOException expected) {
+            assertTrue(expected.getMessage().contains("user info"));
+        }
+        try {
+            LanHttp.get("http://127.0.0.1:8060/#fragment");
+            fail("expected a fragment to be refused");
+        } catch (IOException expected) {
+            assertTrue(expected.getMessage().contains("fragments"));
+        }
+    }
+
+    @Test
+    public void redirectsAreReturnedNotFollowed() throws Exception {
+        try (ServerSocket server = new ServerSocket(0)) {
+            Thread responder = new Thread(() -> serve(server, "HTTP/1.1 302 Found\r\n"
+                    + "Location: http://8.8.8.8/steal\r\nContent-Length: 0\r\n\r\n", null));
+            responder.start();
+            LanHttp.Response response = LanHttp.get(
+                    "http://127.0.0.1:" + server.getLocalPort() + "/keypress/Home");
+            assertEquals(302, response.code);
+            assertTrue(!response.isSuccess());
+            assertTrue(response.header("location").startsWith("http://8.8.8.8/"));
+            responder.join(2000);
+        }
+    }
+
+    @Test
+    public void oversizedAndTruncatedBodiesAreRejected() throws Exception {
+        try (ServerSocket server = new ServerSocket(0)) {
+            Thread responder = new Thread(() -> serve(server, "HTTP/1.1 200 OK\r\n"
+                    + "Content-Length: 65537\r\n\r\n", null));
+            responder.start();
+            try {
+                LanHttp.get("http://127.0.0.1:" + server.getLocalPort() + "/");
+                fail("expected an oversized body to be refused");
+            } catch (IOException expected) {
+                assertTrue(expected.getMessage().contains("larger"));
+            }
+            responder.join(2000);
+        }
+        try (ServerSocket server = new ServerSocket(0)) {
+            Thread responder = new Thread(() -> serve(server, "HTTP/1.1 200 OK\r\n"
+                    + "Content-Length: 10\r\n\r\nabc", null));
+            responder.start();
+            try {
+                LanHttp.get("http://127.0.0.1:" + server.getLocalPort() + "/");
+                fail("expected a short body to be refused");
+            } catch (IOException expected) {
+                assertTrue(expected.getMessage().contains("ended early"));
+            }
+            responder.join(2000);
+        }
+    }
+
+    @Test
+    public void malformedChunkedBodiesAreRejected() throws Exception {
+        try (ServerSocket server = new ServerSocket(0)) {
+            Thread responder = new Thread(() -> serve(server, "HTTP/1.1 200 OK\r\n"
+                    + "Transfer-Encoding: chunked\r\n\r\n10001\r\nabc\r\n0\r\n\r\n", null));
+            responder.start();
+            try {
+                LanHttp.get("http://127.0.0.1:" + server.getLocalPort() + "/");
+                fail("expected an oversized chunk to be refused");
+            } catch (IOException expected) {
+                assertTrue(expected.getMessage().contains("larger"));
+            }
+            responder.join(2000);
+        }
+        try (ServerSocket server = new ServerSocket(0)) {
+            Thread responder = new Thread(() -> serve(server, "HTTP/1.1 200 OK\r\n"
+                    + "Transfer-Encoding: chunked\r\n\r\nzz\r\nabc\r\n0\r\n\r\n", null));
+            responder.start();
+            try {
+                LanHttp.get("http://127.0.0.1:" + server.getLocalPort() + "/");
+                fail("expected an invalid chunk size to be refused");
+            } catch (IOException expected) {
+                assertTrue(expected.getMessage().contains("chunk size"));
+            }
+            responder.join(2000);
+        }
+    }
+
     private static void serve(ServerSocket server, String response, AtomicReference<String> captured) {
         try (Socket socket = server.accept()) {
             socket.setSoTimeout(2000);

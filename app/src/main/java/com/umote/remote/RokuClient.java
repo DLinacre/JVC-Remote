@@ -40,9 +40,7 @@ final class RokuClient {
         KEYS.put("ok", "Select");
         KEYS.put("back", "Back");
         KEYS.put("home", "Home");
-        KEYS.put("menu", "Info");
         KEYS.put("info", "Info");
-        KEYS.put("exit", "Back");
         KEYS.put("vol_up", "VolumeUp");
         KEYS.put("vol_down", "VolumeDown");
         KEYS.put("mute", "VolumeMute");
@@ -50,31 +48,24 @@ final class RokuClient {
         KEYS.put("ch_down", "ChannelDown");
         KEYS.put("play", "Play");
         KEYS.put("play_pause", "Play");
-        KEYS.put("pause", "Play");
-        KEYS.put("stop", "Back");
         KEYS.put("rewind", "Rev");
         KEYS.put("fast_forward", "Fwd");
         KEYS.put("search", "Search");
-        KEYS.put("source", "InputHDMI1");
-        KEYS.put("hdmi", "InputHDMI1");
-        KEYS.put("netflix", "Home");
-        KEYS.put("youtube", "Home");
-        KEYS.put("num_0", "Lit_0");
-        KEYS.put("num_1", "Lit_1");
-        KEYS.put("num_2", "Lit_2");
-        KEYS.put("num_3", "Lit_3");
-        KEYS.put("num_4", "Lit_4");
-        KEYS.put("num_5", "Lit_5");
-        KEYS.put("num_6", "Lit_6");
-        KEYS.put("num_7", "Lit_7");
-        KEYS.put("num_8", "Lit_8");
-        KEYS.put("num_9", "Lit_9");
+    }
+
+    /** Roku ECP has no input-selection, stop, or numeric-keypad key. */
+    private static final Map<String, String> APP_ACTIONS = new LinkedHashMap<>();
+    static {
+        APP_ACTIONS.put("netflix", "Netflix");
+        APP_ACTIONS.put("youtube", "YouTube");
     }
 
     private final String host;
     private volatile boolean reachable;
     private volatile String deviceName;
     private volatile String modelName;
+    private volatile boolean tv;
+    private volatile Map<String, String> apps = new LinkedHashMap<>();
 
     RokuClient(String host) {
         this.host = host;
@@ -90,6 +81,10 @@ final class RokuClient {
 
     String getModelName() {
         return modelName;
+    }
+
+    boolean isTv() {
+        return tv;
     }
 
     boolean isConnected() {
@@ -109,6 +104,10 @@ final class RokuClient {
             deviceName = xmlTag(xml, "friendly-device-name");
             modelName = xmlTag(xml, "model-name");
             if (modelName == null) modelName = xmlTag(xml, "model-number");
+            String isTv = xmlTag(xml, "is-tv");
+            String supportsTv = xmlTag(xml, "supports-tv");
+            tv = "true".equalsIgnoreCase(isTv) || "true".equalsIgnoreCase(supportsTv);
+            loadApps();
             reachable = true;
             return true;
         } catch (IOException e) {
@@ -118,7 +117,80 @@ final class RokuClient {
     }
 
     boolean supports(String action) {
+        if (APP_ACTIONS.containsKey(action)) {
+            return apps.containsKey(APP_ACTIONS.get(action).toLowerCase(Locale.US));
+        }
+        if (isVolumeAction(action) && !tv) return false;
         return KEYS.containsKey(action);
+    }
+
+    private static boolean isVolumeAction(String action) {
+        return "vol_up".equals(action) || "vol_down".equals(action)
+                || "mute".equals(action) || "ch_up".equals(action)
+                || "ch_down".equals(action);
+    }
+
+    private void loadApps() {
+        Map<String, String> found = new LinkedHashMap<>();
+        try {
+            LanHttp.Response response = LanHttp.get("http://" + host + ":" + PORT
+                    + "/query/apps");
+            if (response.code == 200) {
+                parseApps(response.bodyText(), found);
+            }
+        } catch (IOException ignored) {
+            // App launch is optional; keys still work without the app list.
+        }
+        apps = found;
+    }
+
+    static void parseApps(String xml, Map<String, String> target) {
+        int cursor = 0;
+        while (true) {
+            int start = xml.indexOf("<app ", cursor);
+            if (start < 0) break;
+            int openEnd = xml.indexOf('>', start);
+            int close = xml.indexOf("</app>", openEnd + 1);
+            if (openEnd < 0 || close < 0) break;
+            String attrs = xml.substring(start + 5, openEnd);
+            String id = attribute(attrs, "id");
+            String name = xml.substring(openEnd + 1, close).trim();
+            if (id != null && !id.isEmpty() && !name.isEmpty()) {
+                target.put(name.toLowerCase(Locale.US), id);
+            }
+            cursor = close + 6;
+        }
+    }
+
+    private static String attribute(String attrs, String name) {
+        for (String part : attrs.split("\\s+")) {
+            int eq = part.indexOf('=');
+            if (eq > 0 && part.substring(0, eq).equalsIgnoreCase(name)) {
+                String value = part.substring(eq + 1).trim();
+                if (value.length() >= 2 && value.startsWith("\"") && value.endsWith("\"")) {
+                    value = value.substring(1, value.length() - 1);
+                }
+                return value;
+            }
+        }
+        return null;
+    }
+
+    /** Launch only an app the Roku itself reported, using its real channel id. */
+    boolean launchApp(String action) {
+        String wanted = APP_ACTIONS.get(action);
+        if (wanted == null) return false;
+        String id = apps.get(wanted.toLowerCase(Locale.US));
+        if (id == null || !id.matches("[0-9]+")) return false;
+        try {
+            LanHttp.Response response = LanHttp.post(
+                    "http://" + host + ":" + PORT + "/launch/" + id,
+                    new byte[0], "text/plain");
+            return response.isSuccess();
+        } catch (IOException e) {
+            reachable = false;
+            return false;
+        }
     }
 
     /** Blocking; call from a worker thread. */
@@ -129,27 +201,25 @@ final class RokuClient {
             LanHttp.Response response = LanHttp.post(
                     "http://" + host + ":" + PORT + "/keypress/" + key,
                     new byte[0], "text/plain");
-            return response.code >= 200 && response.code < 300;
+            return response.isSuccess();
         } catch (IOException e) {
             reachable = false;
             return false;
         }
     }
 
-    /** Literal single characters; ECP uses Lit_<char>. */
+    /** Literal characters; ECP uses Lit_<percent-encoded UTF-8 character>. */
     boolean sendLiteral(String text) {
-        if (text == null || text.isEmpty()) return false;
+        if (text == null || text.isEmpty() || text.length() > 64) return false;
         boolean ok = true;
         for (int i = 0; i < text.length(); i++) {
-            char c = text.charAt(i);
-            String name;
-            if (c == ' ') name = "Lit_%20";
-            else name = "Lit_" + c;
+            String name = literalKey(text.charAt(i));
+            if (name == null) return false;
             try {
                 LanHttp.Response response = LanHttp.post(
                         "http://" + host + ":" + PORT + "/keypress/" + name,
                         new byte[0], "text/plain");
-                ok &= response.code >= 200 && response.code < 300;
+                ok &= response.isSuccess();
             } catch (IOException e) {
                 reachable = false;
                 return false;
@@ -158,8 +228,23 @@ final class RokuClient {
         return ok;
     }
 
+    static String literalKey(char c) {
+        if (c < 0x20 || c > 0x7e) return null; // Roku Lit_ keys are printable ASCII
+        StringBuilder encoded = new StringBuilder("Lit_");
+        byte b = (byte) c;
+        if ((b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z')
+                || (b >= '0' && b <= '9') || "-._~!$&'()*+,;=:@".indexOf(b) >= 0) {
+            encoded.append((char) b);
+        } else {
+            // Space, %, #, ?, /, and controls must be escaped in the path.
+            encoded.append('%').append(String.format(Locale.US, "%02X", b & 0xff));
+        }
+        return encoded.toString();
+    }
+
     void disconnect() {
         reachable = false;
+        apps = new LinkedHashMap<>();
     }
 
     /**
@@ -194,6 +279,7 @@ final class RokuClient {
                 // Only trust a reply that identifies Roku ECP in its headers.
                 String combined = body.toUpperCase(Locale.US);
                 if (!combined.contains("ROKU") && !combined.contains("ECP")) continue;
+                if (!LocalNetwork.isLocalAddress(reply.getAddress())) continue;
                 hosts.add(reply.getAddress().getHostAddress());
             }
         } catch (Exception ignored) {

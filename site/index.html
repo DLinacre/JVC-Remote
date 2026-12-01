@@ -60,14 +60,14 @@ footer a{color:var(--accent2)}
   <p class="sub">397 TV maps across 117 brands from Flipper-IRDB, grouped by brand and searchable in the app. Infrared first — no WiFi, account or cloud needed. Five curated JVC maps keep their capture-level evidence, but no brand — JVC included — is selected for you.<br>IR requires an Android phone with a supported consumer IR transmitter; ordinary browser hardware cannot emit IR.</p>
   <div class="cta">
     <a class="btn btn-primary" href="https://github.com/DLinacre/u-mote/releases/latest">⬇ Download APK</a>
-    <a class="btn btn-ghost" href="https://github.com/DLinacre/u-mote/releases/tag/v2.2.0">v2.2.0 release notes</a>
+    <a class="btn btn-ghost" href="https://github.com/DLinacre/u-mote/releases/tag/v2.2.1">v2.2.1 release notes</a>
     <a class="btn btn-ghost" href="https://github.com/DLinacre/u-mote">GitHub</a>
   </div>
   <p class="tiny">Android 7+ · sideload · no ads · no tracking · source on GitHub</p>
 </header>
 
 <section id="new">
-  <h2>What changed in 2.2.0<span class="tag">UNIVERSAL</span></h2>
+  <h2>What changed in 2.2.1<span class="tag">UNIVERSAL</span></h2>
   <div class="grid">
     <div class="card"><h3>397 TV maps, 117 brands</h3><p>Samsung, LG, Sony, Panasonic, Philips, Hisense, Vizio, TCL, Toshiba, Sharp and more. Pick a brand, then the model or remote closest to yours.</p></div>
     <div class="card"><h3>Every Flipper protocol</h3><p>NEC, NECext, NEC42, NEC42ext, Samsung32, RC5, RC5X, RC6, SIRC/15/20, Kaseikyo, RCA, Pioneer, JVC and raw timing — implemented and timing-tested in the app.</p></div>
@@ -76,12 +76,12 @@ footer a{color:var(--accent2)}
     <div class="card"><h3>Fire TV — properly</h3><p>Fire OS is not Android TV. U-Mote now uses the Fire TV's own network ADB service (TCP 5555): enable ADB debugging, approve the on-TV prompt, and the pad sends real key events. Volume goes through the Fire TV's CEC/IR path; U-Mote never invents a volume reading.</p></div>
     <div class="card"><h3>No JVC default</h3><p>The brand browser is alphabetical and searchable. Nothing is preselected, and the IR pad stays disabled until you choose a TV. A Volume Up test must be confirmed before a remote is saved.</p></div>
     <div class="card"><h3>Roku + saved TVs</h3><p>Roku ECP discovery and control, plus a private library where each TV keeps its own name, room, address and IR profile.</p></div>
-    <div class="card"><h3>New identity</h3><p><b>U-Mote</b>, application ID <code>com.umote.remote</code>, version 2.2.0. It installs alongside the old JVC app rather than replacing it.</p></div>
+    <div class="card"><h3>New identity</h3><p><b>U-Mote</b>, application ID <code>com.umote.remote</code>, version 2.2.1. It installs alongside the old JVC app rather than replacing it.</p></div>
   </div>
 </section>
 
 <section id="honesty">
-  <h2>Honest by design<span class="tag">2.2.0</span></h2>
+  <h2>Honest by design<span class="tag">2.2.1</span></h2>
   <p>A capture, a database entry, a passing unit test, and a TV responding are four different claims. Community maps are labelled as such; <b>no physical-TV verification is recorded for U-Mote</b>.</p>
   <table>
     <thead><tr><th>Map</th><th>Evidence</th><th>Status</th></tr></thead>
@@ -134,17 +134,17 @@ footer a{color:var(--accent2)}
   <h2>Get it</h2>
   <div class="links">
     <a href="https://github.com/DLinacre/u-mote/releases/latest">⬇️ Latest release APK</a>
-    <a href="https://github.com/DLinacre/u-mote/releases/tag/v2.2.0">📦 v2.2.0 release notes</a>
+    <a href="https://github.com/DLinacre/u-mote/releases/tag/v2.2.1">📦 v2.2.1 release notes</a>
     <a href="https://github.com/DLinacre/u-mote/releases/latest/download/U-Mote.apk">↘ Raw APK fallback</a>
     <a href="https://github.com/DLinacre/u-mote">💻 Source, README, docs &amp; test suite</a>
     <a href="https://github.com/DLinacre/u-mote/blob/main/docs/REMOTES.md">📡 Remote catalogue and provenance</a>
     <a href="https://github.com/DLinacre/u-mote/blob/main/docs/COMPATIBILITY.md">📋 Compatibility evidence and physical test checklist</a>
   </div>
-  <p class="tiny" style="margin-top:14px">Sideload: open the APK on your phone → allow “install unknown apps” → install. The updater checks for releases when online. 102 unit tests, Android lint and an independent 10,865-key catalogue audit run in CI before every build. 2.2.0 is release-signed, not debug-signed.; none count as physical TV verification.</p>
+  <p class="tiny" style="margin-top:14px">Sideload: open the APK on your phone → allow “install unknown apps” → install. The updater checks for releases when online. 102 unit tests, Android lint and an independent 10,865-key catalogue audit run in CI before every build. 2.2.1 is release-signed, not debug-signed.; none count as physical TV verification.</p>
 </section>
 
 <footer>
-  v2.2.0 · source on GitHub · no account, no cloud, no ads<br>
+  v2.2.1 · source on GitHub · no account, no cloud, no ads<br>
   IR data: Flipper-IRDB (CC0-1.0) · encoders ported from libwiiir (Apache-2.0) · WiFi: Android TV / Fire TV ADB / Roku ECP / Vestel documented protocols<br>
   <a href="https://github.com/DLinacre/u-mote">github.com/DLinacre/u-mote</a>
 </footer>

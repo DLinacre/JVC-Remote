@@ -8,6 +8,7 @@ import java.net.DatagramSocket;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.Socket;
+import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
@@ -135,10 +136,22 @@ final class VestelClient {
             return null;
         }
         try {
+            URI locationUri = URI.create(location);
+            if (!"http".equalsIgnoreCase(locationUri.getScheme())
+                    || !LocalNetwork.sameHost(locationUri.getHost(), host)) {
+                return null;
+            }
             LanHttp.Response response = LanHttp.get(location);
             if (response.code != 200) return null;
             String xml = response.bodyText();
             String appUrl = response.header("Application-URL");
+            if (appUrl != null && !appUrl.isEmpty()) {
+                URI appUri = URI.create(appUrl);
+                if (!"http".equalsIgnoreCase(appUri.getScheme())
+                        || !LocalNetwork.sameHost(appUri.getHost(), host)) {
+                    return null;
+                }
+            }
             String name = extractXmlTag(xml, "friendlyName");
             if (name == null) name = extractXmlTag(xml, "modelName");
             String manufacturer = valueOrEmpty(extractXmlTag(xml, "manufacturer"));
@@ -171,6 +184,7 @@ final class VestelClient {
 
     /** Probe a manually entered IP: prefer port 56791 (remote), fall back to 56792. */
     static String probeAppUrl(String host) {
+        if (!LocalNetwork.isLocalHost(host)) return null;
         for (int port : new int[]{56791, 56792}) {
             try (Socket s = new Socket()) {
                 s.connect(new InetSocketAddress(host, port), 1500);
@@ -188,12 +202,13 @@ final class VestelClient {
     boolean sendKey(int keyCode) {
         String xml = "<?xml version=\"1.0\" ?><remote><key code=\"" + keyCode + "\"/></remote>";
         int code = post(appUrl + "vr/remote", xml, "application/x-www-form-urlencoded");
-        return code >= 200 && code < 400;
+        return code >= 200 && code < 300;
     }
 
     boolean launchApp(String appName) {
+        if (appName == null || !appName.matches("[A-Za-z0-9_-]+")) return false;
         int code = post(appUrl + appName, "", "application/x-www-form-urlencoded");
-        return code >= 200 && code < 400;
+        return code >= 200 && code < 300;
     }
 
     private static int post(String urlString, String body, String contentType) {

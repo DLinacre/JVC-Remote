@@ -33,6 +33,9 @@ jobs:
           test -s apk/U-Mote.apk
           unzip -t apk/U-Mote.apk
           sha256sum apk/U-Mote.apk
+          test -s apk/U-Mote.apk.sha256
+          printf '%s  %s\n' "$(tr -d '[:space:]' < apk/U-Mote.apk.sha256)" apk/U-Mote.apk \
+            | sha256sum -c -
           gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null
 
       - name: Verify APK signature and package
@@ -44,8 +47,18 @@ jobs:
           AAPT="$(ls "$ANDROID_HOME"/build-tools/*/aapt2 | sort -V | tail -1)"
           {
             "$APKSIGNER" verify --print-certs apk/U-Mote.apk
-            if "$APKSIGNER" verify --print-certs apk/U-Mote.apk | grep -q "CN=Android Debug"; then
+            CERTS="$("$APKSIGNER" verify --print-certs apk/U-Mote.apk)"
+            echo "$CERTS"
+            if echo "$CERTS" | grep -q "CN=Android Debug"; then
               echo "Refusing to publish a debug-signed APK"
+              exit 1
+            fi
+            if ! echo "$CERTS" | grep -q "F3:70:0B:D8:BB:0E:0A:9B:EA:5F:2D:4F:DB:D3:76:12:4C:1A:A2:53:88:F3:89:67:35:D5:3C:FD:EF:62:0A:B7"; then
+              echo "Refusing to publish: signing certificate fingerprint is not U-Mote Release"
+              exit 1
+            fi
+            if ! echo "$CERTS" | grep -q "CN=U-Mote Release"; then
+              echo "Refusing to publish: signer is not CN=U-Mote Release"
               exit 1
             fi
             BADGING="$("$AAPT" dump badging apk/U-Mote.apk | head -1)"

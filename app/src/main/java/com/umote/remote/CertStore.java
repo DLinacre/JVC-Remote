@@ -33,6 +33,8 @@ import java.security.cert.X509Certificate;
 import java.security.spec.PKCS8EncodedKeySpec;
 import java.util.Date;
 import java.util.Locale;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
 import javax.net.ssl.KeyManagerFactory;
 import javax.net.ssl.SSLContext;
@@ -54,6 +56,8 @@ final class CertStore {
     private final File certFile;
     private final File keyFile;
     private final SharedPreferences pins;
+    /** Pairing certificates are held here until the TV confirms the pairing code. */
+    private final Map<String, String> pendingPins = new ConcurrentHashMap<>();
 
     private volatile X509Certificate certificate;
     private volatile PrivateKey privateKey;
@@ -120,14 +124,33 @@ final class CertStore {
         return pins.getString(pinKey(host, port), null);
     }
 
-    void pin(String host, int port, String fingerprint) {
-        if (host == null || fingerprint == null || fingerprint.isEmpty()) return;
-        pins.edit().putString(pinKey(host, port), fingerprint).apply();
+    /** Establish a pin once. Existing pins are never silently replaced. */
+    boolean pin(String host, int port, String fingerprint) {
+        if (host == null || fingerprint == null || fingerprint.isEmpty()) return false;
+        String key = pinKey(host, port);
+        String existing = pins.getString(key, null);
+        if (existing != null) return existing.equalsIgnoreCase(fingerprint);
+        pins.edit().putString(key, fingerprint).apply();
+        return true;
+    }
+
+    void discardPendingPin(String host, int port) {
+        pendingPins.remove(pinKey(host, port));
+    }
+
+    /** Called only after the TV has accepted the six-character pairing code. */
+    synchronized void commitPendingPin(String host, int port) {
+        String pending = pendingPins.remove(pinKey(host, port));
+        if (pending != null) {
+            pins.edit().putString(pinKey(host, port), pending).apply();
+        }
     }
 
     /** Clear both the pairing and remote-service pins for a TV. */
     void clearPin(String host) {
         if (host == null) return;
+        pendingPins.remove(pinKey(host, AndroidTvClient.PAIR_PORT));
+        pendingPins.remove(pinKey(host, AndroidTvClient.API_PORT));
         pins.edit()
                 .remove(pinKey(host, AndroidTvClient.PAIR_PORT))
                 .remove(pinKey(host, AndroidTvClient.API_PORT))
@@ -142,12 +165,13 @@ final class CertStore {
      * SSLContext presenting our client certificate and enforcing a pinned peer
      * certificate for {@code host}.
      *
-     * The first connection is trust-on-first-use: the certificate fingerprint is
-     * remembered. Every later connection must match exactly. {@code replacePin}
-     * is used only for an explicit pairing request, which is how the user
-     * recovers from a TV reset without weakening normal connections.
+     * Normal connections require a pin that was committed after a successful
+     * pairing. A pairing handshake may only be made against an unpaired TV or a
+     * TV whose existing pin still matches; its candidate fingerprint stays in
+     * memory until {@link #commitPendingPin} is called on pairing success. A
+     * changed certificate fails closed and requires an explicit forget/re-pair.
      */
-    SSLContext createSslContext(String host, int port, boolean replacePin) throws Exception {
+    SSLContext createSslContext(String host, int port, PinMode mode) throws Exception {
         ensure();
 
         KeyStore ks = KeyStore.getInstance("PKCS12");
@@ -179,23 +203,24 @@ final class CertStore {
                     throw new CertificateException("Could not read TV certificate", e);
                 }
                 String expected = pinnedFingerprint(host, port);
-                if (expected == null && replacePin) {
-                    // Only an explicit pairing handshake may establish the first pin.
-                    pin(host, port, actual);
-                    return;
-                }
-                if (expected == null) {
-                    throw new CertificateException(
-                            "TV is not paired with this phone. Tap LINK TV and enter the "
-                                    + "pairing code shown on the TV.");
-                }
-                if (replacePin) {
-                    pin(host, port, actual);
-                    return;
-                }
-                if (!expected.equalsIgnoreCase(actual)) {
-                    throw new CertificateException(
-                            "TV certificate changed. Forget the TV and pair again.");
+                String pairingPin = pinnedFingerprint(host, AndroidTvClient.PAIR_PORT);
+                TlsPinPolicy.Decision decision = TlsPinPolicy.evaluate(
+                        expected, pairingPin, actual, port, AndroidTvClient.API_PORT,
+                        mode == PinMode.PAIRING);
+                switch (decision) {
+                    case ACCEPT_PENDING_PIN:
+                        pendingPins.put(pinKey(host, port), actual);
+                        return;
+                    case ACCEPT_AND_PIN:
+                        // Both Android TV services use the certificate committed by
+                        // pairing; this is not trust-on-first-use.
+                        pin(host, port, actual);
+                        return;
+                    case ACCEPT:
+                        return;
+                    default:
+                        throw new CertificateException(
+                                TlsPinPolicy.message(decision, host));
                 }
             }
 
@@ -209,6 +234,8 @@ final class CertStore {
         ssl.init(kmf.getKeyManagers(), new TrustManager[]{pinned}, null);
         return ssl;
     }
+
+    enum PinMode { REQUIRE_PIN, PAIRING }
 
     // ---------------- internals ----------------
 

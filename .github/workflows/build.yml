@@ -32,7 +32,13 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: "8.9"
+          gradle-version: "9.6.0"
+
+      - name: Install Android 17 platform
+        run: |
+          set -euo pipefail
+          yes | sdkmanager --licenses >/dev/null 2>&1 || true
+          sdkmanager "platforms;android-37.0" "build-tools;37.0.0"
 
       - name: Show toolchain
         run: |
@@ -125,7 +131,16 @@ jobs:
           mkdir -p dist
           if [ -n "${UMOTE_KEYSTORE_FILE:-}" ]; then
             cp app/build/outputs/apk/release/app-release.apk dist/U-Mote.apk
-            "$ANDROID_HOME"/build-tools/*/apksigner verify --print-certs dist/U-Mote.apk
+            APKSIGNER="$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)"
+            AAPT="$(ls "$ANDROID_HOME"/build-tools/*/aapt2 | sort -V | tail -1)"
+            CERTS="$("$APKSIGNER" verify --print-certs dist/U-Mote.apk)"
+            echo "$CERTS"
+            echo "$CERTS" | grep -q "F3:70:0B:D8:BB:0E:0A:9B:EA:5F:2D:4F:DB:D3:76:12:4C:1A:A2:53:88:F3:89:67:35:D5:3C:FD:EF:62:0A:B7"
+            BADGING="$("$AAPT" dump badging dist/U-Mote.apk | head -1)"
+            echo "$BADGING"
+            echo "$BADGING" | grep -q "package: name='com.umote.remote'"
+            echo "$BADGING" | grep -q "versionCode='$(jq -r .version_code apk/version.json)'"
+            echo "$BADGING" | grep -q "versionName='$(jq -r .version_name apk/version.json)'"
           else
             cp app/build/outputs/apk/debug/app-debug.apk dist/U-Mote-debug.apk
             cp app/build/outputs/apk/release/app-release-unsigned.apk dist/U-Mote-release-unsigned.apk

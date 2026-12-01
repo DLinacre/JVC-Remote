@@ -109,7 +109,7 @@ final class AndroidTvClient {
     private void doConnect() {
         closeRemoteSocket();
         try {
-            SSLSocketFactory factory = certStore.createSslContext(host, API_PORT, false).getSocketFactory();
+            SSLSocketFactory factory = certStore.createSslContext(host, API_PORT, CertStore.PinMode.REQUIRE_PIN).getSocketFactory();
             SSLSocket s = (SSLSocket) factory.createSocket();
             s.setEnabledProtocols(new String[]{"TLSv1.2", "TLSv1.3"});
             s.setEnabledCipherSuites(s.getSupportedCipherSuites());
@@ -460,6 +460,7 @@ final class AndroidTvClient {
 
     void startPairing(String host, String clientName) {
         this.host = host;
+        certStore.discardPendingPin(host, PAIR_PORT);
         io.execute(() -> doPair(host, clientName));
     }
 
@@ -468,7 +469,7 @@ final class AndroidTvClient {
         closePairingSocket();
         pairingInProgress = false;
         try {
-            SSLSocketFactory factory = certStore.createSslContext(host, PAIR_PORT, true).getSocketFactory();
+            SSLSocketFactory factory = certStore.createSslContext(host, PAIR_PORT, CertStore.PinMode.PAIRING).getSocketFactory();
             SSLSocket s = (SSLSocket) factory.createSocket();
             s.setEnabledProtocols(new String[]{"TLSv1.2", "TLSv1.3"});
             s.connect(new InetSocketAddress(host, PAIR_PORT), 5000);
@@ -597,6 +598,8 @@ final class AndroidTvClient {
 
             if (secretAck != null) {
                 pairingInProgress = false;
+                // The TV has confirmed the code, so this identity is now trusted.
+                certStore.commitPendingPin(host, PAIR_PORT);
                 closePairingSocket();
                 notifyPairingSucceeded();
             }

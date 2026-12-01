@@ -1,6 +1,6 @@
 {
-  "version_code": 9,
-  "version_name": "2.2.0",
-  "download_url": "https://github.com/DLinacre/u-mote/releases/download/v2.2.0/U-Mote.apk",
-  "notes": "U-Mote 2.2 adds Amazon Fire TV control over the Fire TV's own network ADB service (enable ADB debugging in Developer Options and approve the on-TV prompt), and removes every implicit JVC default: until you choose a TV the IR pad stays disabled, the brand list is alphabetical with search, and a Volume Up test must be confirmed before a remote is saved. Fire TV volume normally reaches the TV over CEC/IR; U-Mote cannot read the resulting volume. The catalogue remains 397 Flipper-IRDB TV maps across 117 brands, independently audited in CI. No physical-TV verification is claimed."
+  "version_code": 10,
+  "version_name": "2.2.1",
+  "download_url": "https://github.com/DLinacre/u-mote/releases/download/v2.2.1/U-Mote.apk",
+  "notes": "U-Mote 2.2.1 is a security and correctness release. Local TV HTTP requests are restricted to private, link-local or loopback addresses on known TV ports, refuse redirects, and strictly bound response bodies and chunked framing. Android TV certificates are trusted only after the TV confirms the pairing code; a changed certificate fails closed and requires an explicit Forget/re-pair. Roku no longer invents stop, input, numeric or volume keys on players, and app shortcuts use channel IDs reported by the device instead of guessed deep links. The app targets Android 17 (API 37) and requests the ACCESS_LOCAL_NETWORK runtime permission at the point of use, while keeping Android 7.0 support and permission-free infrared control. No physical-TV verification is claimed."
 }
