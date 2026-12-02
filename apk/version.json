@@ -1,6 +1,6 @@
 {
-  "version_code": 16,
-  "version_name": "2.3.5",
-  "download_url": "https://github.com/DLinacre/u-mote/releases/download/v2.3.5/U-Mote.apk",
-  "notes": "U-Mote 2.3.5 adds dedicated STREMIO and SMARTTUBE app launch buttons (visible right on the Standard remote screen alongside NETFLIX and YOUTUBE), enhances Fire TV & Toshiba Fire TV volume control with multi-path ADB media_session/audio volume + hybrid IR fallback, and fixes /24 subnet discovery so Toshiba Fire TV Edition sets (ports 8009 & 5555) are discovered even when Fire OS drops packets on closed ports or before ADB debugging is enabled."
+  "version_code": 17,
+  "version_name": "2.3.6",
+  "download_url": "https://github.com/DLinacre/u-mote/releases/download/v2.3.6/U-Mote.apk",
+  "notes": "U-Mote 2.3.6 locks in a permanent RSA-4096 release signing certificate so future updates install directly over the existing app without ever needing to uninstall, drops Fire TV & Toshiba Fire TV key press delay from ~500ms to ~10ms via a persistent warm ADB shell stream + native C++ cmd input keyevent, keeps multiple Fire TVs simultaneously connected for instant 0ms TV switching, and includes dedicated STREMIO and SMARTTUBE buttons."
 }
