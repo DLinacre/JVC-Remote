@@ -24,9 +24,9 @@ import java.util.concurrent.atomic.AtomicInteger;
  */
 public final class AdbConnection implements Closeable {
 
-    private static final int CONNECT_TIMEOUT_MS = 8_000;
-    private static final int READ_TIMEOUT_MS = 12_000;
-    private static final int FAST_SHELL_TIMEOUT_MS = 1_200;
+    private static final int CONNECT_TIMEOUT_MS = 3_500;
+    private static final int READ_TIMEOUT_MS = 8_000;
+    private static final int FAST_SHELL_TIMEOUT_MS = 4_500;
     private static final int FIRST_PAIRING_TIMEOUT_MS = 120_000;
     private static final int MAX_OUTPUT = 64 * 1024;
 
@@ -221,6 +221,7 @@ public final class AdbConnection implements Closeable {
         shellRemoteId = -1;
         if (socket != null) socket.setSoTimeout(FAST_SHELL_TIMEOUT_MS);
         try {
+            drainPendingInput();
             byte[] service = "shell:\0".getBytes(StandardCharsets.UTF_8);
             AdbProtocol.write(output, AdbProtocol.A_OPEN, shellLocalId, 0, service);
             long deadline = System.currentTimeMillis() + FAST_SHELL_TIMEOUT_MS;
@@ -228,13 +229,18 @@ public final class AdbConnection implements Closeable {
                 AdbProtocol.Packet packet = AdbProtocol.read(input);
                 if (packet.command == AdbProtocol.A_OKAY && packet.arg1 == shellLocalId) {
                     shellRemoteId = packet.arg0;
-                    writeToPersistentShell("PS1=''; stty -echo >/dev/null 2>&1\n");
+                    writeToPersistentShell("set +m; PS1=''; stty -echo >/dev/null 2>&1\n");
                     return;
                 }
                 if (packet.command == AdbProtocol.A_WRTE) {
                     AdbProtocol.write(output, AdbProtocol.A_OKAY, packet.arg1, packet.arg0, new byte[0]);
-                } else if (packet.command == AdbProtocol.A_CLSE || packet.command == AdbProtocol.A_FAIL) {
-                    throw new IOException("Fire TV closed persistent shell stream");
+                } else if (packet.command == AdbProtocol.A_CLSE) {
+                    AdbProtocol.write(output, AdbProtocol.A_CLSE, packet.arg1, packet.arg0, new byte[0]);
+                    if (packet.arg1 == shellLocalId) {
+                        throw new IOException("Fire TV closed persistent shell stream");
+                    }
+                } else if (packet.command == AdbProtocol.A_FAIL && packet.arg1 == shellLocalId) {
+                    throw new IOException("Fire TV refused persistent shell stream");
                 }
             }
             throw new IOException("Timed out opening persistent Fire TV shell");
@@ -247,9 +253,29 @@ public final class AdbConnection implements Closeable {
         }
     }
 
+    private void drainPendingInput() throws IOException {
+        if (input == null || output == null) return;
+        int safety = 0;
+        while (input.available() > 0 && safety++ < 32) {
+            AdbProtocol.Packet packet = AdbProtocol.read(input);
+            if (packet.command == AdbProtocol.A_WRTE) {
+                AdbProtocol.write(output, AdbProtocol.A_OKAY, packet.arg1, packet.arg0, new byte[0]);
+            } else if (packet.command == AdbProtocol.A_CLSE) {
+                AdbProtocol.write(output, AdbProtocol.A_CLSE, packet.arg1, packet.arg0, new byte[0]);
+                if (packet.arg1 == shellLocalId) {
+                    shellRemoteId = -1;
+                }
+            }
+        }
+    }
+
     private void writeToPersistentShell(String payload) throws IOException {
         if (socket != null) socket.setSoTimeout(FAST_SHELL_TIMEOUT_MS);
         try {
+            drainPendingInput();
+            if (shellRemoteId < 0) {
+                openPersistentShell();
+            }
             byte[] bytes = payload.getBytes(StandardCharsets.UTF_8);
             AdbProtocol.write(output, AdbProtocol.A_WRTE, shellLocalId, shellRemoteId, bytes);
             long deadline = System.currentTimeMillis() + FAST_SHELL_TIMEOUT_MS;
@@ -262,10 +288,17 @@ public final class AdbConnection implements Closeable {
                 if (packet.command == AdbProtocol.A_OKAY && packet.arg1 == shellLocalId) {
                     return;
                 }
-                if ((packet.command == AdbProtocol.A_CLSE || packet.command == AdbProtocol.A_FAIL)
-                        && packet.arg1 == shellLocalId) {
+                if (packet.command == AdbProtocol.A_CLSE) {
+                    AdbProtocol.write(output, AdbProtocol.A_CLSE, packet.arg1, packet.arg0, new byte[0]);
+                    if (packet.arg1 == shellLocalId) {
+                        shellRemoteId = -1;
+                        throw new IOException("Persistent shell closed");
+                    }
+                    continue;
+                }
+                if (packet.command == AdbProtocol.A_FAIL && packet.arg1 == shellLocalId) {
                     shellRemoteId = -1;
-                    throw new IOException("Persistent shell closed");
+                    throw new IOException("Persistent shell failed");
                 }
             }
             shellRemoteId = -1;

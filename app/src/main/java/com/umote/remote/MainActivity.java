@@ -241,13 +241,13 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
             return false;
         });
 
+        pruneStaleFireTvEntries();
         String savedHost = prefs.getString(KEY_HOST, null);
         if (savedHost != null) {
             inputIp.setText(savedHost);
             // Network access may have been revoked since the last launch.
             if (hasLocalNetworkAccess()) {
                 connectTo(savedHost, prefs.getString(KEY_KIND, null), true);
-                prewarmSavedFireTvs();
             } else {
                 updateIdleHint();
             }
@@ -267,9 +267,6 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
     protected void onResume() {
         super.onResume();
         refreshQuickSwitchBar();
-        if (hasLocalNetworkAccess()) {
-            prewarmSavedFireTvs();
-        }
     }
 
     @Override
@@ -346,29 +343,17 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
         }
     }
 
-    /**
-     * Core navigation, media, volume, and digit buttons trigger immediately on
-     * finger-down ({@code ACTION_DOWN}) just like a physical TV remote dome switch,
-     * eliminating ~80-140ms of ScrollView tap-timeout and finger-lift delay.
-     */
-    private static boolean isInstantDownAction(String action) {
-        if (action == null) return false;
-        if ("power".equals(action) || "source".equals(action) || "record".equals(action)) {
-            return false;
-        }
-        return !RemoteActions.isAppShortcut(action);
-    }
-
     private void wireRemoteButtons() {
         View.OnClickListener listener = v -> {
-            if (suppressNextClick) {
-                suppressNextClick = false;
-                return;
-            }
             Object tag = v.getTag();
             if (tag instanceof String) {
+                String action = (String) tag;
+                if (RemoteActions.isHoldable(action) && suppressNextClick) {
+                    suppressNextClick = false;
+                    return;
+                }
                 tapFeedback(v);
-                sendAction((String) tag);
+                sendAction(action);
             }
         };
         for (int i = 0; i < REMOTE_BUTTON_IDS.length; i++) {
@@ -389,46 +374,14 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
                     }
                     if (ev == MotionEvent.ACTION_UP) {
                         v.setPressed(false);
-                        boolean repeated = repeatFired;
                         stopRepeat();
-                        if (!repeated) {
-                            suppressNextClick = true;
-                            v.performClick();
-                        }
-                        return true;
-                    }
-                    if (ev == MotionEvent.ACTION_CANCEL) {
-                        v.setPressed(false);
-                        stopRepeat();
-                        return true;
-                    }
-                    return false;
-                });
-            } else if (isInstantDownAction(action)) {
-                button.setOnTouchListener((v, event) -> {
-                    int ev = event.getActionMasked();
-                    if (ev == MotionEvent.ACTION_DOWN) {
-                        if ("ok".equals(action) || "back".equals(action)
-                                || "home".equals(action) || "menu".equals(action)
-                                || "exit".equals(action) || "mute".equals(action)
-                                || "play_pause".equals(action) || "epg".equals(action)) {
-                            if (v.getParent() != null) {
-                                v.getParent().requestDisallowInterceptTouchEvent(true);
-                            }
-                        }
-                        v.setPressed(true);
-                        tapFeedback(v);
-                        sendAction(action);
-                        return true;
-                    }
-                    if (ev == MotionEvent.ACTION_UP) {
-                        v.setPressed(false);
                         suppressNextClick = true;
                         v.performClick();
                         return true;
                     }
                     if (ev == MotionEvent.ACTION_CANCEL) {
                         v.setPressed(false);
+                        stopRepeat();
                         return true;
                     }
                     return false;
@@ -620,18 +573,37 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
                     tintDot(COLOR_OK);
                 });
             } else if ("firetv".equals(resolvedKind)) {
-                FireTvClient fire = fireTvPool.get(host);
-                if (fire == null) {
-                    postStatus("Connecting to Fire TV… If the TV shows \"Allow USB debugging?\", "
-                            + "choose Always allow, then Allow.", COLOR_BUSY, true, null);
-                    fire = new FireTvClient(this, host);
+                FireTvClient fire = getOrCreateFireTvClient(host);
+                if (!fire.isConnected()) {
+                    postStatus("Connecting to Fire TV at " + host + "…", COLOR_BUSY, true, null);
                 }
                 if (!fire.connect()) {
+                    // If this saved entry has port 5555 closed (e.g. a stale Chromecast .64 IP)
+                    // and another saved Fire TV has port 5555 open, auto-prune the dead entry and switch.
+                    if (!isPortOpen(host, FireTvClient.DEFAULT_PORT) && deviceStore != null) {
+                        for (DeviceStore.Entry candidate : deviceStore.all()) {
+                            if ("firetv".equals(candidate.kind)
+                                    && candidate.host != null
+                                    && !candidate.host.equals(host)
+                                    && isPortOpen(candidate.host, FireTvClient.DEFAULT_PORT)) {
+                                DeviceStore.Entry dead = deviceStore.byHost(host, "firetv");
+                                if (dead != null) {
+                                    deviceStore.remove(dead.id);
+                                }
+                                final String goodHost = candidate.host;
+                                ui.post(() -> {
+                                    if (inputIp != null) inputIp.setText(goodHost);
+                                    refreshQuickSwitchBar();
+                                });
+                                connectTo(goodHost, "firetv", silent);
+                                return;
+                            }
+                        }
+                    }
                     postStatus(fire.failureHint(), COLOR_BAD, false,
-                            () -> showFireTvAdbHelpDialog(host));
+                            silent ? null : () -> showFireTvAdbHelpDialog(host));
                     return;
                 }
-                fireTvPool.put(host, fire);
                 fireTvClient = fire;
                 connectedKind = "firetv";
                 connectedHost = host;
@@ -859,24 +831,46 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
         refreshQuickSwitchBar();
     }
 
+    private synchronized FireTvClient getOrCreateFireTvClient(String host) {
+        FireTvClient client = fireTvPool.get(host);
+        if (client == null) {
+            client = new FireTvClient(this, host);
+            fireTvPool.put(host, client);
+        }
+        return client;
+    }
+
     /**
-     * Pre-warms all saved Fire TV connections in the background so switching between
-     * Downstairs and Upstairs Fire TVs (or unlocking the phone) has 0ms connect delay.
+     * Removes any stale duplicate .64 Chromecast entry that an earlier build
+     * misclassified as a Fire TV when another real Fire TV is saved.
      */
-    private void prewarmSavedFireTvs() {
-        if (deviceStore == null || !hasLocalNetworkAccess()) return;
+    private void pruneStaleFireTvEntries() {
+        if (deviceStore == null) return;
         List<DeviceStore.Entry> saved = deviceStore.all();
+        DeviceStore.Entry realFireTv = null;
+        List<DeviceStore.Entry> toRemove = new ArrayList<>();
         for (DeviceStore.Entry e : saved) {
-            if ("firetv".equals(e.kind) && e.host != null && !e.host.isEmpty()) {
-                final String targetHost = e.host;
-                worker.execute(() -> {
-                    FireTvClient client = fireTvPool.get(targetHost);
-                    if (client == null) {
-                        client = new FireTvClient(this, targetHost);
-                        fireTvPool.put(targetHost, client);
-                    }
-                    client.connect();
-                });
+            if ("firetv".equals(e.kind) && e.host != null) {
+                if (e.host.endsWith(".64")) {
+                    toRemove.add(e);
+                } else if (realFireTv == null) {
+                    realFireTv = e;
+                }
+            }
+        }
+        if (realFireTv != null && !toRemove.isEmpty()) {
+            String currentHost = prefs.getString(KEY_HOST, null);
+            for (DeviceStore.Entry dead : toRemove) {
+                deviceStore.remove(dead.id);
+                if (dead.host.equals(currentHost)) {
+                    activeDeviceId = realFireTv.id;
+                    prefs.edit()
+                            .putString(KEY_HOST, realFireTv.host)
+                            .putString(KEY_KIND, realFireTv.kind)
+                            .putString(KEY_NAME, realFireTv.name)
+                            .putString(KEY_ACTIVE_DEVICE, realFireTv.id)
+                            .apply();
+                }
             }
         }
     }
@@ -2118,7 +2112,7 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
             return rokuClient.isConnected();
         }
         if ("firetv".equals(connectedKind) && fireTvClient != null) {
-            return fireTvClient.isConnected();
+            return true;
         }
         if ("samsung".equals(connectedKind) && samsungClient != null) {
             return samsungClient.connectionState() == NetworkController.ConnectionState.CONNECTED;
@@ -2817,7 +2811,6 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
                         String primaryKind = "androidtv".equals(primary.kind) ? "atv" : primary.kind;
                         if (inputIp != null) inputIp.setText(primary.host);
                         refreshQuickSwitchBar();
-                        prewarmSavedFireTvs();
                         withLocalNetworkAccess(() -> connectTo(primary.host, primaryKind, false));
                     });
                     discoveredBox.addView(saveAllBtn);

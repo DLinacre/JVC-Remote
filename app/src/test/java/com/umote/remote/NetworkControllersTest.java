@@ -313,6 +313,49 @@ public class NetworkControllersTest {
         }
     }
 
+    @Test
+    public void fireTvBannerParsingAndChromecastFiltering() throws Exception {
+        assertEquals("AFTKRT", FireTvClient.parseModelFromBanner(
+                "device::ro.product.name=gazelle;ro.product.model=AFTKRT;ro.product.device=gazelle;"));
+        assertEquals("Amazon Fire TV Cube (3rd Gen)", FireTvClient.friendlyModelName("AFTGAZL"));
+
+        try (ServerSocket server = new ServerSocket(0)) {
+            final int port = server.getLocalPort();
+            Thread fakeDial = new Thread(() -> {
+                try {
+                    // 1. Chromecast / Eureka Dongle named "Toshiba TV" -> must be ignored (null)
+                    try (Socket s1 = server.accept()) {
+                        readHttpRequestHeaders(s1.getInputStream());
+                        String xml = "<root><device><friendlyName>Toshiba TV</friendlyName>"
+                                + "<manufacturer>Google Inc.</manufacturer>"
+                                + "<modelName>Eureka Dongle</modelName></device></root>";
+                        writeHttpResponse(s1.getOutputStream(), 200, "application/xml", xml);
+                    }
+                    // 2. Real Toshiba Fire TV Edition -> must be classified as "firetv"
+                    try (Socket s2 = server.accept()) {
+                        readHttpRequestHeaders(s2.getInputStream());
+                        String xml = "<root><device><friendlyName>Toshiba Fire TV</friendlyName>"
+                                + "<manufacturer>Amazon</manufacturer>"
+                                + "<modelName>AFTT</modelName></device></root>";
+                        writeHttpResponse(s2.getOutputStream(), 200, "application/xml", xml);
+                    }
+                } catch (Throwable ignored) { }
+            }, "fake-dial-chromecast-vs-firetv");
+            fakeDial.start();
+
+            VestelClient.DiscoveryResult chromecast = VestelClient.probeDescription(
+                    "127.0.0.1", "http://127.0.0.1:" + port + "/dd.xml", null);
+            assertEquals(null, chromecast);
+
+            VestelClient.DiscoveryResult fireTv = VestelClient.probeDescription(
+                    "127.0.0.1", "http://127.0.0.1:" + port + "/dd.xml", null);
+            assertNotNull(fireTv);
+            assertEquals("firetv", fireTv.kind);
+            assertEquals("Toshiba Fire TV", fireTv.name);
+            fakeDial.join(3000);
+        }
+    }
+
     // ---- Fake server helpers ----
 
     private static String readHttpRequestHeaders(InputStream in) throws IOException {

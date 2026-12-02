@@ -173,7 +173,7 @@ final class VestelClient {
      * it, so a device is only returned when its own description matches a
      * control path U-Mote implements.
      */
-    private static DiscoveryResult probeDescription(String host, String location, String mac) {
+    static DiscoveryResult probeDescription(String host, String location, String mac) {
         if (location == null || location.isEmpty()) {
             return null;
         }
@@ -198,12 +198,14 @@ final class VestelClient {
             if (name == null) name = extractXmlTag(xml, "modelName");
             String manufacturer = valueOrEmpty(extractXmlTag(xml, "manufacturer"));
             String model = valueOrEmpty(extractXmlTag(xml, "modelName"));
+            String mfgModel = (manufacturer + " " + model).toLowerCase(Locale.ROOT);
+            if (mfgModel.contains("google") || mfgModel.contains("chromecast") || mfgModel.contains("eureka")) {
+                return null;
+            }
             String identity = (manufacturer + " " + model + " " + valueOrEmpty(name)).toLowerCase(Locale.ROOT);
 
-            boolean isPort8009 = location.contains(":8009/");
             if (identity.contains("amazon") || identity.contains("fire tv")
-                    || identity.contains("firetv") || model.toUpperCase(Locale.ROOT).startsWith("AFT")
-                    || isPort8009) {
+                    || identity.contains("firetv") || model.toUpperCase(Locale.ROOT).startsWith("AFT")) {
                 String friendly;
                 if (name != null && !name.isEmpty() && !name.toUpperCase(Locale.ROOT).startsWith("AFT")) {
                     if (identity.contains("toshiba") && !name.toLowerCase(Locale.ROOT).contains("toshiba")) {
@@ -252,12 +254,20 @@ final class VestelClient {
                     break;
                 }
             }
-            if (vestelBrand || vestelService) {
-                if (appUrl == null || appUrl.isEmpty() || !vestelService) {
-                    String probed = probeAppUrl(host);
-                    appUrl = probed != null ? probed : "http://" + host + ":56791/apps/";
-                }
+            if (vestelService) {
                 return new DiscoveryResult(host, appUrl, name, mac, "vestel");
+            }
+            if (vestelBrand) {
+                String openVestelUrl = findOpenVestelAppUrl(host);
+                if (openVestelUrl != null) {
+                    return new DiscoveryResult(host, openVestelUrl, name, mac, "vestel");
+                }
+                if (identity.contains("toshiba") && isTcpPortOpen(host, 5555)) {
+                    String friendly = (name != null && !name.isEmpty())
+                            ? (name.toLowerCase(Locale.ROOT).contains("toshiba") ? name : "Toshiba Fire TV (" + name + ")")
+                            : "Toshiba Fire TV";
+                    return new DiscoveryResult(host, null, friendly, mac, "firetv");
+                }
             }
             return null;
         } catch (Exception e) {
@@ -301,12 +311,7 @@ final class VestelClient {
         return value == null ? "" : value;
     }
 
-    /**
-     * Probe a manually entered IP across Vestel SmartCenter ports (56791, 56789,
-     * 56792, 56790). Uses two attempts per port because some JVC/Vestel sets
-     * drop the first TCP knock immediately after serving a description page.
-     */
-    static String probeAppUrl(String host) {
+    static String findOpenVestelAppUrl(String host) {
         InetAddress address;
         try {
             address = LocalNetwork.resolveLocal(host);
@@ -316,13 +321,39 @@ final class VestelClient {
         for (int port : REMOTE_PORTS) {
             for (int attempt = 0; attempt < 2; attempt++) {
                 try (Socket s = new Socket()) {
-                    s.connect(new InetSocketAddress(address, port), 1200);
+                    s.connect(new InetSocketAddress(address, port), 800);
                     return "http://" + host + ":" + port + "/apps/";
                 } catch (Exception ignored) {
                     // try again or next port
                 }
             }
         }
+        return null;
+    }
+
+    static boolean isTcpPortOpen(String host, int port) {
+        try (Socket s = new Socket()) {
+            InetAddress address = LocalNetwork.resolveLocal(host);
+            s.connect(new InetSocketAddress(address, port), 800);
+            return true;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    /**
+     * Probe a manually entered IP across Vestel SmartCenter ports (56791, 56789,
+     * 56792, 56790). Uses two attempts per port because some JVC/Vestel sets
+     * drop the first TCP knock immediately after serving a description page.
+     */
+    static String probeAppUrl(String host) {
+        try {
+            LocalNetwork.resolveLocal(host);
+        } catch (Exception e) {
+            return null;
+        }
+        String openUrl = findOpenVestelAppUrl(host);
+        if (openUrl != null) return openUrl;
         // Nothing listening; hand back the primary port so the first command reports the error
         return "http://" + host + ":" + REMOTE_PORTS[0] + "/apps/";
     }

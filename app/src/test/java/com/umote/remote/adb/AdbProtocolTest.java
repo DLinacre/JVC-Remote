@@ -192,14 +192,15 @@ public class AdbProtocolTest {
             AdbConnection connection = new AdbConnection("127.0.0.1", server.getLocalPort(), key);
             connection.connect();
             connection.warmShell();
-            connection.sendShellLine("cmd input keyevent 19");
-            connection.sendShellLine("cmd input keyevent 23");
+            connection.sendShellLine("input keyevent 19 >/dev/null 2>&1 &");
+            connection.sendShellLine("input keyevent 23 >/dev/null 2>&1 &");
             connection.close();
             fakeTv.join(5000);
             if (serverFailure.get() != null) throw new AssertionError(serverFailure.get());
             String all = received.toString();
-            assertTrue(all.contains("cmd input keyevent 19\n"));
-            assertTrue(all.contains("cmd input keyevent 23\n"));
+            assertTrue(all.contains("set +m"));
+            assertTrue(all.contains("input keyevent 19 >/dev/null 2>&1 &\n"));
+            assertTrue(all.contains("input keyevent 23 >/dev/null 2>&1 &\n"));
         }
     }
 

@@ -109,6 +109,9 @@ public final class FireTvClient {
             connection.connect();
             everConnected = true;
             if (model.isEmpty()) {
+                model = parseModelFromBanner(connection.banner());
+            }
+            if (model.isEmpty()) {
                 try {
                     String combined = connection.shell("getprop ro.product.model; getprop ro.product.brand").trim();
                     String[] lines = combined.split("\\r?\\n");
@@ -139,6 +142,16 @@ public final class FireTvClient {
         }
     }
 
+    static String parseModelFromBanner(String banner) {
+        if (banner == null || banner.isEmpty()) return "";
+        int idx = banner.indexOf("ro.product.model=");
+        if (idx < 0) return "";
+        int start = idx + "ro.product.model=".length();
+        int end = banner.indexOf(';', start);
+        if (end < 0) end = banner.length();
+        return banner.substring(start, end).trim();
+    }
+
     public synchronized void disconnect() {
         if (connection != null) connection.close();
         connection = null;
@@ -166,30 +179,25 @@ public final class FireTvClient {
 
     /**
      * Send one remote action as an Android key event over the persistent warm
-     * ADB shell stream using native C++ {@code cmd input keyevent} (with fallback
-     * to {@code input keyevent}), reducing key latency from ~500ms to ~10-15ms.
+     * ADB shell stream using {@code input keyevent}.
      *
-     * For volume and mute actions, also invokes Fire OS media_session / audio
-     * service volume adjustments alongside KEYCODE_VOLUME_* so both Fire TV
-     * Edition built-in speakers (e.g. Toshiba Fire TV) and Fire TV Cube
-     * HDMI-CEC / Equipment Control respond reliably.
+     * Note: Fire OS (Android 7/9) {@code cmd input keyevent} hits
+     * {@code Binder.onShellCommand()} which returns exit code 0 without injecting
+     * keys, so we always invoke {@code input keyevent} directly.
      */
     public synchronized boolean sendKey(String action) {
         Integer keycode = KEYCODES.get(action);
         if (keycode == null) return false;
         if ("vol_up".equals(action)) {
-            return runFastShellWithRetry("((cmd input keyevent 24 || input keyevent 24) & "
-                    + "(cmd media_session volume --show --adj raise || media volume --show --adj raise)) >/dev/null 2>&1 &");
+            return runFastShellWithRetry("(input keyevent 24; media volume --show --adj raise) >/dev/null 2>&1 &");
         }
         if ("vol_down".equals(action)) {
-            return runFastShellWithRetry("((cmd input keyevent 25 || input keyevent 25) & "
-                    + "(cmd media_session volume --show --adj lower || media volume --show --adj lower)) >/dev/null 2>&1 &");
+            return runFastShellWithRetry("(input keyevent 25; media volume --show --adj lower) >/dev/null 2>&1 &");
         }
         if ("mute".equals(action)) {
-            return runFastShellWithRetry("((cmd input keyevent 164 || input keyevent 164) & "
-                    + "cmd audio adjMute toggle) >/dev/null 2>&1 &");
+            return runFastShellWithRetry("input keyevent 164 >/dev/null 2>&1 &");
         }
-        return runFastShellWithRetry("(cmd input keyevent " + keycode + " || input keyevent " + keycode + ") >/dev/null 2>&1 &");
+        return runFastShellWithRetry("input keyevent " + keycode + " >/dev/null 2>&1 &");
     }
 
     /** Launch a streaming app on Fire OS via package monkey / leanback launcher intent. */
@@ -228,7 +236,7 @@ public final class FireTvClient {
         // `input text` uses %s for a space and runs through the device shell, so
         // keep the payload inside single quotes and escape embedded apostrophes.
         String safe = text.replace(" ", "%s").replace("'", "'\\''");
-        return runFastShellWithRetry("(cmd input text '" + safe + "' || input text '" + safe + "') >/dev/null 2>&1 &");
+        return runFastShellWithRetry("input text '" + safe + "' >/dev/null 2>&1 &");
     }
 
     private synchronized boolean runFastShellWithRetry(String shellCommand) {
@@ -238,13 +246,13 @@ public final class FireTvClient {
                 connection.sendShellLine(shellCommand);
                 return true;
             } catch (IOException e) {
-                if (attempt == 1) {
-                    try {
-                        connection.shell(shellCommand);
-                        return true;
-                    } catch (IOException ignored) { }
+                // Before tearing down the TCP socket, try one-shot shell on the same socket.
+                try {
+                    connection.shell(shellCommand);
+                    return true;
+                } catch (IOException fallbackError) {
+                    disconnect();
                 }
-                disconnect();
             }
         }
         return false;

@@ -138,9 +138,9 @@ final class DiscoveryManager {
             if (!finished.compareAndSet(false, true)) return;
             stopQuietly(nsd, listeners[0]);
             stopQuietly(nsd, listeners[1]);
-            List<Device> out = new ArrayList<>();
+            List<Device> out;
             synchronized (devices) {
-                out.addAll(devices.values());
+                out = filterDevices(devices.values());
             }
             if (finalCallback != null) {
                 finalCallback.onDevices(out);
@@ -156,10 +156,10 @@ final class DiscoveryManager {
                     synchronized (devices) {
                         if (devices.size() > lastReportedCount[0]) {
                             lastReportedCount[0] = devices.size();
-                            snapshot = new ArrayList<>(devices.values());
+                            snapshot = filterDevices(devices.values());
                         }
                     }
-                    if (snapshot != null) {
+                    if (snapshot != null && !snapshot.isEmpty()) {
                         partialCallback.onDevices(snapshot);
                     }
                     if (!finished.get()) {
@@ -185,10 +185,12 @@ final class DiscoveryManager {
             Thread vestelThread = new Thread(() -> {
                 for (VestelClient.DiscoveryResult r : VestelClient.discover(context, SSDP_WINDOW_MS)) {
                     if ("firetv".equals(r.kind)) {
-                        devices.putIfAbsent(r.host, new Device(r.host, r.name, "firetv", r.mac,
-                                "Amazon", null, "Wi-Fi remote (Fire TV network ADB)",
+                        boolean adbOpen = knockTcp(r.host, 5555, 250) == 1;
+                        devices.put(r.host, new Device(r.host, r.name, "firetv", r.mac,
+                                "Amazon", null,
+                                adbOpen ? "Wi-Fi remote (Fire TV ADB Ready ✓)" : "Wi-Fi remote (Fire TV network ADB)",
                                 "Settings > My Fire TV > Developer Options > ADB debugging",
-                                "DIAL description identifies a Fire TV; ADB port 5555 is its control path",
+                                adbOpen ? "ADB port 5555 verified open" : "DIAL description identifies a Fire TV",
                                 null));
                     } else if ("samsung".equals(r.kind)) {
                         devices.putIfAbsent(r.host, new Device(r.host, r.name, "samsung", r.mac,
@@ -367,13 +369,36 @@ final class DiscoveryManager {
         }
     }
 
+    /**
+     * Filters out non-ADB ghost / Cast entries when one or more real Fire TVs
+     * with ADB port 5555 open are discovered on the LAN.
+     */
+    private static List<Device> filterDevices(java.util.Collection<Device> raw) {
+        boolean anyFireTvWithAdb = false;
+        for (Device d : raw) {
+            if ("firetv".equals(d.kind) && d.evidence != null && d.evidence.contains("5555")) {
+                anyFireTvWithAdb = true;
+                break;
+            }
+        }
+        List<Device> out = new ArrayList<>();
+        for (Device d : raw) {
+            if (anyFireTvWithAdb && "firetv".equals(d.kind)
+                    && (d.evidence == null || !d.evidence.contains("5555"))) {
+                continue;
+            }
+            out.add(d);
+        }
+        return out;
+    }
+
     private static void probeSubnetIp(String ip, Map<String, Device> devices) {
         boolean hostAlive = false;
 
-        // 1. Probe all primary Smart TV / Fire TV / Toshiba / Samsung / Vestel / Roku / Android TV ports
-        //    directly on every IP. Never bail out early if closed ports time out, because Fire OS
-        //    (including Toshiba Fire TV Edition) drops packets to closed ports instead of sending RST.
-        int[] primary = {5555, 8009, 8001, 56791, 56789, 8060, 6466, 8008};
+        // 1. Probe primary Smart TV / Fire TV / Toshiba / Samsung / Vestel / Roku / Android TV control ports
+        //    directly on every IP. Never knock Chromecast-only ports (8008/8009) during blind subnet sweep
+        //    so Chromecast dongles or smart speakers (e.g. .64) never appear as duplicate TVs.
+        int[] primary = {5555, 8001, 56791, 56789, 8060, 6466};
         for (int p : primary) {
             int r = knockTcp(ip, p, 95);
             if (r == 1) {
@@ -396,7 +421,7 @@ final class DiscoveryManager {
     }
 
     private static void registerOpenPort(String ip, int port, Map<String, Device> devices) {
-        if (devices.containsKey(ip)) return;
+        if (devices.containsKey(ip) && port != 5555) return;
         switch (port) {
             case 8001:
             case 8002:
@@ -461,50 +486,26 @@ final class DiscoveryManager {
                 break;
             }
             case 5555: {
-                String fireName = "Amazon / Toshiba Fire TV";
+                Device existing = devices.get(ip);
+                String fireName = (existing != null && existing.name != null && !existing.name.isEmpty())
+                        ? existing.name
+                        : "Amazon / Toshiba Fire TV";
                 try {
                     VestelClient.DiscoveryResult dial = VestelClient.probeDialPort(ip, 8009);
+                    if (dial == null) {
+                        dial = VestelClient.probeDialPort(ip, 8008);
+                    }
                     if (dial != null && dial.name != null && !dial.name.isEmpty()) {
                         fireName = dial.name;
                     }
                 } catch (Exception ignored) { }
-                devices.putIfAbsent(ip, new Device(
-                        ip, fireName, "firetv", null, "Amazon", null,
-                        "Wi-Fi remote (Fire TV network ADB)",
+                devices.put(ip, new Device(
+                        ip, fireName, "firetv",
+                        existing != null ? existing.mac : null,
+                        "Amazon", null,
+                        "Wi-Fi remote (Fire TV ADB Ready ✓)",
                         "Approve USB/ADB debugging on the Fire TV screen",
                         "Subnet probe matched ADB port 5555", null));
-                break;
-            }
-            case 8009:
-            case 8008: {
-                VestelClient.DiscoveryResult dial = VestelClient.probeDialPort(ip, port);
-                if (dial != null) {
-                    if ("firetv".equals(dial.kind)) {
-                        devices.putIfAbsent(ip, new Device(
-                                ip, dial.name, "firetv", dial.mac, "Amazon", null,
-                                "Wi-Fi remote (Fire TV network ADB)",
-                                "Enable ADB debugging in TV Settings → Developer Options",
-                                "Subnet probe verified Fire TV DIAL on port " + port, null));
-                    } else if ("vestel".equals(dial.kind)) {
-                        devices.putIfAbsent(ip, new Device(
-                                ip, dial.name, "vestel", dial.mac, "Vestel", null,
-                                "Wi-Fi remote (DIAL + vr/remote)",
-                                "TV must be on the same network",
-                                "Subnet probe verified Vestel DIAL on port " + port, dial.appUrl));
-                    } else if ("samsung".equals(dial.kind)) {
-                        devices.putIfAbsent(ip, new Device(
-                                ip, dial.name, "samsung", dial.mac, "Samsung", null,
-                                "Wi-Fi remote (Samsung Tizen / SmartView)",
-                                "Approve 'U-Mote' on the Samsung TV screen when prompted",
-                                "Subnet probe verified Samsung DIAL on port " + port, null));
-                    } else if ("sony".equals(dial.kind)) {
-                        devices.putIfAbsent(ip, new Device(
-                                ip, dial.name, "sony", dial.mac, "Sony", null,
-                                "Wi-Fi remote (Sony BRAVIA IRCC-IP / REST)",
-                                "Enable Simple IP Control and set Pre-Shared Key (PSK) on the TV",
-                                "Subnet probe verified Sony DIAL on port " + port, null));
-                    }
-                }
                 break;
             }
             default:
