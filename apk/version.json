@@ -1,6 +1,7 @@
 {
-  "version_code": 10,
-  "version_name": "2.2.1",
-  "download_url": "https://github.com/DLinacre/u-mote/releases/download/v2.2.1/U-Mote.apk",
-  "notes": "U-Mote 2.2.1 is a security and correctness release. Local TV HTTP requests are restricted to private, link-local or loopback addresses on known TV ports, refuse redirects, and strictly bound response bodies and chunked framing. Android TV certificates are trusted only after the TV confirms the pairing code; a changed certificate fails closed and requires an explicit Forget/re-pair. Roku no longer invents stop, input, numeric or volume keys on players, and app shortcuts use channel IDs reported by the device instead of guessed deep links. The app targets Android 17 (API 37) and requests the ACCESS_LOCAL_NETWORK runtime permission at the point of use, while keeping Android 7.0 support and permission-free infrared control. No physical-TV verification is claimed."
+  "version_code": 21,
+  "version_name": "2.5.2",
+  "download_url": "https://github.com/DLinacre/u-mote/releases/download/v2.5.2/U-Mote.apk",
+  "apk_url": "https://github.com/DLinacre/u-mote/releases/download/v2.5.2/U-Mote.apk",
+  "notes": "v2.5.2: Stop 'Which setup?' dialog from popping up when pressing buttons after connecting/accepting TV prompts; bind saved Wi-Fi TVs immediately before handshake completion; interrupt pre-approval ADB wait on first button press after clicking Allow on Fire TV; display version (U-MOTE v2.5.2) directly in the top header bar."
 }

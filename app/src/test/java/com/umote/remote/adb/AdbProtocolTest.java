@@ -150,6 +150,60 @@ public class AdbProtocolTest {
         }
     }
 
+    @Test
+    public void persistentShellStreamSendsMultipleKeyCommandsWithoutReopeningStream() throws Exception {
+        final AdbKey key = AdbKey.generate();
+        final AtomicReference<Throwable> serverFailure = new AtomicReference<>();
+        final StringBuilder received = new StringBuilder();
+        try (ServerSocket server = new ServerSocket(0)) {
+            Thread fakeTv = new Thread(() -> {
+                try (Socket socket = server.accept()) {
+                    InputStream in = socket.getInputStream();
+                    OutputStream out = socket.getOutputStream();
+
+                    AdbProtocol.Packet connect = AdbProtocol.read(in);
+                    assertEquals(AdbProtocol.A_CNXN, connect.command);
+                    AdbProtocol.write(out, AdbProtocol.A_CNXN, 0x01000000, 4096,
+                            "device::fire-tv-cube\0".getBytes("UTF-8"));
+
+                    // Expect exactly one A_OPEN("shell:\0") for warmShell + multiple sendShellLine calls
+                    AdbProtocol.Packet open = AdbProtocol.read(in);
+                    assertEquals(AdbProtocol.A_OPEN, open.command);
+                    assertEquals("shell:\0", open.dataString());
+                    int localId = open.arg0;
+                    int remoteId = 99;
+                    AdbProtocol.write(out, AdbProtocol.A_OKAY, remoteId, localId, new byte[0]);
+
+                    // 1) Initial PS1/stty setup write, 2) key 19, 3) key 23
+                    for (int i = 0; i < 3; i++) {
+                        AdbProtocol.Packet wrte = AdbProtocol.read(in);
+                        assertEquals(AdbProtocol.A_WRTE, wrte.command);
+                        assertEquals(localId, wrte.arg0);
+                        assertEquals(remoteId, wrte.arg1);
+                        received.append(wrte.dataString());
+                        AdbProtocol.write(out, AdbProtocol.A_OKAY, remoteId, localId, new byte[0]);
+                    }
+                } catch (Throwable t) {
+                    serverFailure.set(t);
+                }
+            }, "fake-fire-tv-persistent");
+            fakeTv.start();
+
+            AdbConnection connection = new AdbConnection("127.0.0.1", server.getLocalPort(), key);
+            connection.connect();
+            connection.warmShell();
+            connection.sendShellLine("input keyevent 19 >/dev/null 2>&1 &");
+            connection.sendShellLine("input keyevent 23 >/dev/null 2>&1 &");
+            connection.close();
+            fakeTv.join(5000);
+            if (serverFailure.get() != null) throw new AssertionError(serverFailure.get());
+            String all = received.toString();
+            assertTrue(all.contains("set +m"));
+            assertTrue(all.contains("input keyevent 19 >/dev/null 2>&1 &\n"));
+            assertTrue(all.contains("input keyevent 23 >/dev/null 2>&1 &\n"));
+        }
+    }
+
     private static KeyPair rsa2048() throws Exception {
         KeyPairGenerator generator = KeyPairGenerator.getInstance("RSA");
         generator.initialize(2048);

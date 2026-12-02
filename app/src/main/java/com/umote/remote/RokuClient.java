@@ -6,6 +6,7 @@ import java.net.DatagramSocket;
 import java.net.InetAddress;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -66,9 +67,14 @@ final class RokuClient {
     private volatile String modelName;
     private volatile boolean tv;
     private volatile Map<String, String> apps = new LinkedHashMap<>();
+    private volatile String lastError = "";
 
     RokuClient(String host) {
         this.host = host;
+    }
+
+    String lastError() {
+        return lastError;
     }
 
     String getHost() {
@@ -186,8 +192,18 @@ final class RokuClient {
             LanHttp.Response response = LanHttp.post(
                     "http://" + host + ":" + PORT + "/launch/" + id,
                     new byte[0], "text/plain");
-            return response.isSuccess();
+            if (response.isSuccess()) {
+                lastError = "";
+                return true;
+            }
+            if (response.code == 403) {
+                lastError = "Roku rejected app launch (HTTP 403) — enable Settings → System → Advanced → Control by mobile apps → Permissive";
+            } else {
+                lastError = "Roku returned HTTP " + response.code;
+            }
+            return false;
         } catch (IOException e) {
+            lastError = e.getMessage() != null ? e.getMessage() : "Could not reach Roku at " + host;
             reachable = false;
             return false;
         }
@@ -201,8 +217,18 @@ final class RokuClient {
             LanHttp.Response response = LanHttp.post(
                     "http://" + host + ":" + PORT + "/keypress/" + key,
                     new byte[0], "text/plain");
-            return response.isSuccess();
+            if (response.isSuccess()) {
+                lastError = "";
+                return true;
+            }
+            if (response.code == 403) {
+                lastError = "Roku rejected the key (HTTP 403) — enable Settings → System → Advanced → Control by mobile apps → Permissive";
+            } else {
+                lastError = "Roku returned HTTP " + response.code;
+            }
+            return false;
         } catch (IOException e) {
+            lastError = e.getMessage() != null ? e.getMessage() : "Could not reach Roku at " + host;
             reachable = false;
             return false;
         }
@@ -247,12 +273,17 @@ final class RokuClient {
         apps = new LinkedHashMap<>();
     }
 
+    static Set<String> supportedKeyActions() {
+        return Collections.unmodifiableSet(KEYS.keySet());
+    }
+
     /**
      * SSDP sweep for Roku ECP players. Every reply is verified with
      * /query/device-info, so a stray UPnP reply is never presented as a Roku.
      */
     static List<RokuClient> discover(int timeoutMillis) {
         List<RokuClient> found = new ArrayList<>();
+        if (!LocalNetwork.hasPermission()) return found;
         Set<String> hosts = new LinkedHashSet<>();
         try (DatagramSocket socket = new DatagramSocket()) {
             socket.setSoTimeout(350);

@@ -51,6 +51,8 @@ final class Keys {
             case "blue": return "Blue";
             case "netflix": return "Netflix";
             case "youtube": return "YouTube";
+            case "stremio": return "Stremio";
+            case "smarttube": return "SmartTube";
             case "sleep": return "Sleep";
             case "enter": return "Enter";
             case "aspect": return "Aspect Ratio";
