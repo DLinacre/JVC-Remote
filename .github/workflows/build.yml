@@ -63,7 +63,7 @@ jobs:
       - name: Run unit tests
         run: |
           set +e
-          gradle --no-daemon --console=plain :app:testDebugUnitTest > test.log 2>&1
+          gradle --no-daemon --console=plain :app:testDebugUnitTest :app:compileDebugAndroidTestJavaWithJavac > test.log 2>&1
           code=$?
           if [ "$code" -ne 0 ]; then
             python3 tools/test_annotate.py

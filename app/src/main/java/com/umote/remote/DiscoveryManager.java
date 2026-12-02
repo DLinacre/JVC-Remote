@@ -370,26 +370,38 @@ final class DiscoveryManager {
     }
 
     /**
-     * Filters out non-ADB ghost / Cast entries when one or more real Fire TVs
-     * with ADB port 5555 open are discovered on the LAN.
+     * Filters discovered entries using actual protocol and device-description evidence,
+     * never IP-address suffixes. Preserves all genuine TVs and Fire TVs (including
+     * Fire TVs where ADB port 5555 has not been enabled yet).
      */
-    private static List<Device> filterDevices(java.util.Collection<Device> raw) {
-        boolean anyFireTvWithAdb = false;
-        for (Device d : raw) {
-            if ("firetv".equals(d.kind) && d.evidence != null && d.evidence.contains("5555")) {
-                anyFireTvWithAdb = true;
-                break;
-            }
-        }
+    static List<Device> filterDevices(java.util.Collection<Device> raw) {
         List<Device> out = new ArrayList<>();
+        if (raw == null) return out;
         for (Device d : raw) {
-            if (anyFireTvWithAdb && "firetv".equals(d.kind)
-                    && (d.evidence == null || !d.evidence.contains("5555"))) {
+            if (d == null || d.host == null || d.host.trim().isEmpty()) {
+                continue;
+            }
+            if (isNonTvEvidence(d)) {
                 continue;
             }
             out.add(d);
         }
         return out;
+    }
+
+    static boolean isNonTvEvidence(Device d) {
+        if (d == null) return true;
+        String combined = ((d.name != null ? d.name : "") + " "
+                + (d.brand != null ? d.brand : "") + " "
+                + (d.model != null ? d.model : "") + " "
+                + (d.evidence != null ? d.evidence : "")).toLowerCase( java.util.Locale.ROOT);
+        return combined.contains("chromecast")
+                || combined.contains("eureka")
+                || combined.contains("google home")
+                || combined.contains("nest mini")
+                || combined.contains("nest audio")
+                || combined.contains("echo dot")
+                || combined.contains("echo studio");
     }
 
     private static void probeSubnetIp(String ip, Map<String, Device> devices) {

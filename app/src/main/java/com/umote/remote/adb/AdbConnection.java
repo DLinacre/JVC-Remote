@@ -10,6 +10,7 @@ import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.Socket;
 import java.nio.charset.StandardCharsets;
+import java.util.Locale;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /**
@@ -17,23 +18,68 @@ import java.util.concurrent.atomic.AtomicInteger;
  *
  * Flow: CNXN, AUTH(TOKEN), AUTH(SIGNATURE), and on first use AUTH(RSAPUBLICKEY),
  * which makes the Fire TV show its "Allow USB debugging?" dialog. Once CNXN is
- * accepted, each command opens a short shell stream.
- *
- * The connection is not thread-safe for concurrent commands; callers serialise
- * transmissions (the remote UI does).
+ * accepted, each command opens an isolated shell stream and waits for stream
+ * completion ({@code A_CLSE}) and exit status verification.
  */
 public final class AdbConnection implements Closeable {
 
-    private static final int CONNECT_TIMEOUT_MS = 3_500;
-    private static final int READ_TIMEOUT_MS = 8_000;
-    private static final int FAST_SHELL_TIMEOUT_MS = 4_500;
-    private static final int FIRST_PAIRING_TIMEOUT_MS = 7_000;
+    public static final String EXIT_MARKER_PREFIX = "__UMOTE_EXIT:";
+    public static final String EXIT_MARKER_SUFFIX = "__";
+
+    private static final int DEFAULT_CONNECT_TIMEOUT_MS = 3_500;
+    private static final int DEFAULT_READ_TIMEOUT_MS = 8_000;
+    private static final int DEFAULT_FAST_SHELL_TIMEOUT_MS = 4_500;
+    private static final int DEFAULT_FIRST_PAIRING_TIMEOUT_MS = 15_000;
     private static final int MAX_OUTPUT = 64 * 1024;
+
+    public interface HandshakeListener {
+        void onPairingRequired();
+    }
+
+    /** Result of a completed shell command stream including parsed exit status. */
+    public static final class ShellResult {
+        public final int exitCode;
+        public final String output;
+        public final boolean commandSent;
+
+        public ShellResult(int exitCode, String output, boolean commandSent) {
+            this.exitCode = exitCode;
+            this.output = output == null ? "" : output;
+            this.commandSent = commandSent;
+        }
+
+        public boolean isSuccess() {
+            return exitCode == 0;
+        }
+    }
+
+    /** Thrown when the socket failed before the command could be sent to the TV. */
+    public static final class ShellNotSentException extends IOException {
+        public ShellNotSentException(String message) {
+            super(message);
+        }
+
+        public ShellNotSentException(String message, Throwable cause) {
+            super(message, cause);
+        }
+    }
+
+    /** Thrown when a command was sent (`A_OPEN`) and timed out waiting for completion. */
+    public static final class ShellTimeoutException extends IOException {
+        public ShellTimeoutException(String message, Throwable cause) {
+            super(message, cause);
+        }
+    }
 
     private final String host;
     private final int port;
     private final AdbKey key;
     private final AtomicInteger nextLocalId = new AtomicInteger(1);
+
+    private int connectTimeoutMs = DEFAULT_CONNECT_TIMEOUT_MS;
+    private int readTimeoutMs = DEFAULT_READ_TIMEOUT_MS;
+    private int fastShellTimeoutMs = DEFAULT_FAST_SHELL_TIMEOUT_MS;
+    private int firstPairingTimeoutMs = DEFAULT_FIRST_PAIRING_TIMEOUT_MS;
 
     private volatile Socket socket;
     private InputStream input;
@@ -51,17 +97,30 @@ public final class AdbConnection implements Closeable {
         this.key = key;
     }
 
+    /** Package-private test hook so timeout unit tests execute in milliseconds. */
+    public void setTimeoutsForTest(int connectMs, int readMs, int pairingMs) {
+        this.connectTimeoutMs = connectMs;
+        this.readTimeoutMs = readMs;
+        this.fastShellTimeoutMs = readMs;
+        this.firstPairingTimeoutMs = pairingMs;
+    }
+
     public synchronized void connect() throws IOException {
+        connect(null);
+    }
+
+    public synchronized void connect(HandshakeListener listener) throws IOException {
         LocalNetwork.requirePermission();
-        if (connected) return;
+        if (connected && socket != null && !socket.isClosed()) return;
+        close();
         InetAddress address = LocalNetwork.resolveLocal(host);
         if (!LocalNetwork.isAllowedPort(port, address)) {
             throw new IOException("Port " + port + " is not an allowed local TV port");
         }
         Socket candidate = new Socket();
         try {
-            candidate.connect(new InetSocketAddress(address, port), CONNECT_TIMEOUT_MS);
-            candidate.setSoTimeout(READ_TIMEOUT_MS);
+            candidate.connect(new InetSocketAddress(address, port), connectTimeoutMs);
+            candidate.setSoTimeout(readTimeoutMs);
             candidate.setTcpNoDelay(true);
             candidate.setKeepAlive(true);
             socket = candidate;
@@ -70,13 +129,14 @@ public final class AdbConnection implements Closeable {
             shellLocalId = -1;
             shellRemoteId = -1;
             waitingForPairingApproval = false;
+            pairingPromptPossible = false;
 
             byte[] connectPayload = ("host::U-Mote\0").getBytes(StandardCharsets.UTF_8);
             AdbProtocol.write(output, AdbProtocol.A_CNXN, AdbProtocol.VERSION,
                     AdbProtocol.MAX_DATA, connectPayload);
 
             boolean sawPublicKeyRequest = false;
-            long deadline = System.currentTimeMillis() + FIRST_PAIRING_TIMEOUT_MS;
+            long deadline = System.currentTimeMillis() + firstPairingTimeoutMs;
             while (System.currentTimeMillis() < deadline) {
                 AdbProtocol.Packet packet = AdbProtocol.read(input);
                 switch (packet.command) {
@@ -84,7 +144,7 @@ public final class AdbConnection implements Closeable {
                         banner = trim(packet.dataString());
                         waitingForPairingApproval = false;
                         connected = true;
-                        candidate.setSoTimeout(READ_TIMEOUT_MS);
+                        candidate.setSoTimeout(readTimeoutMs);
                         return;
                     case AdbProtocol.A_AUTH:
                         if (packet.arg0 == AdbProtocol.AUTH_TOKEN) {
@@ -97,7 +157,11 @@ public final class AdbConnection implements Closeable {
                                 // public key and let the owner approve on screen.
                                 pairingPromptPossible = true;
                                 waitingForPairingApproval = true;
-                                candidate.setSoTimeout(FIRST_PAIRING_TIMEOUT_MS);
+                                if (listener != null) {
+                                    listener.onPairingRequired();
+                                }
+                                candidate.setSoTimeout(firstPairingTimeoutMs);
+                                deadline = System.currentTimeMillis() + firstPairingTimeoutMs;
                                 AdbProtocol.write(output, AdbProtocol.A_AUTH,
                                         AdbProtocol.AUTH_RSAPUBLICKEY, 0, key.publicKeyPayload());
                             }
@@ -124,21 +188,13 @@ public final class AdbConnection implements Closeable {
         }
     }
 
-    /**
-     * If a connection attempt is currently blocked waiting for the user to approve
-     * "Allow USB debugging?" on the TV screen, closing the pre-approval socket
-     * wakes up the blocked thread so a fresh socket can authenticate immediately
-     * once the user has clicked Allow on the TV and pressed a remote button.
-     */
-    public void interruptPairingWaitIfNotConnected() {
-        if (!connected && waitingForPairingApproval) {
-            closeQuietly(socket);
-        }
-    }
-
     /** True when the last connect may have shown the on-TV authorisation dialog. */
     public boolean pairingPromptPossible() {
         return pairingPromptPossible;
+    }
+
+    public boolean isWaitingForPairingApproval() {
+        return waitingForPairingApproval;
     }
 
     public String banner() {
@@ -146,7 +202,138 @@ public final class AdbConnection implements Closeable {
     }
 
     public boolean isConnected() {
-        return connected;
+        Socket s = socket;
+        return connected && s != null && !s.isClosed();
+    }
+
+    /**
+     * Run one shell command, wait for stream closure ({@code A_CLSE}), and verify
+     * shell completion and exit status. Transport acknowledgement ({@code A_OKAY})
+     * alone is never treated as proof that the command succeeded.
+     */
+    public synchronized ShellResult shellWithExitStatus(String command) throws IOException {
+        LocalNetwork.requirePermission();
+        if (!isConnected() || output == null || input == null) {
+            throw new ShellNotSentException("ADB connection is not open");
+        }
+        int localId = nextLocalId.getAndIncrement();
+        String wrapped = "(" + command + "); echo " + EXIT_MARKER_PREFIX + "$?" + EXIT_MARKER_SUFFIX;
+        byte[] service = ("shell:" + wrapped + "\0").getBytes(StandardCharsets.UTF_8);
+        try {
+            AdbProtocol.write(output, AdbProtocol.A_OPEN, localId, 0, service);
+        } catch (IOException writeErr) {
+            close();
+            throw new ShellNotSentException("Failed to send shell command to Fire TV", writeErr);
+        }
+
+        int remoteId = -1;
+        boolean sawOkay = false;
+        StringBuilder result = new StringBuilder();
+        long deadline = System.currentTimeMillis() + readTimeoutMs;
+        while (System.currentTimeMillis() < deadline) {
+            AdbProtocol.Packet packet;
+            try {
+                packet = AdbProtocol.read(input);
+            } catch (java.net.SocketTimeoutException timeout) {
+                close();
+                throw new ShellTimeoutException("Fire TV timed out completing shell command", timeout);
+            } catch (IOException readErr) {
+                close();
+                if (!sawOkay && result.length() == 0) {
+                    throw new ShellNotSentException("Fire TV connection closed before command started", readErr);
+                }
+                throw readErr;
+            }
+            if (packet.arg1 != localId) {
+                // Stream isolation: acknowledge/close any late packet for a prior stream
+                // without mixing its payload into the current command's output.
+                if (packet.command == AdbProtocol.A_WRTE) {
+                    AdbProtocol.write(output, AdbProtocol.A_OKAY, packet.arg1, packet.arg0, new byte[0]);
+                    if (packet.arg1 != shellLocalId) {
+                        AdbProtocol.write(output, AdbProtocol.A_CLSE, packet.arg1, packet.arg0, new byte[0]);
+                    }
+                } else if (packet.command == AdbProtocol.A_CLSE) {
+                    AdbProtocol.write(output, AdbProtocol.A_CLSE, packet.arg1, packet.arg0, new byte[0]);
+                }
+                continue;
+            }
+            switch (packet.command) {
+                case AdbProtocol.A_OKAY:
+                    sawOkay = true;
+                    if (remoteId < 0) remoteId = packet.arg0;
+                    break;
+                case AdbProtocol.A_WRTE:
+                    sawOkay = true;
+                    if (remoteId < 0) remoteId = packet.arg0;
+                    if (result.length() < MAX_OUTPUT) {
+                        result.append(packet.dataString());
+                    }
+                    AdbProtocol.write(output, AdbProtocol.A_OKAY, localId, remoteId, new byte[0]);
+                    break;
+                case AdbProtocol.A_CLSE:
+                    AdbProtocol.write(output, AdbProtocol.A_CLSE, localId,
+                            remoteId < 0 ? packet.arg0 : remoteId, new byte[0]);
+                    if (!sawOkay && result.length() == 0) {
+                        return new ShellResult(-1, "Fire TV closed stream without executing command", true);
+                    }
+                    return parseShellResult(result.toString());
+                case AdbProtocol.A_FAIL:
+                    String reason = trim(packet.dataString());
+                    return new ShellResult(-1,
+                            reason.isEmpty() ? "Fire TV refused the command" : reason,
+                            true);
+                default:
+                    break;
+            }
+        }
+        close();
+        throw new ShellTimeoutException("Timed out waiting for Fire TV shell stream completion", null);
+    }
+
+    /**
+     * Parses the raw output of a shell stream wrapped with {@link #EXIT_MARKER_PREFIX}.
+     * Requires the explicit exit status marker so an interrupted or unexecuted stream
+     * is never mistaken for a completed command.
+     */
+    public static ShellResult parseShellResult(String raw) {
+        if (raw == null) {
+            return new ShellResult(-1, "Empty shell response", true);
+        }
+        int prefixIdx = raw.lastIndexOf(EXIT_MARKER_PREFIX);
+        if (prefixIdx < 0) {
+            return new ShellResult(-1,
+                    raw.trim().isEmpty()
+                            ? "Shell stream closed without reporting exit status"
+                            : raw.trim(),
+                    true);
+        }
+        int codeStart = prefixIdx + EXIT_MARKER_PREFIX.length();
+        int suffixIdx = raw.indexOf(EXIT_MARKER_SUFFIX, codeStart);
+        if (suffixIdx < 0) {
+            return new ShellResult(-1, raw.trim(), true);
+        }
+        String codeText = raw.substring(codeStart, suffixIdx).trim();
+        int exitCode;
+        try {
+            exitCode = Integer.parseInt(codeText);
+        } catch (NumberFormatException e) {
+            return new ShellResult(-1, raw.trim(), true);
+        }
+        String cleanOutput = (raw.substring(0, prefixIdx)
+                + raw.substring(suffixIdx + EXIT_MARKER_SUFFIX.length())).trim();
+        if (exitCode == 0 && !cleanOutput.isEmpty()) {
+            String lower = cleanOutput.toLowerCase(Locale.ROOT);
+            if (lower.startsWith("error:")
+                    || lower.contains("\nerror:")
+                    || lower.contains("exception")
+                    || lower.contains("permission denied")
+                    || lower.contains("not found")
+                    || lower.contains("monkey aborted")
+                    || lower.contains("killed")) {
+                exitCode = 1;
+            }
+        }
+        return new ShellResult(exitCode, cleanOutput, true);
     }
 
     /**
@@ -155,14 +342,14 @@ public final class AdbConnection implements Closeable {
      */
     public synchronized String shell(String command) throws IOException {
         LocalNetwork.requirePermission();
-        if (!connected) connect();
+        if (!isConnected()) connect();
         int localId = nextLocalId.getAndIncrement();
         byte[] service = ("shell:" + command + "\0").getBytes(StandardCharsets.UTF_8);
         AdbProtocol.write(output, AdbProtocol.A_OPEN, localId, 0, service);
 
         int remoteId = -1;
         StringBuilder result = new StringBuilder();
-        long deadline = System.currentTimeMillis() + READ_TIMEOUT_MS;
+        long deadline = System.currentTimeMillis() + readTimeoutMs;
         while (System.currentTimeMillis() < deadline) {
             AdbProtocol.Packet packet;
             try {
@@ -175,8 +362,13 @@ public final class AdbConnection implements Closeable {
                 AdbProtocol.write(output, AdbProtocol.A_OKAY, shellLocalId, packet.arg0, new byte[0]);
                 continue;
             }
-            if (packet.arg1 != localId && packet.arg0 != localId) {
-                // A packet for another stream; this client only runs one at a time.
+            if (packet.arg1 != localId) {
+                if (packet.command == AdbProtocol.A_WRTE) {
+                    AdbProtocol.write(output, AdbProtocol.A_OKAY, packet.arg1, packet.arg0, new byte[0]);
+                    AdbProtocol.write(output, AdbProtocol.A_CLSE, packet.arg1, packet.arg0, new byte[0]);
+                } else if (packet.command == AdbProtocol.A_CLSE) {
+                    AdbProtocol.write(output, AdbProtocol.A_CLSE, packet.arg1, packet.arg0, new byte[0]);
+                }
                 continue;
             }
             switch (packet.command) {
@@ -206,27 +398,19 @@ public final class AdbConnection implements Closeable {
     }
 
     /**
-     * Pre-opens the persistent interactive {@code shell:} stream right after
-     * {@link #connect()} so the very first button press has zero stream-setup
-     * overhead.
+     * Pre-opens an interactive {@code shell:} stream when requested explicitly.
      */
     public synchronized void warmShell() throws IOException {
         LocalNetwork.requirePermission();
-        if (!connected) connect();
+        if (!isConnected()) connect();
         if (shellRemoteId < 0) {
             openPersistentShell();
         }
     }
 
-    /**
-     * Ultra-low-latency command execution over a persistent warm interactive
-     * {@code shell:} stream. Avoids forking a new {@code /system/bin/sh} per
-     * button press and returns as soon as {@code adbd} acknowledges the write
-     * ({@code A_OKAY}, ~2-5ms on LAN).
-     */
     public synchronized void sendShellLine(String commandLine) throws IOException {
         LocalNetwork.requirePermission();
-        if (!connected) connect();
+        if (!isConnected()) connect();
         if (shellRemoteId < 0) {
             openPersistentShell();
         }
@@ -236,12 +420,12 @@ public final class AdbConnection implements Closeable {
     private void openPersistentShell() throws IOException {
         shellLocalId = nextLocalId.getAndIncrement();
         shellRemoteId = -1;
-        if (socket != null) socket.setSoTimeout(FAST_SHELL_TIMEOUT_MS);
+        if (socket != null) socket.setSoTimeout(fastShellTimeoutMs);
         try {
             drainPendingInput();
             byte[] service = "shell:\0".getBytes(StandardCharsets.UTF_8);
             AdbProtocol.write(output, AdbProtocol.A_OPEN, shellLocalId, 0, service);
-            long deadline = System.currentTimeMillis() + FAST_SHELL_TIMEOUT_MS;
+            long deadline = System.currentTimeMillis() + fastShellTimeoutMs;
             while (System.currentTimeMillis() < deadline) {
                 AdbProtocol.Packet packet = AdbProtocol.read(input);
                 if (packet.command == AdbProtocol.A_OKAY && packet.arg1 == shellLocalId) {
@@ -264,7 +448,7 @@ public final class AdbConnection implements Closeable {
         } finally {
             if (socket != null && !socket.isClosed()) {
                 try {
-                    socket.setSoTimeout(READ_TIMEOUT_MS);
+                    socket.setSoTimeout(readTimeoutMs);
                 } catch (IOException ignored) { }
             }
         }
@@ -287,7 +471,7 @@ public final class AdbConnection implements Closeable {
     }
 
     private void writeToPersistentShell(String payload) throws IOException {
-        if (socket != null) socket.setSoTimeout(FAST_SHELL_TIMEOUT_MS);
+        if (socket != null) socket.setSoTimeout(fastShellTimeoutMs);
         try {
             drainPendingInput();
             if (shellRemoteId < 0) {
@@ -295,7 +479,7 @@ public final class AdbConnection implements Closeable {
             }
             byte[] bytes = payload.getBytes(StandardCharsets.UTF_8);
             AdbProtocol.write(output, AdbProtocol.A_WRTE, shellLocalId, shellRemoteId, bytes);
-            long deadline = System.currentTimeMillis() + FAST_SHELL_TIMEOUT_MS;
+            long deadline = System.currentTimeMillis() + fastShellTimeoutMs;
             while (System.currentTimeMillis() < deadline) {
                 AdbProtocol.Packet packet = AdbProtocol.read(input);
                 if (packet.command == AdbProtocol.A_WRTE) {
@@ -323,7 +507,7 @@ public final class AdbConnection implements Closeable {
         } finally {
             if (socket != null && !socket.isClosed()) {
                 try {
-                    socket.setSoTimeout(READ_TIMEOUT_MS);
+                    socket.setSoTimeout(readTimeoutMs);
                 } catch (IOException ignored) { }
             }
         }
@@ -332,6 +516,7 @@ public final class AdbConnection implements Closeable {
     @Override
     public synchronized void close() {
         connected = false;
+        waitingForPairingApproval = false;
         shellLocalId = -1;
         shellRemoteId = -1;
         closeQuietly(socket);

@@ -15,13 +15,22 @@ import java.util.Set;
 public interface NetworkController {
 
     enum ConnectionState {
-        DISCONNECTED,
-        CONNECTING,
-        PAIRING_REQUIRED,
-        CONNECTED,
+        DISCONNECTED("Disconnected"),
+        CONNECTING("Connecting"),
+        PAIRING_REQUIRED("Pairing required"),
+        CONNECTED("Connected"),
+        CONNECTION_LOST("Connection lost"),
+        RECONNECTING("Reconnecting"),
+        FAILED("Failed"),
         /** Stateless HTTP/XML protocols (Roku ECP, Vestel, Sony IRCC-IP) ready when host/auth are set. */
-        STATELESS_READY,
-        ERROR
+        STATELESS_READY("Connected"),
+        ERROR("Failed");
+
+        public final String label;
+
+        ConnectionState(String label) {
+            this.label = label;
+        }
     }
 
     enum DiscoveryMethod {
