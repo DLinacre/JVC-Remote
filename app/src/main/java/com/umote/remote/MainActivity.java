@@ -242,6 +242,7 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
         });
 
         pruneStaleFireTvEntries();
+        ensureSavedWifiClientBound();
         String savedHost = prefs.getString(KEY_HOST, null);
         if (savedHost != null) {
             inputIp.setText(savedHost);
@@ -266,7 +267,9 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
     @Override
     protected void onResume() {
         super.onResume();
+        ensureSavedWifiClientBound();
         refreshQuickSwitchBar();
+        refreshIrKeyAvailability();
     }
 
     @Override
@@ -294,6 +297,16 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
 
     // ---------------- view wiring ----------------
 
+    private String getAppVersionName() {
+        try {
+            android.content.pm.PackageInfo info = getPackageManager().getPackageInfo(getPackageName(), 0);
+            if (info.versionName != null && !info.versionName.isEmpty()) {
+                return info.versionName;
+            }
+        } catch (Exception ignored) { }
+        return "2.5.2";
+    }
+
     private void bindViews() {
         statusDot = findViewById(R.id.statusDot);
         irChip = findViewById(R.id.irChip);
@@ -311,6 +324,15 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
         btnToggleToolsPill = findViewById(R.id.btnToggleToolsPill);
         panelConnectionTools = findViewById(R.id.panelConnectionTools);
         seekVolume = findViewById(R.id.seekVolume);
+        TextView brandTitleText = findViewById(R.id.brandTitleText);
+        if (brandTitleText != null) {
+            final String ver = getAppVersionName();
+            brandTitleText.setText("U-MOTE  v" + ver);
+            brandTitleText.setOnClickListener(v -> {
+                Toast.makeText(this, "U-Mote v" + ver + " — checking for updates…", Toast.LENGTH_SHORT).show();
+                checkForUpdates(true);
+            });
+        }
     }
 
     private void startRepeat(View view, String action) {
@@ -413,7 +435,10 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
             irChip.setOnClickListener(v -> showDiagnostics());
         }
         View.OnClickListener heroClick = v -> {
-            if (!isWifiActive() && IrCodeDatabase.isNoProfile(currentIrProfile())) {
+            ensureSavedWifiClientBound();
+            if (!isWifiActive()
+                    && (deviceStore == null || deviceStore.all().isEmpty())
+                    && IrCodeDatabase.isNoProfile(currentIrProfile())) {
                 showWelcomeDialog();
             } else {
                 showDevices();
@@ -518,6 +543,91 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
         withLocalNetworkAccess(() -> connectTo(host, null, false));
     }
 
+    /**
+     * Immediately binds the active Wi-Fi controller and persists the selected TV
+     * BEFORE the network handshake finishes, so accepting an on-TV pairing/ADB prompt
+     * and pressing a remote button always routes to the selected TV and never triggers
+     * the setup wizard dialog.
+     */
+    private synchronized void bindWifiClientImmediate(String host, String rawKind, String nameHint) {
+        if (host == null || host.isEmpty() || rawKind == null || rawKind.isEmpty()) return;
+        String kind = "androidtv".equals(rawKind) ? "atv" : rawKind;
+        connectedHost = host;
+        connectedKind = kind;
+        markFirstRunDone();
+        if ("firetv".equals(kind)) {
+            fireTvClient = getOrCreateFireTvClient(host);
+            String title = (nameHint != null && !nameHint.isEmpty()) ? nameHint : fireTvClient.displayTitle();
+            persistDevice(host, "firetv", title);
+        } else if ("vestel".equals(kind)) {
+            if (vestelClient == null || !host.equals(vestelClient.getHost())) {
+                vestelClient = new VestelClient(host, "http://" + host + ":56791/apps/");
+            }
+            persistDevice(host, "vestel", nameHint != null ? nameHint : "Vestel-built Smart TV");
+        } else if ("roku".equals(kind)) {
+            if (rokuClient == null || !host.equals(rokuClient.getHost())) {
+                rokuClient = new RokuClient(host);
+            }
+            persistDevice(host, "roku", nameHint != null ? nameHint : "Roku");
+        } else if ("samsung".equals(kind)) {
+            samsungClient.configure(host, SamsungTizenClient.PORT_WSS, true);
+            persistDevice(host, "samsung", nameHint != null ? nameHint : "Samsung Smart TV");
+        } else if ("lg".equals(kind)) {
+            lgClient.configure(host, LgWebOsClient.PORT_WSS, true);
+            persistDevice(host, "lg", nameHint != null ? nameHint : "LG webOS TV");
+        } else if ("sony".equals(kind)) {
+            sonyClient.configure(host, SonyBraviaClient.DEFAULT_PORT);
+            persistDevice(host, "sony", nameHint != null ? nameHint : "Sony BRAVIA");
+        } else if ("atv".equals(kind)) {
+            pendingPairingHost = host;
+            persistDevice(host, "atv", nameHint != null ? nameHint : "Android TV");
+        }
+    }
+
+    /**
+     * Ensures that if the user has already saved or selected a Wi-Fi TV in prefs or
+     * DeviceStore, the corresponding Wi-Fi client is bound so remote buttons are
+     * immediately active and never fall back to the first-run setup dialog.
+     */
+    private synchronized void ensureSavedWifiClientBound() {
+        if (connectedKind != null && connectedHost != null) {
+            if ("firetv".equals(connectedKind) && fireTvClient == null) {
+                fireTvClient = getOrCreateFireTvClient(connectedHost);
+            } else if ("vestel".equals(connectedKind) && vestelClient == null) {
+                vestelClient = new VestelClient(connectedHost, "http://" + connectedHost + ":56791/apps/");
+            } else if ("roku".equals(connectedKind) && rokuClient == null) {
+                rokuClient = new RokuClient(connectedHost);
+            }
+            return;
+        }
+        if (deviceStore != null && activeDeviceId != null) {
+            DeviceStore.Entry active = deviceStore.byId(activeDeviceId);
+            if (active != null && active.host != null && !active.host.isEmpty()
+                    && active.kind != null && !active.kind.isEmpty()) {
+                bindWifiClientImmediate(active.host, active.kind, active.name);
+                return;
+            }
+        }
+        if (prefs != null) {
+            String savedHost = prefs.getString(KEY_HOST, null);
+            String savedKind = prefs.getString(KEY_KIND, null);
+            String savedName = prefs.getString(KEY_NAME, null);
+            if (savedHost != null && !savedHost.isEmpty() && savedKind != null && !savedKind.isEmpty()) {
+                bindWifiClientImmediate(savedHost, savedKind, savedName);
+                return;
+            }
+        }
+        if (deviceStore != null) {
+            List<DeviceStore.Entry> all = deviceStore.all();
+            if (!all.isEmpty()) {
+                DeviceStore.Entry first = all.get(0);
+                if (first.host != null && !first.host.isEmpty() && first.kind != null && !first.kind.isEmpty()) {
+                    bindWifiClientImmediate(first.host, first.kind, first.name);
+                }
+            }
+        }
+    }
+
     private void connectTo(String rawHost, String kindHint, boolean silent) {
         if (!hasLocalNetworkAccess()) {
             postStatus("Grant local network access to reach a TV over WiFi",
@@ -531,9 +641,14 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
             return;
         }
         final String host = cleanHost;
+        if (kindHint != null && !kindHint.isEmpty()) {
+            bindWifiClientImmediate(host, kindHint, prefs.getString(KEY_NAME, null));
+            refreshIrKeyAvailability();
+            refreshQuickSwitchBar();
+        }
         setStatus("Connecting to " + host + "…", COLOR_BUSY, true);
         worker.execute(() -> {
-            String kind = kindHint;
+            String kind = kindHint != null ? ("androidtv".equals(kindHint) ? "atv" : kindHint) : null;
             if (kind == null) {
                 kind = detectKind(host);
             }
@@ -542,6 +657,11 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
                 postStatus("TV not reachable at " + host + " — is it on and on WiFi?", COLOR_BAD, false, null);
                 return;
             }
+            bindWifiClientImmediate(host, resolvedKind, prefs.getString(KEY_NAME, null));
+            ui.post(() -> {
+                refreshIrKeyAvailability();
+                refreshQuickSwitchBar();
+            });
             if ("vestel".equals(resolvedKind)) {
                 String appUrl = VestelClient.probeAppUrl(host);
                 vestelClient = new VestelClient(host, appUrl);
@@ -555,15 +675,14 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
                         });
             } else if ("roku".equals(resolvedKind)) {
                 RokuClient roku = new RokuClient(host);
-                if (!roku.connect()) {
-                    postStatus("Roku found at " + host + " but ECP did not answer. "
-                            + "Enable Settings → System → Advanced → Control by mobile apps.",
-                            COLOR_BAD, false, null);
-                    return;
-                }
                 rokuClient = roku;
                 connectedKind = "roku";
                 connectedHost = host;
+                if (!roku.connect()) {
+                    postStatus("Roku found at " + host + " — press any button once the TV is awake",
+                            COLOR_BUSY, false, () -> updateConnectedUi(host, "Roku TV", host));
+                    return;
+                }
                 persistDevice(host, "roku", roku.getDeviceName());
                 String label = roku.getDeviceName() != null ? roku.getDeviceName() : "Roku";
                 String model = roku.getModelName();
@@ -574,7 +693,13 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
                 });
             } else if ("firetv".equals(resolvedKind)) {
                 FireTvClient fire = getOrCreateFireTvClient(host);
-                if (!fire.isConnected()) {
+                fireTvClient = fire;
+                connectedKind = "firetv";
+                connectedHost = host;
+                String initialTitle = fire.displayTitle();
+                persistDevice(host, "firetv", initialTitle);
+                ui.post(() -> updateConnectedUi(host, initialTitle, host));
+                if (!fire.isLiveSocketConnected()) {
                     postStatus("Connecting to Fire TV at " + host + "…", COLOR_BUSY, true, null);
                 }
                 if (!fire.connect()) {
@@ -600,13 +725,10 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
                             }
                         }
                     }
-                    postStatus(fire.failureHint(), COLOR_BAD, false,
-                            silent ? null : () -> showFireTvAdbHelpDialog(host));
+                    postStatus("Fire TV selected (" + host + ") — once you click Allow on the TV, press any button!",
+                            COLOR_BUSY, false, () -> updateConnectedUi(host, initialTitle, host));
                     return;
                 }
-                fireTvClient = fire;
-                connectedKind = "firetv";
-                connectedHost = host;
                 String title = fire.displayTitle();
                 persistDevice(host, "firetv", title);
                 postStatus("Connected — " + title, COLOR_OK, true, () -> {
@@ -970,10 +1092,17 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
     // ---------------- remote actions ----------------
 
     private void sendAction(String action) {
+        ensureSavedWifiClientBound();
         if (!isWifiActive() && IrCodeDatabase.isNoProfile(currentIrProfile())) {
             stopRepeat();
-            setStatus("Let's set up your TV first — choose Wi-Fi or Infrared", COLOR_BUSY, true);
-            showWelcomeDialog();
+            boolean hasAnySaved = (deviceStore != null && !deviceStore.all().isEmpty())
+                    || (prefs != null && prefs.getString(KEY_HOST, null) != null);
+            if (!hasAnySaved && !prefs.getBoolean(KEY_SETUP_WIZARD_V233_DONE, false)) {
+                setStatus("Let's set up your TV first — choose Wi-Fi or Infrared", COLOR_BUSY, true);
+                showWelcomeDialog();
+            } else {
+                setStatus("Tap FIND TV or REMOTES above to connect your TV first", COLOR_BUSY, false);
+            }
             return;
         }
         keyWorker.execute(() -> performAction(action, true, false));
@@ -1059,12 +1188,11 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
             Integer code = Keys.vestelCode(action);
             result = code == null ? SendResult.UNSUPPORTED
                     : (vestelClient.sendKey(code) ? SendResult.OK : SendResult.FAIL);
-        } else if (useWifi && "atv".equals(connectedKind) && atvClient.isConnected()) {
+        } else if (useWifi && "atv".equals(connectedKind)) {
             Integer code = Keys.androidTvCode(action);
             result = code == null ? SendResult.UNSUPPORTED
                     : (atvClient.sendKey(code) ? SendResult.OK : SendResult.FAIL);
-        } else if (useWifi && "roku".equals(connectedKind) && rokuClient != null
-                && rokuClient.isConnected()) {
+        } else if (useWifi && "roku".equals(connectedKind) && rokuClient != null) {
             result = rokuClient.sendKey(action) ? SendResult.OK : SendResult.FAIL;
         } else if (useWifi && "firetv".equals(connectedKind) && fireTvClient != null) {
             result = fireTvClient.sendKey(action) ? SendResult.OK : SendResult.FAIL;
@@ -1127,7 +1255,12 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
                             : ("not sent" + (viaIr ? " (IR)" : "")));
                     color = COLOR_BAD;
             }
-            postStatus(message, color, false, null);
+            final boolean okWifi = (result == SendResult.OK && !viaIr && connectedHost != null);
+            postStatus(message, color, false, okWifi ? () -> {
+                if ("firetv".equals(connectedKind) && fireTvClient != null) {
+                    updateConnectedUi(connectedHost, fireTvClient.displayTitle(), connectedHost);
+                }
+            } : null);
         }
         return result;
     }
@@ -2058,12 +2191,12 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
     }
 
     private boolean wifiSupportsApp(String action) {
-        if ("atv".equals(connectedKind) && atvClient.isConnected()) return true;
+        if ("atv".equals(connectedKind)) return true;
         if ("vestel".equals(connectedKind) && vestelClient != null) {
             return "netflix".equals(action) || "youtube".equals(action);
         }
         if ("firetv".equals(connectedKind) && fireTvClient != null) return true;
-        if ("roku".equals(connectedKind) && rokuClient != null && rokuClient.isConnected()) {
+        if ("roku".equals(connectedKind) && rokuClient != null) {
             return rokuClient.supports(action);
         }
         if ("samsung".equals(connectedKind) && samsungClient != null) {
@@ -2083,10 +2216,10 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
         if ("vestel".equals(connectedKind)) {
             return Keys.vestelCode(action) != null;
         }
-        if ("atv".equals(connectedKind) && atvClient.isConnected()) {
+        if ("atv".equals(connectedKind)) {
             return Keys.androidTvCode(action) != null;
         }
-        if ("roku".equals(connectedKind) && rokuClient != null && rokuClient.isConnected()) {
+        if ("roku".equals(connectedKind) && rokuClient != null) {
             return rokuClient.supports(action);
         }
         if ("firetv".equals(connectedKind) && fireTvClient != null) {
@@ -2105,25 +2238,26 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
     }
 
     private boolean isWifiActive() {
+        ensureSavedWifiClientBound();
         if ("vestel".equals(connectedKind) && vestelClient != null) {
             return true;
         }
         if ("roku".equals(connectedKind) && rokuClient != null) {
-            return rokuClient.isConnected();
+            return true;
         }
         if ("firetv".equals(connectedKind) && fireTvClient != null) {
             return true;
         }
         if ("samsung".equals(connectedKind) && samsungClient != null) {
-            return samsungClient.connectionState() == NetworkController.ConnectionState.CONNECTED;
+            return !samsungClient.getHost().isEmpty();
         }
         if ("lg".equals(connectedKind) && lgClient != null) {
-            return lgClient.connectionState() == NetworkController.ConnectionState.CONNECTED;
+            return !lgClient.getHost().isEmpty();
         }
         if ("sony".equals(connectedKind) && sonyClient != null) {
             return !sonyClient.getHost().isEmpty();
         }
-        return "atv".equals(connectedKind) && atvClient.isConnected();
+        return "atv".equals(connectedKind) && connectedHost != null;
     }
 
     private NetworkController.Capabilities activeCapabilities() {
@@ -2643,13 +2777,12 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
         }
         boolean wizardSeen = prefs.getBoolean(KEY_SETUP_WIZARD_V233_DONE, false);
         boolean hasSavedTv = prefs.getString(KEY_HOST, null) != null
+                || (deviceStore != null && !deviceStore.all().isEmpty())
                 || !IrCodeDatabase.isNoProfile(currentIrProfile());
-        if (wizardSeen && hasSavedTv) {
+        if (wizardSeen || hasSavedTv) {
             return;
         }
-        if (!wizardSeen || !hasSavedTv) {
-            showWelcomeDialog();
-        }
+        showWelcomeDialog();
     }
 
     private void styleDarkDialog(AlertDialog dialog) {

@@ -27,7 +27,7 @@ public final class AdbConnection implements Closeable {
     private static final int CONNECT_TIMEOUT_MS = 3_500;
     private static final int READ_TIMEOUT_MS = 8_000;
     private static final int FAST_SHELL_TIMEOUT_MS = 4_500;
-    private static final int FIRST_PAIRING_TIMEOUT_MS = 120_000;
+    private static final int FIRST_PAIRING_TIMEOUT_MS = 7_000;
     private static final int MAX_OUTPUT = 64 * 1024;
 
     private final String host;
@@ -35,12 +35,13 @@ public final class AdbConnection implements Closeable {
     private final AdbKey key;
     private final AtomicInteger nextLocalId = new AtomicInteger(1);
 
-    private Socket socket;
+    private volatile Socket socket;
     private InputStream input;
     private OutputStream output;
     private volatile boolean connected;
+    private volatile boolean waitingForPairingApproval;
     private String banner = "";
-    private boolean pairingPromptPossible;
+    private volatile boolean pairingPromptPossible;
     private int shellLocalId = -1;
     private int shellRemoteId = -1;
 
@@ -68,6 +69,7 @@ public final class AdbConnection implements Closeable {
             output = candidate.getOutputStream();
             shellLocalId = -1;
             shellRemoteId = -1;
+            waitingForPairingApproval = false;
 
             byte[] connectPayload = ("host::U-Mote\0").getBytes(StandardCharsets.UTF_8);
             AdbProtocol.write(output, AdbProtocol.A_CNXN, AdbProtocol.VERSION,
@@ -80,6 +82,7 @@ public final class AdbConnection implements Closeable {
                 switch (packet.command) {
                     case AdbProtocol.A_CNXN:
                         banner = trim(packet.dataString());
+                        waitingForPairingApproval = false;
                         connected = true;
                         candidate.setSoTimeout(READ_TIMEOUT_MS);
                         return;
@@ -93,6 +96,7 @@ public final class AdbConnection implements Closeable {
                                 // The TV did not recognise our signature: offer the
                                 // public key and let the owner approve on screen.
                                 pairingPromptPossible = true;
+                                waitingForPairingApproval = true;
                                 candidate.setSoTimeout(FIRST_PAIRING_TIMEOUT_MS);
                                 AdbProtocol.write(output, AdbProtocol.A_AUTH,
                                         AdbProtocol.AUTH_RSAPUBLICKEY, 0, key.publicKeyPayload());
@@ -109,6 +113,7 @@ public final class AdbConnection implements Closeable {
             }
             throw new IOException("Timed out waiting for the Fire TV to accept debugging");
         } catch (Exception e) {
+            waitingForPairingApproval = false;
             closeQuietly(candidate);
             socket = null;
             input = null;
@@ -116,6 +121,18 @@ public final class AdbConnection implements Closeable {
             connected = false;
             if (e instanceof IOException) throw (IOException) e;
             throw new IOException("ADB handshake failed", e);
+        }
+    }
+
+    /**
+     * If a connection attempt is currently blocked waiting for the user to approve
+     * "Allow USB debugging?" on the TV screen, closing the pre-approval socket
+     * wakes up the blocked thread so a fresh socket can authenticate immediately
+     * once the user has clicked Allow on the TV and pressed a remote button.
+     */
+    public void interruptPairingWaitIfNotConnected() {
+        if (!connected && waitingForPairingApproval) {
+            closeQuietly(socket);
         }
     }
 

@@ -35,9 +35,9 @@ public final class FireTvClient {
     private final Context context;
     private final String host;
     private final int port;
-    private AdbConnection connection;
+    private volatile AdbConnection connection;
     private volatile boolean everConnected = false;
-    private String model = "";
+    private volatile String model = "";
 
     public FireTvClient(Context context, String host) {
         this(context, host, DEFAULT_PORT);
@@ -85,6 +85,18 @@ public final class FireTvClient {
 
     public boolean isConnected() {
         return (connection != null && connection.isConnected()) || everConnected;
+    }
+
+    public boolean isLiveSocketConnected() {
+        AdbConnection c = connection;
+        return c != null && c.isConnected();
+    }
+
+    public void interruptPendingPairingWait() {
+        AdbConnection c = connection;
+        if (c != null) {
+            c.interruptPairingWaitIfNotConnected();
+        }
     }
 
     /** True when the last connect attempt may have shown the TV's allow dialog. */
@@ -185,9 +197,10 @@ public final class FireTvClient {
      * {@code Binder.onShellCommand()} which returns exit code 0 without injecting
      * keys, so we always invoke {@code input keyevent} directly.
      */
-    public synchronized boolean sendKey(String action) {
+    public boolean sendKey(String action) {
         Integer keycode = KEYCODES.get(action);
         if (keycode == null) return false;
+        interruptPendingPairingWait();
         if ("vol_up".equals(action)) {
             return runFastShellWithRetry("(input keyevent 24; media volume --show --adj raise) >/dev/null 2>&1 &");
         }
@@ -201,8 +214,9 @@ public final class FireTvClient {
     }
 
     /** Launch a streaming app on Fire OS via package monkey / leanback launcher intent. */
-    public synchronized boolean launchApp(String app) {
+    public boolean launchApp(String app) {
         if (!LocalNetwork.hasPermission() || app == null) return false;
+        interruptPendingPairingWait();
         String clean = app.trim().toLowerCase(java.util.Locale.ROOT);
         String cmd;
         if ("netflix".equals(clean)) {
@@ -229,10 +243,11 @@ public final class FireTvClient {
     }
 
     /** Send literal text to the focused Fire TV field. */
-    public synchronized boolean sendText(String text) {
+    public boolean sendText(String text) {
         if (!LocalNetwork.hasPermission()) return false;
         TextInputValidator.ValidationResult check = TextInputValidator.validate("firetv", text);
         if (!check.valid) return false;
+        interruptPendingPairingWait();
         // `input text` uses %s for a space and runs through the device shell, so
         // keep the payload inside single quotes and escape embedded apostrophes.
         String safe = text.replace(" ", "%s").replace("'", "'\\''");

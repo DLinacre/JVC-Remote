@@ -1,7 +1,7 @@
 {
-  "version_code": 20,
-  "version_name": "2.5.1",
-  "download_url": "https://github.com/DLinacre/u-mote/releases/download/v2.5.1/U-Mote.apk",
-  "apk_url": "https://github.com/DLinacre/u-mote/releases/download/v2.5.1/U-Mote.apk",
-  "notes": "v2.5.1: Fix all Fire TV remote buttons (D-pad, OK, Back, Home, Volume, Media, Digits) on Fire OS by invoking input keyevent directly instead of broken cmd input no-op; fix Toshiba Fire TV connection drops & slow connect by eliminating competing background ADB connections, parsing model directly from ADB banner, and keeping Fire TV Wi-Fi active for automatic reconnect; filter out Chromecast (.64) duplicate IPs."
+  "version_code": 21,
+  "version_name": "2.5.2",
+  "download_url": "https://github.com/DLinacre/u-mote/releases/download/v2.5.2/U-Mote.apk",
+  "apk_url": "https://github.com/DLinacre/u-mote/releases/download/v2.5.2/U-Mote.apk",
+  "notes": "v2.5.2: Stop 'Which setup?' dialog from popping up when pressing buttons after connecting/accepting TV prompts; bind saved Wi-Fi TVs immediately before handshake completion; interrupt pre-approval ADB wait on first button press after clicking Allow on Fire TV; display version (U-MOTE v2.5.2) directly in the top header bar."
 }
