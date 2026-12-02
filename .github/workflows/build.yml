@@ -171,7 +171,6 @@ jobs:
         run: |
           set -euo pipefail
           test -s dist/U-Mote-release-unsigned.apk
-          cp dist/U-Mote-release-unsigned.apk apk/U-Mote-release-unsigned.apk
           ZIPALIGN="$(ls "$ANDROID_HOME"/build-tools/*/zipalign | sort -V | tail -1)"
           APKSIGNER="$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)"
           "$ZIPALIGN" -p -f 4 dist/U-Mote-release-unsigned.apk "$RUNNER_TEMP/aligned.apk"
@@ -191,7 +190,7 @@ jobs:
           sha256sum apk/U-Mote.apk | awk '{print $1}' > apk/U-Mote.apk.sha256
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add apk/U-Mote-release-unsigned.apk apk/U-Mote.apk apk/U-Mote.apk.sha256
+          git add apk/U-Mote.apk apk/U-Mote.apk.sha256
           if git diff --cached --quiet; then
             echo "APK unchanged"
             exit 0

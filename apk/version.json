@@ -1,6 +1,6 @@
 {
-  "version_code": 18,
-  "version_name": "2.4.0",
-  "download_url": "https://github.com/DLinacre/u-mote/releases/download/v2.4.0/U-Mote.apk",
-  "notes": "U-Mote 2.4.0 adds a one-tap Quick TV Switcher pill bar in the top card for instant switching between Downstairs and Upstairs TVs, moves Netflix/YouTube/Stremio/SmartTube and Play/Pause/Rewind/FF above the fold so you never have to scroll past the number pad, pre-warms all saved Fire TVs in the background on launch and screen unlock, speeds up hold-to-repeat with zero cursor overshoot, and uses the permanent RSA-4096 signing certificate for seamless in-place updates."
+  "version_code": 19,
+  "version_name": "2.5.0",
+  "download_url": "https://github.com/DLinacre/u-mote/releases/download/v2.5.0/U-Mote.apk",
+  "notes": "U-Mote 2.5.0 adds a zero-clutter in-app APK updater that downloads into private cache and installs in-place without leaving files in your Downloads folder, fires remote buttons immediately on finger-down (ACTION_DOWN) with parallel IR + Wi-Fi workers and cached IR waveforms for physical-remote speed, and automatically discovers and offers 1-tap setup for all TVs on your Wi-Fi right inside the setup screen."
 }

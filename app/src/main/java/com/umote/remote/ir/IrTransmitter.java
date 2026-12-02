@@ -16,7 +16,7 @@ public final class IrTransmitter {
      * Back-to-back frames can be merged by some emitters. A small, conservative
      * gap keeps repeated presses discrete without making the remote feel laggy.
      */
-    private static final long MIN_GAP_MILLIS = 45L;
+    private static final long MIN_GAP_MILLIS = 22L;
 
     private final IrCapabilities capabilities;
     private volatile IrResult lastResult = IrResult.NO_IR_EMITTER;

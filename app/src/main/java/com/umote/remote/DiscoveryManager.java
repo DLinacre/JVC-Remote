@@ -97,8 +97,8 @@ final class DiscoveryManager {
     }
 
     private static final String SERVICE_TYPE = "_androidtvremote2._tcp";
-    private static final long DISCOVERY_WINDOW_MS = 6000;
-    private static final int SSDP_WINDOW_MS = 3200;
+    private static final long DISCOVERY_WINDOW_MS = 3400;
+    private static final int SSDP_WINDOW_MS = 2200;
 
     private final Context context;
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
@@ -108,14 +108,23 @@ final class DiscoveryManager {
     }
 
     void discover(Callback callback) {
+        discoverProgressive(null, callback);
+    }
+
+    void discoverProgressive(final Callback partialCallback, final Callback finalCallback) {
         if (!LocalNetwork.hasPermission()) {
-            mainHandler.post(() -> callback.onDevices(Collections.emptyList()));
+            mainHandler.post(() -> {
+                if (finalCallback != null) finalCallback.onDevices(Collections.emptyList());
+            });
             return;
         }
-        Map<String, Device> devices = Collections.synchronizedMap(new LinkedHashMap<>());
+        final Map<String, Device> devices = Collections.synchronizedMap(new LinkedHashMap<>());
+        final java.util.concurrent.atomic.AtomicBoolean finished =
+                new java.util.concurrent.atomic.AtomicBoolean(false);
+        final int[] lastReportedCount = {0};
 
-        NsdManager nsd = (NsdManager) context.getSystemService(Context.NSD_SERVICE);
-        NsdManager.DiscoveryListener[] listeners = new NsdManager.DiscoveryListener[2];
+        final NsdManager nsd = (NsdManager) context.getSystemService(Context.NSD_SERVICE);
+        final NsdManager.DiscoveryListener[] listeners = new NsdManager.DiscoveryListener[2];
 
         listeners[0] = startMdns(nsd, "_androidtvremote2._tcp",
                 devices, "androidtv", "Wi-Fi remote (Android TV Remote v2)",
@@ -125,7 +134,43 @@ final class DiscoveryManager {
                 "Settings > My Fire TV > Developer Options > ADB debugging",
                 "mDNS _amzn-wplay._tcp answered");
 
-        // Two independent SSDP sweeps, run in parallel so discovery stays quick.
+        final Runnable finishNow = () -> {
+            if (!finished.compareAndSet(false, true)) return;
+            stopQuietly(nsd, listeners[0]);
+            stopQuietly(nsd, listeners[1]);
+            List<Device> out = new ArrayList<>();
+            synchronized (devices) {
+                out.addAll(devices.values());
+            }
+            if (finalCallback != null) {
+                finalCallback.onDevices(out);
+            }
+        };
+
+        if (partialCallback != null) {
+            final Runnable progressTick = new Runnable() {
+                @Override
+                public void run() {
+                    if (finished.get()) return;
+                    List<Device> snapshot = null;
+                    synchronized (devices) {
+                        if (devices.size() > lastReportedCount[0]) {
+                            lastReportedCount[0] = devices.size();
+                            snapshot = new ArrayList<>(devices.values());
+                        }
+                    }
+                    if (snapshot != null) {
+                        partialCallback.onDevices(snapshot);
+                    }
+                    if (!finished.get()) {
+                        mainHandler.postDelayed(this, 450L);
+                    }
+                }
+            };
+            mainHandler.postDelayed(progressTick, 450L);
+        }
+
+        // Two independent SSDP sweeps + subnet probe, run in parallel so discovery stays quick.
         Thread ssdpThread = new Thread(() -> {
             Thread rokuThread = new Thread(() -> {
                 for (RokuClient client : RokuClient.discover(SSDP_WINDOW_MS)) {
@@ -182,24 +227,17 @@ final class DiscoveryManager {
             vestelThread.start();
             subnetThread.start();
             try {
-                rokuThread.join(SSDP_WINDOW_MS + 1500);
-                vestelThread.join(SSDP_WINDOW_MS + 1500);
-                subnetThread.join(SSDP_WINDOW_MS + 1800);
+                rokuThread.join(SSDP_WINDOW_MS + 800);
+                vestelThread.join(SSDP_WINDOW_MS + 800);
+                subnetThread.join(SSDP_WINDOW_MS + 1100);
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
             }
+            mainHandler.post(finishNow);
         }, "umote-discovery-ssdp");
         ssdpThread.start();
 
-        mainHandler.postDelayed(() -> {
-            stopQuietly(nsd, listeners[0]);
-            stopQuietly(nsd, listeners[1]);
-            List<Device> out = new ArrayList<>();
-            synchronized (devices) {
-                out.addAll(devices.values());
-            }
-            callback.onDevices(out);
-        }, DISCOVERY_WINDOW_MS);
+        mainHandler.postDelayed(finishNow, DISCOVERY_WINDOW_MS);
     }
 
     /**
