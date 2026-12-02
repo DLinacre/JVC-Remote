@@ -7,9 +7,13 @@ import com.umote.remote.adb.AdbKey;
 
 import java.io.File;
 import java.io.IOException;
+import java.net.ConnectException;
+import java.net.SocketTimeoutException;
 import java.util.Collections;
 import java.util.LinkedHashMap;
+import java.util.Locale;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * Fire TV control over the device's own network ADB service (TCP 5555).
@@ -28,6 +32,10 @@ public final class FireTvClient {
 
     public static final int DEFAULT_PORT = 5555;
 
+    public interface StateListener {
+        void onStateChanged(NetworkController.ConnectionState state, String message);
+    }
+
     private static final Map<String, Integer> KEYCODES = buildKeycodes();
     private static final Map<String, String> AMAZON_MODELS = buildModelNames();
     private static volatile AdbKey cachedAdbKey;
@@ -35,18 +43,53 @@ public final class FireTvClient {
     private final Context context;
     private final String host;
     private final int port;
+    private final AdbKey injectedKey;
+    private final Object connectionLock = new Object();
+    private final AtomicBoolean connectingInProgress = new AtomicBoolean(false);
+
     private volatile AdbConnection connection;
-    private volatile boolean everConnected = false;
+    private volatile NetworkController.ConnectionState state =
+            NetworkController.ConnectionState.DISCONNECTED;
+    private volatile String lastError = "";
     private volatile String model = "";
+    private volatile StateListener stateListener;
+    private volatile String lastExecutedCommand = null;
+
+    private int testConnectTimeoutMs = -1;
+    private int testReadTimeoutMs = -1;
+    private int testPairingTimeoutMs = -1;
 
     public FireTvClient(Context context, String host) {
         this(context, host, DEFAULT_PORT);
     }
 
     public FireTvClient(Context context, String host, int port) {
-        this.context = context.getApplicationContext();
+        this.context = context != null ? context.getApplicationContext() : null;
         this.host = host;
         this.port = port;
+        this.injectedKey = null;
+    }
+
+    /** Package-private constructor for deterministic JVM unit tests without Android Context. */
+    FireTvClient(String host, int port, AdbKey key) {
+        this.context = null;
+        this.host = host;
+        this.port = port;
+        this.injectedKey = key;
+    }
+
+    void setTimeoutsForTest(int connectMs, int readMs, int pairingMs) {
+        this.testConnectTimeoutMs = connectMs;
+        this.testReadTimeoutMs = readMs;
+        this.testPairingTimeoutMs = pairingMs;
+        AdbConnection c = this.connection;
+        if (c != null) {
+            c.setTimeoutsForTest(connectMs, readMs, pairingMs);
+        }
+    }
+
+    public void setStateListener(StateListener listener) {
+        this.stateListener = listener;
     }
 
     public String host() {
@@ -61,6 +104,23 @@ public final class FireTvClient {
         return model;
     }
 
+    public NetworkController.ConnectionState connectionState() {
+        AdbConnection c = this.connection;
+        if (state == NetworkController.ConnectionState.CONNECTED
+                && (c == null || !c.isConnected())) {
+            return NetworkController.ConnectionState.CONNECTION_LOST;
+        }
+        return state;
+    }
+
+    public String lastError() {
+        return lastError;
+    }
+
+    String lastExecutedCommand() {
+        return lastExecutedCommand;
+    }
+
     /** Human-friendly title for this Fire TV device (translates AFT* hardware codes). */
     public String displayTitle() {
         return friendlyModelName(model);
@@ -71,10 +131,13 @@ public final class FireTvClient {
         if (rawModel == null) return "Amazon Fire TV";
         String trimmed = rawModel.trim();
         if (trimmed.isEmpty()) return "Amazon Fire TV";
-        String upper = trimmed.toUpperCase(java.util.Locale.ROOT);
+        String upper = trimmed.toUpperCase(Locale.ROOT);
         String mapped = AMAZON_MODELS.get(upper);
         if (mapped != null) return mapped;
-        if (upper.startsWith("AMAZON ") || upper.startsWith("FIRE TV") || upper.startsWith("TOSHIBA ") || upper.startsWith("INSIGNIA ")) {
+        if (upper.startsWith("AMAZON ")
+                || upper.startsWith("FIRE TV")
+                || upper.startsWith("TOSHIBA ")
+                || upper.startsWith("INSIGNIA ")) {
             return trimmed;
         }
         if (upper.contains("TOSHIBA")) {
@@ -83,75 +146,154 @@ public final class FireTvClient {
         return "Fire TV (" + trimmed + ")";
     }
 
+    /**
+     * True only when an authenticated ADB session is actively open.
+     * Never returns true merely because a {@link FireTvClient} instance exists
+     * or was connected in the past.
+     */
     public boolean isConnected() {
-        return (connection != null && connection.isConnected()) || everConnected;
-    }
-
-    public boolean isLiveSocketConnected() {
-        AdbConnection c = connection;
-        return c != null && c.isConnected();
-    }
-
-    public void interruptPendingPairingWait() {
-        AdbConnection c = connection;
-        if (c != null) {
-            c.interruptPairingWaitIfNotConnected();
-        }
+        AdbConnection c = this.connection;
+        return state == NetworkController.ConnectionState.CONNECTED
+                && c != null
+                && c.isConnected();
     }
 
     /** True when the last connect attempt may have shown the TV's allow dialog. */
     public boolean pairingPromptPossible() {
-        return connection != null && connection.pairingPromptPossible();
+        AdbConnection c = this.connection;
+        return state == NetworkController.ConnectionState.PAIRING_REQUIRED
+                || (c != null && c.pairingPromptPossible());
     }
 
-    public synchronized boolean connect() {
+    public boolean connect() {
+        return connectInternal(false);
+    }
+
+    private boolean connectInternal(boolean isReconnect) {
         if (!LocalNetwork.hasPermission()) {
             disconnect();
-            everConnected = false;
+            String msg = "Local network permission is required to connect to Fire TV.";
+            lastError = msg;
+            updateState(NetworkController.ConnectionState.FAILED, msg);
             return false;
         }
-        if (connection != null && connection.isConnected()) return true;
-        try {
-            AdbKey key = cachedAdbKey;
-            if (key == null) {
-                key = AdbKey.loadOrCreate(new File(context.getFilesDir(), "adb"));
-                cachedAdbKey = key;
+        synchronized (connectionLock) {
+            if (isConnected()) {
+                return true;
             }
-            connection = new AdbConnection(host, port, key);
-            connection.connect();
-            everConnected = true;
-            if (model.isEmpty()) {
-                model = parseModelFromBanner(connection.banner());
-            }
-            if (model.isEmpty()) {
-                try {
-                    String combined = connection.shell("getprop ro.product.model; getprop ro.product.brand").trim();
-                    String[] lines = combined.split("\\r?\\n");
-                    String raw = lines.length > 0 ? lines[0].trim() : "";
-                    String brand = lines.length > 1 ? lines[1].trim() : "";
-                    if (!raw.isEmpty()) {
-                        if (!brand.isEmpty()
-                                && !"amazon".equalsIgnoreCase(brand)
-                                && !raw.toLowerCase(java.util.Locale.ROOT).contains(brand.toLowerCase(java.util.Locale.ROOT))) {
-                            model = brand + " " + raw;
-                        } else {
-                            model = raw;
-                        }
-                    }
-                } catch (IOException ignored) {
-                    // The shell call is optional; the handshake already succeeded.
-                }
-            }
+            connectingInProgress.set(true);
+            AdbConnection candidate = null;
             try {
-                connection.warmShell();
-            } catch (IOException ignored) {
-                // Fallback to per-command shell if interactive shell is unavailable.
+                if (connection != null) {
+                    connection.close();
+                    connection = null;
+                }
+                NetworkController.ConnectionState initialState =
+                        (isReconnect
+                                || state == NetworkController.ConnectionState.CONNECTION_LOST
+                                || state == NetworkController.ConnectionState.RECONNECTING)
+                        ? NetworkController.ConnectionState.RECONNECTING
+                        : NetworkController.ConnectionState.CONNECTING;
+                updateState(initialState,
+                        (initialState == NetworkController.ConnectionState.RECONNECTING
+                                ? "Reconnecting to Fire TV at "
+                                : "Connecting to Fire TV at ") + host + "…");
+
+                AdbKey key = resolveKey();
+                candidate = new AdbConnection(host, port, key);
+                if (testConnectTimeoutMs > 0) {
+                    candidate.setTimeoutsForTest(
+                            testConnectTimeoutMs, testReadTimeoutMs, testPairingTimeoutMs);
+                }
+                this.connection = candidate;
+                candidate.connect(() -> {
+                    String pairMsg = "Pairing required — approve 'Allow USB debugging?' (tick 'Always allow') on the Fire TV screen.";
+                    lastError = pairMsg;
+                    updateState(NetworkController.ConnectionState.PAIRING_REQUIRED, pairMsg);
+                });
+
+                if (model.isEmpty()) {
+                    model = parseModelFromBanner(candidate.banner());
+                }
+                if (model.isEmpty()) {
+                    try {
+                        String combined = candidate.shell(
+                                "getprop ro.product.model; getprop ro.product.brand").trim();
+                        String[] lines = combined.split("\\r?\\n");
+                        String raw = lines.length > 0 ? lines[0].trim() : "";
+                        String brand = lines.length > 1 ? lines[1].trim() : "";
+                        if (!raw.isEmpty()) {
+                            if (!brand.isEmpty()
+                                    && !"amazon".equalsIgnoreCase(brand)
+                                    && !raw.toLowerCase(Locale.ROOT).contains(brand.toLowerCase(Locale.ROOT))) {
+                                model = brand + " " + raw;
+                            } else {
+                                model = raw;
+                            }
+                        }
+                    } catch (IOException ignored) {
+                        // The shell call is optional; if it closed the socket, verify below.
+                    }
+                }
+                if (!candidate.isConnected()) {
+                    candidate.connect();
+                }
+                lastError = "";
+                updateState(NetworkController.ConnectionState.CONNECTED,
+                        "Connected — " + displayTitle());
+                return true;
+            } catch (Exception e) {
+                boolean pairing = candidate != null && candidate.pairingPromptPossible();
+                if (candidate != null) {
+                    candidate.close();
+                }
+                connection = null;
+                if (pairing) {
+                    String pairMsg = "Pairing required — on the Fire TV screen tick 'Always allow from this computer' and select Allow, then tap RECONNECT.";
+                    lastError = pairMsg;
+                    updateState(NetworkController.ConnectionState.PAIRING_REQUIRED, pairMsg);
+                } else {
+                    String reason = describeConnectException(host, port, e);
+                    lastError = reason;
+                    updateState(NetworkController.ConnectionState.FAILED, reason);
+                }
+                return false;
+            } finally {
+                connectingInProgress.set(false);
             }
-            return true;
-        } catch (Exception e) {
-            disconnect();
-            return false;
         }
+    }
+
+    private AdbKey resolveKey() throws Exception {
+        if (injectedKey != null) {
+            return injectedKey;
+        }
+        AdbKey key = cachedAdbKey;
+        if (key == null) {
+            if (context != null) {
+                key = AdbKey.loadOrCreate(new File(context.getFilesDir(), "adb"));
+            } else {
+                key = AdbKey.generate();
+            }
+            cachedAdbKey = key;
+        }
+        return key;
+    }
+
+    static String describeConnectException(String host, int port, Exception e) {
+        if (e instanceof ConnectException) {
+            return "Fire TV at " + host + " refused ADB on port " + port
+                    + " — turn on ADB Debugging in Settings > My Fire TV > Developer Options.";
+        }
+        if (e instanceof SocketTimeoutException) {
+            return "Fire TV at " + host + " did not respond on TCP port " + port
+                    + " — make sure the TV is awake, on the same Wi-Fi, and ADB Debugging is enabled.";
+        }
+        String msg = e != null ? e.getMessage() : null;
+        if (msg != null && !msg.trim().isEmpty()) {
+            return msg.trim();
+        }
+        return "Fire TV at " + host + " did not accept the ADB connection.";
     }
 
     static String parseModelFromBanner(String banner) {
@@ -164,13 +306,29 @@ public final class FireTvClient {
         return banner.substring(start, end).trim();
     }
 
-    public synchronized void disconnect() {
-        if (connection != null) connection.close();
-        connection = null;
+    public void disconnect() {
+        synchronized (connectionLock) {
+            if (connection != null) {
+                connection.close();
+                connection = null;
+            }
+            updateState(NetworkController.ConnectionState.DISCONNECTED, "Disconnected");
+        }
     }
 
-    /** Human-readable reason to show when connect() returns false. */
+    private void updateState(NetworkController.ConnectionState nextState, String message) {
+        this.state = nextState;
+        StateListener listener = this.stateListener;
+        if (listener != null) {
+            listener.onStateChanged(nextState, message);
+        }
+    }
+
+    /** Human-readable reason to show when connect() or sendKey() returns false. */
     public String failureHint() {
+        if (lastError != null && !lastError.trim().isEmpty()) {
+            return lastError;
+        }
         return "Fire TV did not accept the connection. On Fire TV Stick/Cube open Settings > My Fire TV > "
                 + "About (on Toshiba/Smart Fire TV Edition open Settings > Device & Software > About), "
                 + "tap the TV/device name 7 times to unlock Developer Options, turn on ADB debugging, "
@@ -190,34 +348,27 @@ public final class FireTvClient {
     }
 
     /**
-     * Send one remote action as an Android key event over the persistent warm
-     * ADB shell stream using {@code input keyevent}.
+     * Send one remote action as an Android key event using {@code input keyevent <code>}
+     * and wait for shell stream completion and exit status 0.
      *
-     * Note: Fire OS (Android 7/9) {@code cmd input keyevent} hits
-     * {@code Binder.onShellCommand()} which returns exit code 0 without injecting
-     * keys, so we always invoke {@code input keyevent} directly.
+     * Volume keycodes (24, 25) are strictly sent only for {@code vol_up} and {@code vol_down}.
      */
     public boolean sendKey(String action) {
         Integer keycode = KEYCODES.get(action);
-        if (keycode == null) return false;
-        interruptPendingPairingWait();
-        if ("vol_up".equals(action)) {
-            return runFastShellWithRetry("(input keyevent 24; media volume --show --adj raise) >/dev/null 2>&1 &");
+        if (keycode == null) {
+            lastError = "Action not supported on Fire TV: " + action;
+            return false;
         }
-        if ("vol_down".equals(action)) {
-            return runFastShellWithRetry("(input keyevent 25; media volume --show --adj lower) >/dev/null 2>&1 &");
-        }
-        if ("mute".equals(action)) {
-            return runFastShellWithRetry("input keyevent 164 >/dev/null 2>&1 &");
-        }
-        return runFastShellWithRetry("input keyevent " + keycode + " >/dev/null 2>&1 &");
+        return executeShellCommand("input keyevent " + keycode);
     }
 
     /** Launch a streaming app on Fire OS via package monkey / leanback launcher intent. */
     public boolean launchApp(String app) {
-        if (!LocalNetwork.hasPermission() || app == null) return false;
-        interruptPendingPairingWait();
-        String clean = app.trim().toLowerCase(java.util.Locale.ROOT);
+        if (!LocalNetwork.hasPermission() || app == null) {
+            lastError = "Local network permission is required.";
+            return false;
+        }
+        String clean = app.trim().toLowerCase(Locale.ROOT);
         String cmd;
         if ("netflix".equals(clean)) {
             cmd = "monkey -p com.netflix.ninja -c android.intent.category.LAUNCHER 1";
@@ -237,40 +388,144 @@ public final class FireTvClient {
                     + "|| monkey -p org.smarttube.beta -c android.intent.category.LAUNCHER 1 "
                     + "|| monkey -p org.smarttube.stable -c android.intent.category.LAUNCHER 1";
         } else {
+            lastError = "Unsupported app shortcut: " + app;
             return false;
         }
-        return runFastShellWithRetry("(" + cmd + ") >/dev/null 2>&1 &");
+        return executeShellCommand(cmd);
     }
 
     /** Send literal text to the focused Fire TV field. */
     public boolean sendText(String text) {
-        if (!LocalNetwork.hasPermission()) return false;
+        if (!LocalNetwork.hasPermission()) {
+            lastError = "Local network permission is required.";
+            return false;
+        }
         TextInputValidator.ValidationResult check = TextInputValidator.validate("firetv", text);
-        if (!check.valid) return false;
-        interruptPendingPairingWait();
+        if (!check.valid) {
+            lastError = check.message;
+            return false;
+        }
         // `input text` uses %s for a space and runs through the device shell, so
         // keep the payload inside single quotes and escape embedded apostrophes.
         String safe = text.replace(" ", "%s").replace("'", "'\\''");
-        return runFastShellWithRetry("input text '" + safe + "' >/dev/null 2>&1 &");
+        return executeShellCommand("input text '" + safe + "'");
     }
 
-    private synchronized boolean runFastShellWithRetry(String shellCommand) {
-        for (int attempt = 0; attempt < 2; attempt++) {
-            if (!connect()) return false;
-            try {
-                connection.sendShellLine(shellCommand);
-                return true;
-            } catch (IOException e) {
-                // Before tearing down the TCP socket, try one-shot shell on the same socket.
-                try {
-                    connection.shell(shellCommand);
-                    return true;
-                } catch (IOException fallbackError) {
-                    disconnect();
+    /**
+     * Executes a shell command with completion and exit-status verification:
+     * - Serializes all socket access on {@code connectionLock} so competing sockets
+     *   are never opened.
+     * - If an active connection was lost before the command could be sent, transitions
+     *   through {@code CONNECTION_LOST -> RECONNECTING}, reconnects once, and sends
+     *   the command.
+     * - If a command was already sent and timed out waiting for completion
+     *   ({@link AdbConnection.ShellTimeoutException}), closes the connection and
+     *   does NOT re-send the command, preventing duplicate key execution.
+     */
+    private boolean executeShellCommand(String shellCommand) {
+        if (!LocalNetwork.hasPermission()) {
+            disconnect();
+            String msg = "Local network permission is required to control Fire TV.";
+            lastError = msg;
+            updateState(NetworkController.ConnectionState.FAILED, msg);
+            return false;
+        }
+        if (connectingInProgress.get() && !isConnected()) {
+            if (state == NetworkController.ConnectionState.PAIRING_REQUIRED) {
+                lastError = "Pairing required — approve 'Allow USB debugging?' on the Fire TV screen.";
+            } else {
+                lastError = "Still connecting to Fire TV at " + host + "…";
+            }
+            return false;
+        }
+        synchronized (connectionLock) {
+            boolean wasConnected = (state == NetworkController.ConnectionState.CONNECTED);
+            if (!isConnected()) {
+                if (wasConnected) {
+                    updateState(NetworkController.ConnectionState.CONNECTION_LOST,
+                            "Connection lost to Fire TV at " + host);
+                }
+                if (!connectInternal(wasConnected)) {
+                    return false;
                 }
             }
+
+            try {
+                lastExecutedCommand = shellCommand;
+                AdbConnection.ShellResult result = connection.shellWithExitStatus(shellCommand);
+                if (result.isSuccess()) {
+                    lastError = "";
+                    if (state != NetworkController.ConnectionState.CONNECTED) {
+                        updateState(NetworkController.ConnectionState.CONNECTED,
+                                "Connected — " + displayTitle());
+                    }
+                    return true;
+                }
+                lastError = "Fire TV command failed (exit " + result.exitCode + ")"
+                        + (result.output.isEmpty() ? "" : ": " + result.output);
+                return false;
+            } catch (AdbConnection.ShellTimeoutException timeoutErr) {
+                // The command was already sent over the socket and timed out waiting
+                // for completion. Close the dead connection and do NOT re-send to
+                // prevent duplicate key execution after a timeout.
+                if (connection != null) {
+                    connection.close();
+                    connection = null;
+                }
+                String msg = "Connection lost — Fire TV timed out completing command";
+                lastError = msg;
+                updateState(NetworkController.ConnectionState.CONNECTION_LOST, msg);
+                return false;
+            } catch (AdbConnection.ShellNotSentException notSentErr) {
+                // Socket broke before the command was sent: transition through
+                // CONNECTION_LOST -> RECONNECTING and retry once on a fresh connection.
+                if (connection != null) {
+                    connection.close();
+                    connection = null;
+                }
+                updateState(NetworkController.ConnectionState.CONNECTION_LOST,
+                        "Connection lost to Fire TV at " + host);
+                if (!connectInternal(true)) {
+                    return false;
+                }
+                try {
+                    lastExecutedCommand = shellCommand;
+                    AdbConnection.ShellResult retryResult =
+                            connection.shellWithExitStatus(shellCommand);
+                    if (retryResult.isSuccess()) {
+                        lastError = "";
+                        updateState(NetworkController.ConnectionState.CONNECTED,
+                                "Connected — " + displayTitle());
+                        return true;
+                    }
+                    lastError = "Fire TV command failed (exit " + retryResult.exitCode + ")"
+                            + (retryResult.output.isEmpty() ? "" : ": " + retryResult.output);
+                    return false;
+                } catch (IOException retryErr) {
+                    if (connection != null) {
+                        connection.close();
+                        connection = null;
+                    }
+                    String msg = retryErr.getMessage() != null
+                            ? retryErr.getMessage()
+                            : "Fire TV connection failed during command retry";
+                    lastError = msg;
+                    updateState(NetworkController.ConnectionState.FAILED, msg);
+                    return false;
+                }
+            } catch (IOException ioErr) {
+                if (connection != null) {
+                    connection.close();
+                    connection = null;
+                }
+                String msg = ioErr.getMessage() != null
+                        ? ioErr.getMessage()
+                        : "Connection lost to Fire TV";
+                lastError = msg;
+                updateState(NetworkController.ConnectionState.CONNECTION_LOST, msg);
+                return false;
+            }
         }
-        return false;
     }
 
     private static Map<String, String> buildModelNames() {
@@ -323,17 +578,18 @@ public final class FireTvClient {
         keys.put("stop", 86);
         keys.put("rewind", 89);
         keys.put("fast_forward", 90);
+        keys.put("record", 130);        // KEYCODE_MEDIA_RECORD
         keys.put("search", 84);
         keys.put("info", 165);
-        keys.put("guide", 172);          // KEYCODE_GUIDE / live TV guide
-        keys.put("epg", 172);            // KEYCODE_GUIDE
+        keys.put("guide", 172);         // KEYCODE_GUIDE / live TV guide
+        keys.put("epg", 172);           // KEYCODE_GUIDE
         keys.put("settings", 176);
-        keys.put("source", 178);         // KEYCODE_TV_INPUT
-        keys.put("hdmi", 178);           // KEYCODE_TV_INPUT
+        keys.put("source", 178);        // KEYCODE_TV_INPUT
+        keys.put("hdmi", 178);          // KEYCODE_TV_INPUT
         keys.put("last_channel", 229);
         keys.put("last_ch", 229);
         keys.put("subtitle", 175);
-        keys.put("audio", 222);          // KEYCODE_MEDIA_AUDIO_TRACK
+        keys.put("audio", 222);         // KEYCODE_MEDIA_AUDIO_TRACK
         keys.put("red", 183);
         keys.put("green", 184);
         keys.put("yellow", 185);

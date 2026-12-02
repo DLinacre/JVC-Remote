@@ -218,6 +218,13 @@ public class UxAndIrBrowserTest {
         assertTrue(FireTvClient.keycodes().containsKey("vol_up"));
         assertTrue(FireTvClient.keycodes().containsKey("source"));
         assertTrue(FireTvClient.keycodes().containsKey("ch_up"));
+        assertEquals(Integer.valueOf(130), FireTvClient.keycodes().get("record"));
+        for (String action : RemoteActions.MAIN) {
+            if (!RemoteActions.isAppShortcut(action)) {
+                assertTrue("FireTvClient missing keycode for " + action,
+                        FireTvClient.keycodes().containsKey(action));
+            }
+        }
     }
 
     @Test

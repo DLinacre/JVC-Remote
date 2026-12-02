@@ -6,7 +6,6 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
-import android.graphics.Color;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -85,7 +84,7 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
     private static final String MODE_IR = "ir";
     private static final String MODE_WIFI = "wifi";
 
-    private static final int[] REMOTE_BUTTON_IDS = {
+    static final int[] REMOTE_BUTTON_IDS = {
             R.id.btnPowerTop, R.id.btnSource, R.id.btnEpg, R.id.btnInfo, R.id.btnSubtitle,
             R.id.btnVolUp, R.id.btnVolDown, R.id.btnMute,
             R.id.btnChUp, R.id.btnChDown, R.id.btnLastCh,
@@ -98,12 +97,22 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
             R.id.btnRed, R.id.btnGreen, R.id.btnYellow, R.id.btnBlue,
             R.id.btnNetflix, R.id.btnYoutube, R.id.btnStremio, R.id.btnSmartTube,
     };
-    private static final String[] REMOTE_ACTIONS = RemoteActions.MAIN;
+    static final String[] REMOTE_ACTIONS = RemoteActions.MAIN;
 
-    private static final int COLOR_OK = Color.parseColor("#35D07F");
-    private static final int COLOR_BUSY = Color.parseColor("#F5C518");
-    private static final int COLOR_BAD = Color.parseColor("#FF5A4E");
-    private static final int COLOR_IDLE = Color.parseColor("#5A6675");
+    interface ActionDispatchListener {
+        void onActionDispatched(String action);
+    }
+
+    private volatile ActionDispatchListener actionDispatchListener;
+
+    void setActionDispatchListenerForTest(ActionDispatchListener listener) {
+        this.actionDispatchListener = listener;
+    }
+
+    private static final int COLOR_OK = 0xFF35D07F;
+    private static final int COLOR_BUSY = 0xFFF5C518;
+    private static final int COLOR_BAD = 0xFFFF5A4E;
+    private static final int COLOR_IDLE = 0xFF5A6675;
 
     private static final long REPEAT_INITIAL_DELAY_MS = 300L;
     private static final long REPEAT_INTERVAL_MS = 95L;
@@ -118,7 +127,11 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
     private final Handler ui = new Handler(Looper.getMainLooper());
     private Runnable repeatTick;
     private boolean repeatFired;
-    private boolean suppressNextClick;
+    private View suppressClickView;
+    private View activeRepeatView;
+    private String activeRepeatAction;
+    private boolean seekVolumeTrackingCancelled;
+    private AlertDialog welcomeDialog;
 
     private SharedPreferences prefs;
     private CertStore certStore;
@@ -215,15 +228,35 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
         seekVolume.setMax(VOLUME_NUDGE_CENTER * 2);
         seekVolume.setProgress(VOLUME_NUDGE_CENTER);
         seekVolume.setContentDescription("Volume nudge; drag right for louder, left for quieter");
+        seekVolume.setOnTouchListener((v, event) -> {
+            int ev = event.getActionMasked();
+            if (ev == MotionEvent.ACTION_DOWN) {
+                seekVolumeTrackingCancelled = false;
+                if (v.getParent() != null) {
+                    v.getParent().requestDisallowInterceptTouchEvent(true);
+                }
+            } else if (ev == MotionEvent.ACTION_CANCEL) {
+                seekVolumeTrackingCancelled = true;
+                seekVolume.setProgress(VOLUME_NUDGE_CENTER);
+            }
+            return false;
+        });
         seekVolume.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             @Override
             public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) { }
 
             @Override
-            public void onStartTrackingTouch(SeekBar seekBar) { }
+            public void onStartTrackingTouch(SeekBar seekBar) {
+                seekVolumeTrackingCancelled = false;
+            }
 
             @Override
             public void onStopTrackingTouch(SeekBar seekBar) {
+                if (seekVolumeTrackingCancelled) {
+                    seekVolumeTrackingCancelled = false;
+                    seekBar.setProgress(VOLUME_NUDGE_CENTER);
+                    return;
+                }
                 int delta = seekBar.getProgress() - VOLUME_NUDGE_CENTER;
                 seekBar.setProgress(VOLUME_NUDGE_CENTER);
                 if (delta != 0) {
@@ -241,7 +274,6 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
             return false;
         });
 
-        pruneStaleFireTvEntries();
         ensureSavedWifiClientBound();
         String savedHost = prefs.getString(KEY_HOST, null);
         if (savedHost != null) {
@@ -281,6 +313,10 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
     @Override
     protected void onDestroy() {
         stopRepeat();
+        if (welcomeDialog != null && welcomeDialog.isShowing()) {
+            welcomeDialog.dismiss();
+            welcomeDialog = null;
+        }
         atvClient.shutdown();
         if (samsungClient != null) samsungClient.close();
         if (lgClient != null) lgClient.close();
@@ -304,7 +340,7 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
                 return info.versionName;
             }
         } catch (Exception ignored) { }
-        return "2.5.2";
+        return "2.5.3";
     }
 
     private void bindViews() {
@@ -338,19 +374,22 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
     private void startRepeat(View view, String action) {
         stopRepeat();
         repeatFired = false;
+        activeRepeatView = view;
+        activeRepeatAction = action;
         final int gen = repeatGeneration.incrementAndGet();
         tapFeedback(view);
         sendAction(action);
         repeatTick = new Runnable() {
             @Override
             public void run() {
-                if (repeatGeneration.get() != gen) return;
+                if (repeatGeneration.get() != gen
+                        || activeRepeatView != view
+                        || !action.equals(activeRepeatAction)) {
+                    return;
+                }
                 repeatFired = true;
-                keyWorker.execute(() -> {
-                    if (repeatGeneration.get() == gen) {
-                        performAction(action, true, false);
-                    }
-                });
+                tapFeedback(view);
+                sendAction(action);
                 ui.postDelayed(this, REPEAT_INTERVAL_MS);
             }
         };
@@ -363,17 +402,22 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
             ui.removeCallbacks(repeatTick);
             repeatTick = null;
         }
+        repeatFired = false;
+        activeRepeatView = null;
+        activeRepeatAction = null;
     }
 
     private void wireRemoteButtons() {
         View.OnClickListener listener = v -> {
+            if (suppressClickView == v) {
+                suppressClickView = null;
+                return;
+            }
+            suppressClickView = null;
             Object tag = v.getTag();
             if (tag instanceof String) {
                 String action = (String) tag;
-                if (RemoteActions.isHoldable(action) && suppressNextClick) {
-                    suppressNextClick = false;
-                    return;
-                }
+                stopRepeat();
                 tapFeedback(v);
                 sendAction(action);
             }
@@ -390,6 +434,7 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
                         if (v.getParent() != null) {
                             v.getParent().requestDisallowInterceptTouchEvent(true);
                         }
+                        suppressClickView = null;
                         v.setPressed(true);
                         startRepeat(v, action);
                         return true;
@@ -397,12 +442,17 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
                     if (ev == MotionEvent.ACTION_UP) {
                         v.setPressed(false);
                         stopRepeat();
-                        suppressNextClick = true;
-                        v.performClick();
+                        suppressClickView = v;
+                        try {
+                            v.performClick();
+                        } finally {
+                            suppressClickView = null;
+                        }
                         return true;
                     }
                     if (ev == MotionEvent.ACTION_CANCEL) {
                         v.setPressed(false);
+                        suppressClickView = null;
                         stopRepeat();
                         return true;
                     }
@@ -698,40 +748,16 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
                 connectedHost = host;
                 String initialTitle = fire.displayTitle();
                 persistDevice(host, "firetv", initialTitle);
-                ui.post(() -> updateConnectedUi(host, initialTitle, host));
-                if (!fire.isLiveSocketConnected()) {
-                    postStatus("Connecting to Fire TV at " + host + "…", COLOR_BUSY, true, null);
-                }
                 if (!fire.connect()) {
-                    // If this saved entry has port 5555 closed (e.g. a stale Chromecast .64 IP)
-                    // and another saved Fire TV has port 5555 open, auto-prune the dead entry and switch.
-                    if (!isPortOpen(host, FireTvClient.DEFAULT_PORT) && deviceStore != null) {
-                        for (DeviceStore.Entry candidate : deviceStore.all()) {
-                            if ("firetv".equals(candidate.kind)
-                                    && candidate.host != null
-                                    && !candidate.host.equals(host)
-                                    && isPortOpen(candidate.host, FireTvClient.DEFAULT_PORT)) {
-                                DeviceStore.Entry dead = deviceStore.byHost(host, "firetv");
-                                if (dead != null) {
-                                    deviceStore.remove(dead.id);
-                                }
-                                final String goodHost = candidate.host;
-                                ui.post(() -> {
-                                    if (inputIp != null) inputIp.setText(goodHost);
-                                    refreshQuickSwitchBar();
-                                });
-                                connectTo(goodHost, "firetv", silent);
-                                return;
-                            }
-                        }
-                    }
-                    postStatus("Fire TV selected (" + host + ") — once you click Allow on the TV, press any button!",
-                            COLOR_BUSY, false, () -> updateConnectedUi(host, initialTitle, host));
+                    String err = fire.failureHint();
+                    int dot = fire.connectionState() == NetworkController.ConnectionState.PAIRING_REQUIRED
+                            ? COLOR_BUSY : COLOR_BAD;
+                    postStatus(err, dot, false, () -> updateFireTvStateUi(host, fire));
                     return;
                 }
                 String title = fire.displayTitle();
                 persistDevice(host, "firetv", title);
-                postStatus("Connected — " + title, COLOR_OK, true, () -> {
+                postStatus("Connected — " + title, COLOR_OK, false, () -> {
                     updateConnectedUi(host, title, host);
                     tintDot(COLOR_OK);
                 });
@@ -915,7 +941,9 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
                 : name;
         SharedPreferences.Editor editor = prefs.edit()
                 .putString(KEY_HOST, host)
-                .putString(KEY_KIND, kind);
+                .putString(KEY_KIND, kind)
+                .putBoolean(KEY_FIRST_RUN_DONE, true)
+                .putBoolean(KEY_SETUP_WIZARD_V233_DONE, true);
         if (resolvedName != null) {
             editor.putString(KEY_NAME, resolvedName);
         }
@@ -943,7 +971,7 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
         }
         deviceLine1.setText(displayTitle);
         boolean multipleTvs = deviceStore != null && deviceStore.all().size() > 1;
-        deviceLine2.setText(subtitle + (multipleTvs ? "  \u00B7  ready  \u00B7  tap a TV pill below to switch" : "  \u00B7  ready"));
+        deviceLine2.setText(subtitle + (multipleTvs ? "  \u00B7  Connected  \u00B7  tap a TV pill below to switch" : "  \u00B7  Connected"));
         btnConnect.setText("RECONNECT");
         if (btnScan != null) {
             btnScan.setText("PAIRED");
@@ -953,48 +981,69 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
         refreshQuickSwitchBar();
     }
 
-    private synchronized FireTvClient getOrCreateFireTvClient(String host) {
+    private void updateFireTvStateUi(String host, FireTvClient client) {
+        if (client == null) return;
+        NetworkController.ConnectionState st = client.connectionState();
+        String title = client.displayTitle();
+        DeviceStore.Entry entry = activeDeviceId != null && deviceStore != null
+                ? deviceStore.byId(activeDeviceId) : null;
+        if (entry != null && entry.name != null && !entry.name.isEmpty()) {
+            title = (entry.room != null && !entry.room.isEmpty())
+                    ? (entry.room + " \u00B7 " + entry.name)
+                    : entry.name;
+        }
+        deviceLine1.setText(title);
+        deviceLine2.setText(host + "  \u00B7  " + st.label);
+        btnConnect.setText("RECONNECT");
+        switch (st) {
+            case CONNECTED:
+                updateReadyBadge("READY", COLOR_OK);
+                tintDot(COLOR_OK);
+                break;
+            case CONNECTING:
+            case RECONNECTING:
+                updateReadyBadge(st.label.toUpperCase(Locale.US), COLOR_BUSY);
+                tintDot(COLOR_BUSY);
+                break;
+            case PAIRING_REQUIRED:
+                updateReadyBadge("PAIRING", COLOR_BUSY);
+                tintDot(COLOR_BUSY);
+                break;
+            case CONNECTION_LOST:
+                updateReadyBadge("LOST", COLOR_BAD);
+                tintDot(COLOR_BAD);
+                break;
+            case FAILED:
+            case ERROR:
+                updateReadyBadge("FAILED", COLOR_BAD);
+                tintDot(COLOR_BAD);
+                break;
+            case DISCONNECTED:
+            default:
+                updateReadyBadge("OFFLINE", COLOR_IDLE);
+                tintDot(COLOR_IDLE);
+                break;
+        }
+        refreshIrKeyAvailability();
+        refreshQuickSwitchBar();
+    }
+
+    private synchronized FireTvClient getOrCreateFireTvClient(final String host) {
         FireTvClient client = fireTvPool.get(host);
         if (client == null) {
             client = new FireTvClient(this, host);
+            final FireTvClient created = client;
+            created.setStateListener((state, message) -> ui.post(() -> {
+                if (host.equals(connectedHost) && "firetv".equals(connectedKind)) {
+                    if (message != null && !message.isEmpty()) {
+                        statusText.setText(message);
+                    }
+                    updateFireTvStateUi(host, created);
+                }
+            }));
             fireTvPool.put(host, client);
         }
         return client;
-    }
-
-    /**
-     * Removes any stale duplicate .64 Chromecast entry that an earlier build
-     * misclassified as a Fire TV when another real Fire TV is saved.
-     */
-    private void pruneStaleFireTvEntries() {
-        if (deviceStore == null) return;
-        List<DeviceStore.Entry> saved = deviceStore.all();
-        DeviceStore.Entry realFireTv = null;
-        List<DeviceStore.Entry> toRemove = new ArrayList<>();
-        for (DeviceStore.Entry e : saved) {
-            if ("firetv".equals(e.kind) && e.host != null) {
-                if (e.host.endsWith(".64")) {
-                    toRemove.add(e);
-                } else if (realFireTv == null) {
-                    realFireTv = e;
-                }
-            }
-        }
-        if (realFireTv != null && !toRemove.isEmpty()) {
-            String currentHost = prefs.getString(KEY_HOST, null);
-            for (DeviceStore.Entry dead : toRemove) {
-                deviceStore.remove(dead.id);
-                if (dead.host.equals(currentHost)) {
-                    activeDeviceId = realFireTv.id;
-                    prefs.edit()
-                            .putString(KEY_HOST, realFireTv.host)
-                            .putString(KEY_KIND, realFireTv.kind)
-                            .putString(KEY_NAME, realFireTv.name)
-                            .putString(KEY_ACTIVE_DEVICE, realFireTv.id)
-                            .apply();
-                }
-            }
-        }
     }
 
     /**
@@ -1092,17 +1141,14 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
     // ---------------- remote actions ----------------
 
     private void sendAction(String action) {
+        ActionDispatchListener testListener = this.actionDispatchListener;
+        if (testListener != null) {
+            testListener.onActionDispatched(action);
+        }
         ensureSavedWifiClientBound();
-        if (!isWifiActive() && IrCodeDatabase.isNoProfile(currentIrProfile())) {
+        if (!hasConfiguredWifiTarget() && IrCodeDatabase.isNoProfile(currentIrProfile())) {
             stopRepeat();
-            boolean hasAnySaved = (deviceStore != null && !deviceStore.all().isEmpty())
-                    || (prefs != null && prefs.getString(KEY_HOST, null) != null);
-            if (!hasAnySaved && !prefs.getBoolean(KEY_SETUP_WIZARD_V233_DONE, false)) {
-                setStatus("Let's set up your TV first — choose Wi-Fi or Infrared", COLOR_BUSY, true);
-                showWelcomeDialog();
-            } else {
-                setStatus("Tap FIND TV or REMOTES above to connect your TV first", COLOR_BUSY, false);
-            }
+            setStatus("Tap FIND TV or REMOTES above to connect your TV first", COLOR_BUSY, false);
             return;
         }
         keyWorker.execute(() -> performAction(action, true, false));
@@ -1139,7 +1185,7 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
     private SendResult dispatchAction(String action, boolean announce, boolean forceIr) {
         String label = RemoteActions.label(currentIrProfile(), action);
         boolean isApp = RemoteActions.isAppShortcut(action);
-        boolean wifiAvailable = isWifiActive();
+        boolean wifiAvailable = hasConfiguredWifiTarget();
         boolean hasIrProfile = irAvailable() && !IrCodeDatabase.isNoProfile(currentIrProfile());
         String mode = currentMode();
         boolean useWifi;
@@ -1149,7 +1195,7 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
             useWifi = true;
         } else if (MODE_IR.equals(mode)) {
             // Only force IR if the phone actually has IR hardware and an active IR profile;
-            // otherwise if a Wi-Fi TV is connected, route over Wi-Fi so keys always work.
+            // otherwise if a Wi-Fi TV is configured, route over Wi-Fi so keys work.
             useWifi = !hasIrProfile && wifiAvailable;
         } else {
             useWifi = wifiAvailable && (isApp ? wifiSupportsApp(action) : (wifiSupports(action) || !hasIrProfile));
@@ -1196,15 +1242,6 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
             result = rokuClient.sendKey(action) ? SendResult.OK : SendResult.FAIL;
         } else if (useWifi && "firetv".equals(connectedKind) && fireTvClient != null) {
             result = fireTvClient.sendKey(action) ? SendResult.OK : SendResult.FAIL;
-            // In AUTO mode, if an IR TV profile (such as Samsung UE40J5) is also configured
-            // on a phone with an IR blaster, transmit the IR volume/mute/power pulse in parallel
-            // on irWorker so Wi-Fi ADB and IR fire simultaneously with zero blocking.
-            if (!forceIr && MODE_AUTO.equals(mode) && hasIrProfile
-                    && ("vol_up".equals(action) || "vol_down".equals(action)
-                        || "mute".equals(action) || "power".equals(action))
-                    && currentIrProfile().supports(action)) {
-                irWorker.execute(() -> sendIr(action));
-            }
         } else if (useWifi && "samsung".equals(connectedKind) && samsungClient != null) {
             if (!samsungClient.supportsAction(action)) {
                 result = SendResult.UNSUPPORTED;
@@ -1260,7 +1297,11 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
                 if ("firetv".equals(connectedKind) && fireTvClient != null) {
                     updateConnectedUi(connectedHost, fireTvClient.displayTitle(), connectedHost);
                 }
-            } : null);
+            } : () -> {
+                if ("firetv".equals(connectedKind) && fireTvClient != null && connectedHost != null) {
+                    updateFireTvStateUi(connectedHost, fireTvClient);
+                }
+            });
         }
         return result;
     }
@@ -1366,10 +1407,18 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
     }
 
     private void sendRelativeVolume(String action, int steps) {
+        final int gen = repeatGeneration.incrementAndGet();
         keyWorker.execute(() -> {
-            // Sequential on this worker: no nested tasks, no reordering, one status line.
+            // Sequential on this worker: abort immediately if another button is pressed
+            // or if a step fails.
             for (int i = 0; i < steps; i++) {
-                performAction(action, i == steps - 1);
+                if (repeatGeneration.get() != gen) {
+                    return;
+                }
+                SendResult res = performAction(action, i == steps - 1);
+                if (res != SendResult.OK) {
+                    return;
+                }
             }
         });
     }
@@ -2130,7 +2179,7 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
     private void refreshIrKeyAvailability() {
         IrProfile profile = currentIrProfile();
         String mode = currentMode();
-        boolean wifiUp = isWifiActive();
+        boolean wifiUp = hasConfiguredWifiTarget();
         boolean hasIrProfile = irAvailable() && !IrCodeDatabase.isNoProfile(profile);
         boolean unconfigured = !wifiUp && !hasIrProfile;
         boolean wifiModeWithoutLink = MODE_WIFI.equals(mode) && !wifiUp && !hasIrProfile;
@@ -2144,8 +2193,6 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
             boolean appShortcut = RemoteActions.isAppShortcut(action);
             boolean supported;
             if (unconfigured) {
-                // Keep the main remote pad crisp at full opacity and interactive;
-                // tapping any key before setup opens the guided Setup Wizard.
                 supported = true;
             } else if (wifiModeWithoutLink) {
                 supported = false; // nothing can be sent until SCAN/LINK succeeds
@@ -2237,17 +2284,42 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
         return false;
     }
 
+    /**
+     * True only when a Wi-Fi TV controller is genuinely connected (or stateless-ready).
+     * Never returns true merely because a {@link FireTvClient} object exists.
+     */
     private boolean isWifiActive() {
         ensureSavedWifiClientBound();
         if ("vestel".equals(connectedKind) && vestelClient != null) {
             return true;
         }
         if ("roku".equals(connectedKind) && rokuClient != null) {
-            return true;
+            return rokuClient.isConnected();
         }
         if ("firetv".equals(connectedKind) && fireTvClient != null) {
-            return true;
+            return fireTvClient.isConnected();
         }
+        if ("samsung".equals(connectedKind) && samsungClient != null) {
+            return samsungClient.connectionState() == NetworkController.ConnectionState.CONNECTED;
+        }
+        if ("lg".equals(connectedKind) && lgClient != null) {
+            return lgClient.connectionState() == NetworkController.ConnectionState.CONNECTED;
+        }
+        if ("sony".equals(connectedKind) && sonyClient != null) {
+            return sonyClient.connectionState() == NetworkController.ConnectionState.STATELESS_READY;
+        }
+        return "atv".equals(connectedKind) && atvClient != null && atvClient.isConnected();
+    }
+
+    /**
+     * True when the user has selected/saved a Wi-Fi TV target so button presses
+     * can connect or reconnect on demand without falling back to the setup wizard.
+     */
+    private boolean hasConfiguredWifiTarget() {
+        ensureSavedWifiClientBound();
+        if ("vestel".equals(connectedKind) && vestelClient != null) return true;
+        if ("roku".equals(connectedKind) && rokuClient != null) return true;
+        if ("firetv".equals(connectedKind) && fireTvClient != null) return true;
         if ("samsung".equals(connectedKind) && samsungClient != null) {
             return !samsungClient.getHost().isEmpty();
         }
@@ -2264,7 +2336,7 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
         boolean lgPtr = lgClient != null && lgClient.isPointerSocketReady();
         boolean sonyPsk = sonyClient != null && sonyClient.hasPsk();
         return ManufacturerSupport.capabilitiesFor(
-                isWifiActive() ? connectedKind : "ir",
+                hasConfiguredWifiTarget() ? connectedKind : "ir",
                 true,
                 lgPtr,
                 sonyPsk);
@@ -2274,7 +2346,7 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
 
     private void applyLayoutMode(RemoteLayoutMode requested) {
         List<RemoteLayoutMode> available =
-                RemoteLayoutMode.availableModes(isWifiActive(), activeCapabilities());
+                RemoteLayoutMode.availableModes(hasConfiguredWifiTarget(), activeCapabilities());
         RemoteLayoutMode mode = available.contains(requested) ? requested : RemoteLayoutMode.STANDARD;
         this.currentLayoutMode = mode;
         if (btnLayoutMode != null) {
@@ -2297,7 +2369,7 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
         boolean toolsOpen = panelConnectionTools != null
                 && panelConnectionTools.getVisibility() == View.VISIBLE;
         boolean showSecondaryDeck = toolsOpen
-                || mode == RemoteLayoutMode.STANDARD
+                || mode == RemoteLayoutMode.NUMPAD
                 || mode == RemoteLayoutMode.MEDIA
                 || mode == RemoteLayoutMode.KEYBOARD;
         setViewVisible(R.id.panelSecondaryControls, showSecondaryDeck);
@@ -2641,17 +2713,32 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
 
     /** Persist the selected IR profile id and refresh dependent UI. */
     private void saveIrProfile(String profileId) {
-        prefs.edit().putString(KEY_IR_PROFILE_ID, profileId).apply();
+        SharedPreferences.Editor editor = prefs.edit().putString(KEY_IR_PROFILE_ID, profileId);
+        if (profileId != null && !profileId.trim().isEmpty()
+                && !IrCodeDatabase.NO_PROFILE_ID.equals(profileId.trim())) {
+            editor.putBoolean(KEY_FIRST_RUN_DONE, true)
+                  .putBoolean(KEY_SETUP_WIZARD_V233_DONE, true);
+        }
+        editor.apply();
         if (activeDeviceId != null) deviceStore.setIrProfile(activeDeviceId, profileId);
         refreshIrKeyAvailability();
     }
 
-    /** Migrate saved IDs safely; discard retired profiles that used copied command maps. */
+    /**
+     * Migrate saved IDs safely; only discard explicitly retired profiles from
+     * {@link IrProfileMigration#RETIRED_PROFILE_IDS}. Never silently delete
+     * valid or unrecognised profile IDs.
+     */
     private void migrateLegacyIrProfile() {
         String persistedId = prefs.getString(KEY_IR_PROFILE_ID, null);
         if (persistedId != null) {
-            String knownId = IrProfileMigration.retainKnownProfileId(persistedId);
-            if (knownId != null) return;
+            String migrated = IrProfileMigration.migrateSavedProfileId(persistedId);
+            if (migrated != null) {
+                if (!migrated.equals(persistedId)) {
+                    prefs.edit().putString(KEY_IR_PROFILE_ID, migrated).apply();
+                }
+                return;
+            }
             prefs.edit().remove(KEY_IR_PROFILE_ID).apply();
         }
         if (!prefs.contains(KEY_IR_PROFILE)) return;
@@ -2762,7 +2849,32 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
 
     // ---------------- first-run setup (detect → test → ask) ----------------
 
-    private static final String KEY_SETUP_WIZARD_V233_DONE = "setup_wizard_v233_done";
+    static final String KEY_SETUP_WIZARD_V233_DONE = "setup_wizard_v233_done";
+
+    /**
+     * Pure helper determining whether the startup setup wizard should be skipped.
+     * Respects both legacy {@code first_run_done} and {@code setup_wizard_v233_done},
+     * as well as any saved Wi-Fi TV, saved {@link DeviceStore} entry, or selected IR profile.
+     */
+    static boolean shouldSkipFirstRunSetup(boolean firstRunDone,
+                                           boolean v233WizardDone,
+                                           String savedHost,
+                                           int savedDeviceCount,
+                                           String irProfileId) {
+        if (firstRunDone || v233WizardDone) {
+            return true;
+        }
+        if (savedHost != null && !savedHost.trim().isEmpty()) {
+            return true;
+        }
+        if (savedDeviceCount > 0) {
+            return true;
+        }
+        return irProfileId != null
+                && !irProfileId.trim().isEmpty()
+                && !IrCodeDatabase.NO_PROFILE_ID.equals(irProfileId.trim())
+                && !IrProfileMigration.isRetiredProfileId(irProfileId);
+    }
 
     private void markFirstRunDone() {
         prefs.edit()
@@ -2775,11 +2887,20 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
         if (isFinishing()) {
             return;
         }
+        boolean legacyDone = prefs.getBoolean(KEY_FIRST_RUN_DONE, false);
         boolean wizardSeen = prefs.getBoolean(KEY_SETUP_WIZARD_V233_DONE, false);
-        boolean hasSavedTv = prefs.getString(KEY_HOST, null) != null
-                || (deviceStore != null && !deviceStore.all().isEmpty())
-                || !IrCodeDatabase.isNoProfile(currentIrProfile());
-        if (wizardSeen || hasSavedTv) {
+        if (legacyDone && !wizardSeen) {
+            // Migrate legacy first_run_done to setup_wizard_v233_done without losing state.
+            prefs.edit().putBoolean(KEY_SETUP_WIZARD_V233_DONE, true).apply();
+            wizardSeen = true;
+        }
+        String savedHost = prefs.getString(KEY_HOST, null);
+        int savedDevices = deviceStore != null ? deviceStore.all().size() : 0;
+        String irProfileId = prefs.getString(KEY_IR_PROFILE_ID, null);
+        if (shouldSkipFirstRunSetup(legacyDone, wizardSeen, savedHost, savedDevices, irProfileId)) {
+            if (!legacyDone || !wizardSeen) {
+                markFirstRunDone();
+            }
             return;
         }
         showWelcomeDialog();
@@ -2793,15 +2914,29 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
     /**
      * Guided Startup Setup Wizard: detects phone hardware (IR blaster & Wi-Fi),
      * offers 1-tap Wi-Fi Smart TV discovery, manual IP entry, and 1-tap Infrared
-     * brand selection with safe Volume + verification.
+     * brand selection. Guarded by {@link #welcomeDialog} so duplicate instances
+     * cannot be opened simultaneously.
      */
     private void showWelcomeDialog() {
+        if (isFinishing()) {
+            return;
+        }
+        if (welcomeDialog != null && welcomeDialog.isShowing()) {
+            return;
+        }
         final float dp = getResources().getDisplayMetrics().density;
         View content = getLayoutInflater().inflate(R.layout.dialog_welcome, null, false);
         final AlertDialog dialog = new AlertDialog.Builder(this)
                 .setView(content)
                 .setCancelable(true)
                 .create();
+        this.welcomeDialog = dialog;
+        dialog.setOnDismissListener(d -> {
+            if (welcomeDialog == dialog) {
+                welcomeDialog = null;
+            }
+        });
+        dialog.setOnCancelListener(d -> markFirstRunDone());
 
         TextView irBadge = content.findViewById(R.id.welcomeIrBadge);
         TextView irStatusText = content.findViewById(R.id.welcomeIrStatusText);
@@ -3444,9 +3579,6 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
                 updateIdleHint();
                 Toast.makeText(this, "\u2713 Activated " + IrBrowserFilter.displayTitle(topRecommended),
                         Toast.LENGTH_SHORT).show();
-                if (irAvailable() && topRecommended.supports("vol_up")) {
-                    irWorker.execute(() -> sendIrFor(topRecommended, "vol_up"));
-                }
             });
             layout.addView(oneTapUseBtn);
         }
