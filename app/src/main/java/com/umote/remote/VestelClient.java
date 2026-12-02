@@ -347,6 +347,11 @@ final class VestelClient {
      * drop the first TCP knock immediately after serving a description page.
      */
     static String probeAppUrl(String host) {
+        try {
+            LocalNetwork.resolveLocal(host);
+        } catch (Exception e) {
+            return null;
+        }
         String openUrl = findOpenVestelAppUrl(host);
         if (openUrl != null) return openUrl;
         // Nothing listening; hand back the primary port so the first command reports the error
