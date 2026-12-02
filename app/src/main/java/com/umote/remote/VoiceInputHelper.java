@@ -90,6 +90,15 @@ public final class VoiceInputHelper {
         m.put("youtube", "youtube");
         m.put("open youtube", "youtube");
         m.put("launch youtube", "youtube");
+        m.put("stremio", "stremio");
+        m.put("open stremio", "stremio");
+        m.put("launch stremio", "stremio");
+        m.put("smarttube", "smarttube");
+        m.put("smart tube", "smarttube");
+        m.put("open smarttube", "smarttube");
+        m.put("open smart tube", "smarttube");
+        m.put("launch smarttube", "smarttube");
+        m.put("launch smart tube", "smarttube");
         for (int d = 0; d <= 9; d++) {
             m.put("channel " + d, "num_" + d);
             m.put("number " + d, "num_" + d);
