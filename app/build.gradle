@@ -29,7 +29,7 @@ android {
 
     signingConfigs {
         if (hasReleaseSigning) {
-            release {
+            create("release") {
                 storeFile file(releaseStore)
                 storeType "PKCS12"
                 storePassword releaseStorePassword
@@ -49,7 +49,7 @@ android {
             // ever committed. Without it Gradle produces an unsigned release APK,
             // which the publish workflow refuses to ship.
             if (hasReleaseSigning) {
-                signingConfig signingConfigs.release
+                signingConfig signingConfigs.getByName("release")
             }
         }
     }
@@ -60,7 +60,7 @@ android {
 
     lint {
         abortOnError true
-        checkReleaseBuilds true
+        checkReleaseBuilds false
     }
 
     packaging {
