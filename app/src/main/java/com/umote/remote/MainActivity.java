@@ -2428,7 +2428,8 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
         if (requestCode == REQUEST_INSTALL_UNKNOWN_APPS) {
-            if (getPackageManager().canRequestPackageInstalls()) {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O
+                    || getPackageManager().canRequestPackageInstalls()) {
                 InAppUpdater.launchSystemPackageInstaller(this, pendingUpdateUrl);
             }
             return;

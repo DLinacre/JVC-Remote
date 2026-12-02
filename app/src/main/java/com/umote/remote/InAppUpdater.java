@@ -164,7 +164,8 @@ final class InAppUpdater {
     static void launchSystemPackageInstaller(Activity activity, String fallbackUrl) {
         if (activity == null || activity.isFinishing()) return;
         try {
-            if (!activity.getPackageManager().canRequestPackageInstalls()) {
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O
+                    && !activity.getPackageManager().canRequestPackageInstalls()) {
                 Toast.makeText(activity,
                         "Tap 'Allow from this source' once so U-Mote can install updates directly",
                         Toast.LENGTH_LONG).show();
