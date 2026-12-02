@@ -173,7 +173,7 @@ final class VestelClient {
      * it, so a device is only returned when its own description matches a
      * control path U-Mote implements.
      */
-    private static DiscoveryResult probeDescription(String host, String location, String mac) {
+    static DiscoveryResult probeDescription(String host, String location, String mac) {
         if (location == null || location.isEmpty()) {
             return null;
         }
