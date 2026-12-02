@@ -109,6 +109,8 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
     private static final long REPEAT_INTERVAL_MS = 150L;
 
     private final ExecutorService worker = Executors.newCachedThreadPool();
+    private final ExecutorService keyWorker = Executors.newSingleThreadExecutor();
+    private final Map<String, FireTvClient> fireTvPool = new java.util.concurrent.ConcurrentHashMap<>();
     private final Handler ui = new Handler(Looper.getMainLooper());
     private Runnable repeatTick;
     private boolean repeatFired;
@@ -262,6 +264,11 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
         if (samsungClient != null) samsungClient.close();
         if (lgClient != null) lgClient.close();
         if (fireTvClient != null) fireTvClient.disconnect();
+        for (FireTvClient c : fireTvPool.values()) {
+            c.disconnect();
+        }
+        fireTvPool.clear();
+        keyWorker.shutdownNow();
         worker.shutdownNow();
         super.onDestroy();
     }
@@ -498,10 +505,6 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
         final String host = cleanHost;
         setStatus("Connecting to " + host + "…", COLOR_BUSY, true);
         worker.execute(() -> {
-            if (fireTvClient != null && !host.equals(connectedHost)) {
-                fireTvClient.disconnect();
-                fireTvClient = null;
-            }
             String kind = kindHint;
             if (kind == null) {
                 kind = detectKind(host);
@@ -542,14 +545,18 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
                     tintDot(COLOR_OK);
                 });
             } else if ("firetv".equals(resolvedKind)) {
-                postStatus("Connecting to Fire TV… If the TV shows \"Allow USB debugging?\", "
-                        + "choose Always allow, then Allow.", COLOR_BUSY, true, null);
-                FireTvClient fire = new FireTvClient(this, host);
+                FireTvClient fire = fireTvPool.get(host);
+                if (fire == null) {
+                    postStatus("Connecting to Fire TV… If the TV shows \"Allow USB debugging?\", "
+                            + "choose Always allow, then Allow.", COLOR_BUSY, true, null);
+                    fire = new FireTvClient(this, host);
+                }
                 if (!fire.connect()) {
                     postStatus(fire.failureHint(), COLOR_BAD, false,
                             () -> showFireTvAdbHelpDialog(host));
                     return;
                 }
+                fireTvPool.put(host, fire);
                 fireTvClient = fire;
                 connectedKind = "firetv";
                 connectedHost = host;
@@ -754,7 +761,8 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
         }
         updateModeButton();
         deviceLine1.setText(title);
-        deviceLine2.setText(subtitle + "  \u00B7  ready");
+        boolean multipleTvs = deviceStore != null && deviceStore.all().size() > 1;
+        deviceLine2.setText(subtitle + (multipleTvs ? "  \u00B7  ready  \u00B7  tap to switch TV" : "  \u00B7  ready"));
         btnConnect.setText("RECONNECT");
         if (btnScan != null) {
             btnScan.setText("PAIRED");
@@ -804,12 +812,12 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
             showWelcomeDialog();
             return;
         }
-        worker.execute(() -> performAction(action, true, false));
+        keyWorker.execute(() -> performAction(action, true, false));
     }
 
     /** Extra keys are IR-profile functions, so they explicitly use the IR path. */
     private void sendIrAction(String action) {
-        worker.execute(() -> performAction(action, true, true));
+        keyWorker.execute(() -> performAction(action, true, true));
     }
 
     private SendResult performAction(String action, boolean announce) {
@@ -1057,7 +1065,7 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
     }
 
     private void sendRelativeVolume(String action, int steps) {
-        worker.execute(() -> {
+        keyWorker.execute(() -> {
             // Sequential on this worker: no nested tasks, no reordering, one status line.
             for (int i = 0; i < steps; i++) {
                 performAction(action, i == steps - 1);
