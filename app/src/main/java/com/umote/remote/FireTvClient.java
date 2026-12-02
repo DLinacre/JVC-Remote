@@ -127,6 +127,11 @@ public final class FireTvClient {
                     // The shell call is optional; the handshake already succeeded.
                 }
             }
+            try {
+                connection.warmShell();
+            } catch (IOException ignored) {
+                // Fallback to per-command shell if interactive shell is unavailable.
+            }
             return true;
         } catch (Exception e) {
             disconnect();
@@ -173,16 +178,16 @@ public final class FireTvClient {
         Integer keycode = KEYCODES.get(action);
         if (keycode == null) return false;
         if ("vol_up".equals(action)) {
-            return runFastShellWithRetry("(cmd input keyevent 24 || input keyevent 24) >/dev/null 2>&1; "
-                    + "(cmd media_session volume --show --adj raise || media volume --show --adj raise) >/dev/null 2>&1 &");
+            return runFastShellWithRetry("((cmd input keyevent 24 || input keyevent 24) & "
+                    + "(cmd media_session volume --show --adj raise || media volume --show --adj raise)) >/dev/null 2>&1 &");
         }
         if ("vol_down".equals(action)) {
-            return runFastShellWithRetry("(cmd input keyevent 25 || input keyevent 25) >/dev/null 2>&1; "
-                    + "(cmd media_session volume --show --adj lower || media volume --show --adj lower) >/dev/null 2>&1 &");
+            return runFastShellWithRetry("((cmd input keyevent 25 || input keyevent 25) & "
+                    + "(cmd media_session volume --show --adj lower || media volume --show --adj lower)) >/dev/null 2>&1 &");
         }
         if ("mute".equals(action)) {
-            return runFastShellWithRetry("(cmd input keyevent 164 || input keyevent 164) >/dev/null 2>&1; "
-                    + "cmd audio adjMute toggle >/dev/null 2>&1 &");
+            return runFastShellWithRetry("((cmd input keyevent 164 || input keyevent 164) & "
+                    + "cmd audio adjMute toggle) >/dev/null 2>&1 &");
         }
         return runFastShellWithRetry("(cmd input keyevent " + keycode + " || input keyevent " + keycode + ") >/dev/null 2>&1 &");
     }
@@ -212,7 +217,7 @@ public final class FireTvClient {
         } else {
             return false;
         }
-        return runShellWithRetry(cmd);
+        return runFastShellWithRetry("(" + cmd + ") >/dev/null 2>&1 &");
     }
 
     /** Send literal text to the focused Fire TV field. */
@@ -223,7 +228,7 @@ public final class FireTvClient {
         // `input text` uses %s for a space and runs through the device shell, so
         // keep the payload inside single quotes and escape embedded apostrophes.
         String safe = text.replace(" ", "%s").replace("'", "'\\''");
-        return runShellWithRetry("input text '" + safe + "'");
+        return runFastShellWithRetry("(cmd input text '" + safe + "' || input text '" + safe + "') >/dev/null 2>&1 &");
     }
 
     private synchronized boolean runFastShellWithRetry(String shellCommand) {
@@ -233,24 +238,12 @@ public final class FireTvClient {
                 connection.sendShellLine(shellCommand);
                 return true;
             } catch (IOException e) {
-                try {
-                    connection.shell(shellCommand);
-                    return true;
-                } catch (IOException e2) {
-                    disconnect();
+                if (attempt == 1) {
+                    try {
+                        connection.shell(shellCommand);
+                        return true;
+                    } catch (IOException ignored) { }
                 }
-            }
-        }
-        return false;
-    }
-
-    private synchronized boolean runShellWithRetry(String shellCommand) {
-        for (int attempt = 0; attempt < 2; attempt++) {
-            if (!connect()) return false;
-            try {
-                connection.shell(shellCommand);
-                return true;
-            } catch (IOException e) {
                 disconnect();
             }
         }

@@ -1,6 +1,6 @@
 {
-  "version_code": 17,
-  "version_name": "2.3.6",
-  "download_url": "https://github.com/DLinacre/u-mote/releases/download/v2.3.6/U-Mote.apk",
-  "notes": "U-Mote 2.3.6 locks in a permanent RSA-4096 release signing certificate so future updates install directly over the existing app without ever needing to uninstall, drops Fire TV & Toshiba Fire TV key press delay from ~500ms to ~10ms via a persistent warm ADB shell stream + native C++ cmd input keyevent, keeps multiple Fire TVs simultaneously connected for instant 0ms TV switching, and includes dedicated STREMIO and SMARTTUBE buttons."
+  "version_code": 18,
+  "version_name": "2.4.0",
+  "download_url": "https://github.com/DLinacre/u-mote/releases/download/v2.4.0/U-Mote.apk",
+  "notes": "U-Mote 2.4.0 adds a one-tap Quick TV Switcher pill bar in the top card for instant switching between Downstairs and Upstairs TVs, moves Netflix/YouTube/Stremio/SmartTube and Play/Pause/Rewind/FF above the fold so you never have to scroll past the number pad, pre-warms all saved Fire TVs in the background on launch and screen unlock, speeds up hold-to-repeat with zero cursor overshoot, and uses the permanent RSA-4096 signing certificate for seamless in-place updates."
 }

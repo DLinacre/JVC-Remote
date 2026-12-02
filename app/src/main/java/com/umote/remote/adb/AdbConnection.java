@@ -26,6 +26,7 @@ public final class AdbConnection implements Closeable {
 
     private static final int CONNECT_TIMEOUT_MS = 8_000;
     private static final int READ_TIMEOUT_MS = 12_000;
+    private static final int FAST_SHELL_TIMEOUT_MS = 1_200;
     private static final int FIRST_PAIRING_TIMEOUT_MS = 120_000;
     private static final int MAX_OUTPUT = 64 * 1024;
 
@@ -188,6 +189,19 @@ public final class AdbConnection implements Closeable {
     }
 
     /**
+     * Pre-opens the persistent interactive {@code shell:} stream right after
+     * {@link #connect()} so the very first button press has zero stream-setup
+     * overhead.
+     */
+    public synchronized void warmShell() throws IOException {
+        LocalNetwork.requirePermission();
+        if (!connected) connect();
+        if (shellRemoteId < 0) {
+            openPersistentShell();
+        }
+    }
+
+    /**
      * Ultra-low-latency command execution over a persistent warm interactive
      * {@code shell:} stream. Avoids forking a new {@code /system/bin/sh} per
      * button press and returns as soon as {@code adbd} acknowledges the write
@@ -205,46 +219,64 @@ public final class AdbConnection implements Closeable {
     private void openPersistentShell() throws IOException {
         shellLocalId = nextLocalId.getAndIncrement();
         shellRemoteId = -1;
-        byte[] service = "shell:\0".getBytes(StandardCharsets.UTF_8);
-        AdbProtocol.write(output, AdbProtocol.A_OPEN, shellLocalId, 0, service);
-        long deadline = System.currentTimeMillis() + 4000;
-        while (System.currentTimeMillis() < deadline) {
-            AdbProtocol.Packet packet = AdbProtocol.read(input);
-            if (packet.command == AdbProtocol.A_OKAY && packet.arg1 == shellLocalId) {
-                shellRemoteId = packet.arg0;
-                writeToPersistentShell("PS1=''; stty -echo >/dev/null 2>&1\n");
-                return;
+        if (socket != null) socket.setSoTimeout(FAST_SHELL_TIMEOUT_MS);
+        try {
+            byte[] service = "shell:\0".getBytes(StandardCharsets.UTF_8);
+            AdbProtocol.write(output, AdbProtocol.A_OPEN, shellLocalId, 0, service);
+            long deadline = System.currentTimeMillis() + FAST_SHELL_TIMEOUT_MS;
+            while (System.currentTimeMillis() < deadline) {
+                AdbProtocol.Packet packet = AdbProtocol.read(input);
+                if (packet.command == AdbProtocol.A_OKAY && packet.arg1 == shellLocalId) {
+                    shellRemoteId = packet.arg0;
+                    writeToPersistentShell("PS1=''; stty -echo >/dev/null 2>&1\n");
+                    return;
+                }
+                if (packet.command == AdbProtocol.A_WRTE) {
+                    AdbProtocol.write(output, AdbProtocol.A_OKAY, packet.arg1, packet.arg0, new byte[0]);
+                } else if (packet.command == AdbProtocol.A_CLSE || packet.command == AdbProtocol.A_FAIL) {
+                    throw new IOException("Fire TV closed persistent shell stream");
+                }
             }
-            if (packet.command == AdbProtocol.A_WRTE) {
-                AdbProtocol.write(output, AdbProtocol.A_OKAY, packet.arg1, packet.arg0, new byte[0]);
-            } else if (packet.command == AdbProtocol.A_CLSE || packet.command == AdbProtocol.A_FAIL) {
-                throw new IOException("Fire TV closed persistent shell stream");
+            throw new IOException("Timed out opening persistent Fire TV shell");
+        } finally {
+            if (socket != null && !socket.isClosed()) {
+                try {
+                    socket.setSoTimeout(READ_TIMEOUT_MS);
+                } catch (IOException ignored) { }
             }
         }
-        throw new IOException("Timed out opening persistent Fire TV shell");
     }
 
     private void writeToPersistentShell(String payload) throws IOException {
-        byte[] bytes = payload.getBytes(StandardCharsets.UTF_8);
-        AdbProtocol.write(output, AdbProtocol.A_WRTE, shellLocalId, shellRemoteId, bytes);
-        long deadline = System.currentTimeMillis() + 3500;
-        while (System.currentTimeMillis() < deadline) {
-            AdbProtocol.Packet packet = AdbProtocol.read(input);
-            if (packet.command == AdbProtocol.A_WRTE) {
-                AdbProtocol.write(output, AdbProtocol.A_OKAY, packet.arg1, packet.arg0, new byte[0]);
-                continue;
+        if (socket != null) socket.setSoTimeout(FAST_SHELL_TIMEOUT_MS);
+        try {
+            byte[] bytes = payload.getBytes(StandardCharsets.UTF_8);
+            AdbProtocol.write(output, AdbProtocol.A_WRTE, shellLocalId, shellRemoteId, bytes);
+            long deadline = System.currentTimeMillis() + FAST_SHELL_TIMEOUT_MS;
+            while (System.currentTimeMillis() < deadline) {
+                AdbProtocol.Packet packet = AdbProtocol.read(input);
+                if (packet.command == AdbProtocol.A_WRTE) {
+                    AdbProtocol.write(output, AdbProtocol.A_OKAY, packet.arg1, packet.arg0, new byte[0]);
+                    continue;
+                }
+                if (packet.command == AdbProtocol.A_OKAY && packet.arg1 == shellLocalId) {
+                    return;
+                }
+                if ((packet.command == AdbProtocol.A_CLSE || packet.command == AdbProtocol.A_FAIL)
+                        && packet.arg1 == shellLocalId) {
+                    shellRemoteId = -1;
+                    throw new IOException("Persistent shell closed");
+                }
             }
-            if (packet.command == AdbProtocol.A_OKAY && packet.arg1 == shellLocalId) {
-                return;
-            }
-            if ((packet.command == AdbProtocol.A_CLSE || packet.command == AdbProtocol.A_FAIL)
-                    && packet.arg1 == shellLocalId) {
-                shellRemoteId = -1;
-                throw new IOException("Persistent shell closed");
+            shellRemoteId = -1;
+            throw new IOException("Timed out waiting for Fire TV shell ACK");
+        } finally {
+            if (socket != null && !socket.isClosed()) {
+                try {
+                    socket.setSoTimeout(READ_TIMEOUT_MS);
+                } catch (IOException ignored) { }
             }
         }
-        shellRemoteId = -1;
-        throw new IOException("Timed out waiting for Fire TV shell ACK");
     }
 
     @Override

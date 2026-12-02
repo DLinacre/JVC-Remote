@@ -105,12 +105,14 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
     private static final int COLOR_BAD = Color.parseColor("#FF5A4E");
     private static final int COLOR_IDLE = Color.parseColor("#5A6675");
 
-    private static final long REPEAT_INITIAL_DELAY_MS = 450L;
-    private static final long REPEAT_INTERVAL_MS = 150L;
+    private static final long REPEAT_INITIAL_DELAY_MS = 300L;
+    private static final long REPEAT_INTERVAL_MS = 95L;
 
     private final ExecutorService worker = Executors.newCachedThreadPool();
     private final ExecutorService keyWorker = Executors.newSingleThreadExecutor();
     private final Map<String, FireTvClient> fireTvPool = new java.util.concurrent.ConcurrentHashMap<>();
+    private final java.util.concurrent.atomic.AtomicInteger repeatGeneration =
+            new java.util.concurrent.atomic.AtomicInteger(0);
     private final Handler ui = new Handler(Looper.getMainLooper());
     private Runnable repeatTick;
     private boolean repeatFired;
@@ -146,6 +148,7 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
     private TextView readyBadge;
     private TextView deviceLine1;
     private TextView deviceLine2;
+    private LinearLayout rowQuickSwitch;
     private TextView statusText;
     private TextView textInputHint;
     private EditText inputIp;
@@ -201,6 +204,7 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
         updateModeButton();
         applyLayoutMode(currentLayoutMode);
         refreshIrKeyAvailability();
+        refreshQuickSwitchBar();
 
         // A relative nudge, not a volume state: U-Mote cannot read TV volume over
         // IR or CEC, so the thumb snaps back to the middle after each gesture.
@@ -239,6 +243,7 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
             // Network access may have been revoked since the last launch.
             if (hasLocalNetworkAccess()) {
                 connectTo(savedHost, prefs.getString(KEY_KIND, null), true);
+                prewarmSavedFireTvs();
             } else {
                 updateIdleHint();
             }
@@ -249,6 +254,15 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
         // Sideload build — silently check for a newer release on every launch.
         checkForUpdates(false);
         ui.postDelayed(this::maybeShowFirstRunSetup, 250);
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        refreshQuickSwitchBar();
+        if (hasLocalNetworkAccess()) {
+            prewarmSavedFireTvs();
+        }
     }
 
     @Override
@@ -281,6 +295,7 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
         readyBadge = findViewById(R.id.readyBadge);
         deviceLine1 = findViewById(R.id.deviceLine1);
         deviceLine2 = findViewById(R.id.deviceLine2);
+        rowQuickSwitch = findViewById(R.id.rowQuickSwitch);
         statusText = findViewById(R.id.statusText);
         textInputHint = findViewById(R.id.textInputHint);
         inputIp = findViewById(R.id.inputIp);
@@ -296,13 +311,19 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
     private void startRepeat(View view, String action) {
         stopRepeat();
         repeatFired = false;
+        final int gen = repeatGeneration.incrementAndGet();
         tapFeedback(view);
         sendAction(action);
         repeatTick = new Runnable() {
             @Override
             public void run() {
+                if (repeatGeneration.get() != gen) return;
                 repeatFired = true;
-                sendAction(action);
+                keyWorker.execute(() -> {
+                    if (repeatGeneration.get() == gen) {
+                        performAction(action, true, false);
+                    }
+                });
                 ui.postDelayed(this, REPEAT_INTERVAL_MS);
             }
         };
@@ -310,6 +331,7 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
     }
 
     private void stopRepeat() {
+        repeatGeneration.incrementAndGet();
         if (repeatTick != null) {
             ui.removeCallbacks(repeatTick);
             repeatTick = null;
@@ -740,16 +762,20 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
     }
 
     private void persistDevice(String host, String kind, String name) {
+        DeviceStore.Entry existing = deviceStore.byHost(host, kind);
+        String resolvedName = (existing != null && existing.name != null && !existing.name.trim().isEmpty())
+                ? existing.name
+                : name;
         SharedPreferences.Editor editor = prefs.edit()
                 .putString(KEY_HOST, host)
                 .putString(KEY_KIND, kind);
-        if (name != null) {
-            editor.putString(KEY_NAME, name);
+        if (resolvedName != null) {
+            editor.putString(KEY_NAME, resolvedName);
         }
         if (MODE_IR.equals(prefs.getString(KEY_MODE, MODE_AUTO))) {
             editor.putString(KEY_MODE, MODE_AUTO);
         }
-        DeviceStore.Entry entry = deviceStore.upsert(host, kind, name, null);
+        DeviceStore.Entry entry = deviceStore.upsert(host, kind, resolvedName, null);
         activeDeviceId = entry.id;
         editor.putString(KEY_ACTIVE_DEVICE, entry.id);
         editor.apply();
@@ -760,15 +786,106 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
             prefs.edit().putString(KEY_MODE, MODE_AUTO).apply();
         }
         updateModeButton();
-        deviceLine1.setText(title);
+        DeviceStore.Entry entry = activeDeviceId != null ? deviceStore.byId(activeDeviceId) : null;
+        String displayTitle = title;
+        if (entry != null) {
+            String base = (entry.name != null && !entry.name.isEmpty()) ? entry.name : title;
+            displayTitle = (entry.room != null && !entry.room.isEmpty())
+                    ? (entry.room + " \u00B7 " + base)
+                    : base;
+        }
+        deviceLine1.setText(displayTitle);
         boolean multipleTvs = deviceStore != null && deviceStore.all().size() > 1;
-        deviceLine2.setText(subtitle + (multipleTvs ? "  \u00B7  ready  \u00B7  tap to switch TV" : "  \u00B7  ready"));
+        deviceLine2.setText(subtitle + (multipleTvs ? "  \u00B7  ready  \u00B7  tap a TV pill below to switch" : "  \u00B7  ready"));
         btnConnect.setText("RECONNECT");
         if (btnScan != null) {
             btnScan.setText("PAIRED");
         }
         updateReadyBadge("READY", COLOR_OK);
         refreshIrKeyAvailability();
+        refreshQuickSwitchBar();
+    }
+
+    /**
+     * Pre-warms all saved Fire TV connections in the background so switching between
+     * Downstairs and Upstairs Fire TVs (or unlocking the phone) has 0ms connect delay.
+     */
+    private void prewarmSavedFireTvs() {
+        if (deviceStore == null || !hasLocalNetworkAccess()) return;
+        List<DeviceStore.Entry> saved = deviceStore.all();
+        for (DeviceStore.Entry e : saved) {
+            if ("firetv".equals(e.kind) && e.host != null && !e.host.isEmpty()) {
+                final String targetHost = e.host;
+                worker.execute(() -> {
+                    FireTvClient client = fireTvPool.get(targetHost);
+                    if (client == null) {
+                        client = new FireTvClient(this, targetHost);
+                        fireTvPool.put(targetHost, client);
+                    }
+                    client.connect();
+                });
+            }
+        }
+    }
+
+    /**
+     * Renders one-tap TV switcher pills inside the Hero Card when 2+ TVs are saved,
+     * allowing instant switching between Downstairs and Upstairs TVs without opening a dialog.
+     */
+    private void refreshQuickSwitchBar() {
+        if (rowQuickSwitch == null || deviceStore == null) return;
+        final List<DeviceStore.Entry> entries = deviceStore.all();
+        if (entries.size() < 2) {
+            rowQuickSwitch.setVisibility(View.GONE);
+            rowQuickSwitch.removeAllViews();
+            return;
+        }
+        rowQuickSwitch.removeAllViews();
+        rowQuickSwitch.setVisibility(View.VISIBLE);
+        final float dp = getResources().getDisplayMetrics().density;
+        int limit = Math.min(entries.size(), 3);
+        for (int i = 0; i < limit; i++) {
+            final DeviceStore.Entry e = entries.get(i);
+            boolean isActive = (activeDeviceId != null && activeDeviceId.equals(e.id))
+                    || (connectedHost != null && connectedHost.equals(e.host));
+            Button pill = new Button(this);
+            pill.setAllCaps(false);
+            pill.setSingleLine(true);
+            pill.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            String label = (e.room != null && !e.room.isEmpty())
+                    ? e.room + " \u00B7 " + e.title()
+                    : e.title();
+            pill.setText((isActive ? "\u25CF " : "\u25CB ") + label);
+            pill.setTextSize(10.5f);
+            pill.setTypeface(null, android.graphics.Typeface.BOLD);
+            pill.setTextColor(isActive ? COLOR_OK : 0xFF9AA6B5);
+            pill.setBackgroundResource(isActive ? R.drawable.bg_pill_ready : R.drawable.btn_dpad);
+            pill.setMinHeight(0);
+            pill.setMinWidth(0);
+            pill.setPadding((int) (10 * dp), 0, (int) (10 * dp), 0);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                    0, (int) (30 * dp), 1f);
+            if (i > 0) {
+                lp.leftMargin = (int) (6 * dp);
+            }
+            pill.setLayoutParams(lp);
+            pill.setOnClickListener(v -> {
+                tapFeedback(v);
+                activeDeviceId = e.id;
+                inputIp.setText(e.host);
+                prefs.edit().putString(KEY_ACTIVE_DEVICE, e.id).apply();
+                if (e.irProfileId != null) {
+                    prefs.edit().putString(KEY_IR_PROFILE_ID, e.irProfileId).apply();
+                }
+                refreshQuickSwitchBar();
+                withLocalNetworkAccess(() -> connectTo(e.host, e.kind, false));
+            });
+            pill.setOnLongClickListener(v -> {
+                showDevices();
+                return true;
+            });
+            rowQuickSwitch.addView(pill);
+        }
     }
 
     private void updateReadyBadge(String text, int textColor) {
@@ -1335,6 +1452,7 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
                 .setItems(actions, (d, which) -> {
                     if (which == 0) {
                         deviceStore.toggleFavourite(entry.id);
+                        refreshQuickSwitchBar();
                         parent.dismiss();
                         showDevices();
                         return;
@@ -1344,7 +1462,7 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
                         EditText input = new EditText(this);
                         input.setSingleLine(true);
                         input.setText(isRename ? entry.name : entry.room);
-                        input.setHint(isRename ? "e.g. Living room TV" : "e.g. Lounge");
+                        input.setHint(isRename ? "e.g. Downstairs Fire TV Cube" : "e.g. Downstairs");
                         new AlertDialog.Builder(this)
                                 .setTitle(isRename ? "Rename TV" : "Room")
                                 .setView(input)
@@ -1352,6 +1470,16 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
                                     String value = input.getText().toString().trim();
                                     if (isRename) deviceStore.rename(entry.id, value);
                                     else deviceStore.setRoom(entry.id, value);
+                                    if (entry.id.equals(activeDeviceId)) {
+                                        DeviceStore.Entry updated = deviceStore.byId(entry.id);
+                                        if (updated != null) {
+                                            String display = (updated.room != null && !updated.room.isEmpty())
+                                                    ? updated.room + " \u00B7 " + updated.title()
+                                                    : updated.title();
+                                            deviceLine1.setText(display);
+                                        }
+                                    }
+                                    refreshQuickSwitchBar();
                                     parent.dismiss();
                                     showDevices();
                                 })
@@ -1374,6 +1502,7 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
                                 if (entry.id.equals(activeDeviceId)) {
                                     forgetTapped();
                                 }
+                                refreshQuickSwitchBar();
                                 parent.dismiss();
                                 showDevices();
                             })

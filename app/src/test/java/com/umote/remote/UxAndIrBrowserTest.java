@@ -162,6 +162,16 @@ public class UxAndIrBrowserTest {
         VoiceInputHelper.VoiceResolution typed = VoiceInputHelper.resolve("Type Stranger Things");
         assertEquals(VoiceInputHelper.IntentKind.TEXT_ENTRY, typed.kind);
         assertEquals("Stranger Things", typed.actionOrText);
+
+        VoiceInputHelper.VoiceResolution stremio = VoiceInputHelper.resolve("Open Stremio");
+        assertEquals(VoiceInputHelper.IntentKind.REMOTE_ACTION, stremio.kind);
+        assertEquals("stremio", stremio.actionOrText);
+        assertFalse(stremio.requiresConfirmation);
+
+        VoiceInputHelper.VoiceResolution smarttube = VoiceInputHelper.resolve("Launch SmartTube");
+        assertEquals(VoiceInputHelper.IntentKind.REMOTE_ACTION, smarttube.kind);
+        assertEquals("smarttube", smarttube.actionOrText);
+        assertFalse(smarttube.requiresConfirmation);
     }
 
     @Test
