@@ -110,7 +110,9 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
 
     private final ExecutorService worker = Executors.newCachedThreadPool();
     private final ExecutorService keyWorker = Executors.newSingleThreadExecutor();
+    private final ExecutorService irWorker = Executors.newSingleThreadExecutor();
     private final Map<String, FireTvClient> fireTvPool = new java.util.concurrent.ConcurrentHashMap<>();
+    private final Map<String, int[]> irPatternCache = new java.util.concurrent.ConcurrentHashMap<>();
     private final java.util.concurrent.atomic.AtomicInteger repeatGeneration =
             new java.util.concurrent.atomic.AtomicInteger(0);
     private final Handler ui = new Handler(Looper.getMainLooper());
@@ -138,7 +140,9 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
     private volatile String connectedKind = null;   // null | "vestel" | "atv" | "roku" | "firetv" | "samsung" | "lg" | "sony"
     private static final int REQUEST_LOCAL_NETWORK = 407;
     private static final int REQUEST_VOICE_RECOGNITION = 408;
+    static final int REQUEST_INSTALL_UNKNOWN_APPS = 409;
     private Runnable pendingNetworkAction;
+    private String pendingUpdateUrl;
     private volatile String connectedHost = null;
     private String pendingPairingHost = null;
     private AlertDialog pairingDialog;
@@ -251,6 +255,9 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
             updateIdleHint();
         }
 
+        // Clean any staged update APK from private cache after a previous update.
+        InAppUpdater.cleanOldStagingFiles(this);
+
         // Sideload build — silently check for a newer release on every launch.
         checkForUpdates(false);
         ui.postDelayed(this::maybeShowFirstRunSetup, 250);
@@ -283,6 +290,7 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
         }
         fireTvPool.clear();
         keyWorker.shutdownNow();
+        irWorker.shutdownNow();
         worker.shutdownNow();
         super.onDestroy();
     }
@@ -338,6 +346,19 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
         }
     }
 
+    /**
+     * Core navigation, media, volume, and digit buttons trigger immediately on
+     * finger-down ({@code ACTION_DOWN}) just like a physical TV remote dome switch,
+     * eliminating ~80-140ms of ScrollView tap-timeout and finger-lift delay.
+     */
+    private static boolean isInstantDownAction(String action) {
+        if (action == null) return false;
+        if ("power".equals(action) || "source".equals(action) || "record".equals(action)) {
+            return false;
+        }
+        return !RemoteActions.isAppShortcut(action);
+    }
+
     private void wireRemoteButtons() {
         View.OnClickListener listener = v -> {
             if (suppressNextClick) {
@@ -359,6 +380,9 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
                 button.setOnTouchListener((v, event) -> {
                     int ev = event.getActionMasked();
                     if (ev == MotionEvent.ACTION_DOWN) {
+                        if (v.getParent() != null) {
+                            v.getParent().requestDisallowInterceptTouchEvent(true);
+                        }
                         v.setPressed(true);
                         startRepeat(v, action);
                         return true;
@@ -376,6 +400,35 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
                     if (ev == MotionEvent.ACTION_CANCEL) {
                         v.setPressed(false);
                         stopRepeat();
+                        return true;
+                    }
+                    return false;
+                });
+            } else if (isInstantDownAction(action)) {
+                button.setOnTouchListener((v, event) -> {
+                    int ev = event.getActionMasked();
+                    if (ev == MotionEvent.ACTION_DOWN) {
+                        if ("ok".equals(action) || "back".equals(action)
+                                || "home".equals(action) || "menu".equals(action)
+                                || "exit".equals(action) || "mute".equals(action)
+                                || "play_pause".equals(action) || "epg".equals(action)) {
+                            if (v.getParent() != null) {
+                                v.getParent().requestDisallowInterceptTouchEvent(true);
+                            }
+                        }
+                        v.setPressed(true);
+                        tapFeedback(v);
+                        sendAction(action);
+                        return true;
+                    }
+                    if (ev == MotionEvent.ACTION_UP) {
+                        v.setPressed(false);
+                        suppressNextClick = true;
+                        v.performClick();
+                        return true;
+                    }
+                    if (ev == MotionEvent.ACTION_CANCEL) {
+                        v.setPressed(false);
                         return true;
                     }
                     return false;
@@ -1022,13 +1075,13 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
         } else if (useWifi && "firetv".equals(connectedKind) && fireTvClient != null) {
             result = fireTvClient.sendKey(action) ? SendResult.OK : SendResult.FAIL;
             // In AUTO mode, if an IR TV profile (such as Samsung UE40J5) is also configured
-            // on a phone with an IR blaster, transmit the IR volume/mute/power pulse alongside
-            // the Fire TV Wi-Fi command so external TV speakers always respond.
+            // on a phone with an IR blaster, transmit the IR volume/mute/power pulse in parallel
+            // on irWorker so Wi-Fi ADB and IR fire simultaneously with zero blocking.
             if (!forceIr && MODE_AUTO.equals(mode) && hasIrProfile
                     && ("vol_up".equals(action) || "vol_down".equals(action)
                         || "mute".equals(action) || "power".equals(action))
                     && currentIrProfile().supports(action)) {
-                sendIr(action);
+                irWorker.execute(() -> sendIr(action));
             }
         } else if (useWifi && "samsung".equals(connectedKind) && samsungClient != null) {
             if (!samsungClient.supportsAction(action)) {
@@ -1170,12 +1223,16 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
         if (!profile.supports(action)) {
             return SendResult.UNSUPPORTED; // profile has no mapping — never invent a code
         }
-        int[] pattern;
-        try {
-            // Uses the per-key custom code captured for this action, not a guessed address.
-            pattern = IrProtocols.encode(profile, action);
-        } catch (IllegalArgumentException e) {
-            return SendResult.FAIL;
+        String cacheKey = profile.id + ":" + action;
+        int[] pattern = irPatternCache.get(cacheKey);
+        if (pattern == null) {
+            try {
+                // Uses the per-key custom code captured for this action, not a guessed address.
+                pattern = IrProtocols.encode(profile, action);
+                irPatternCache.put(cacheKey, pattern);
+            } catch (IllegalArgumentException e) {
+                return SendResult.FAIL;
+            }
         }
         return irTx.send(IrProtocols.carrierFor(profile, action), pattern) == IrResult.OK
                 ? SendResult.OK : SendResult.FAIL;
@@ -1291,6 +1348,14 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
             sub.setGravity(android.view.Gravity.CENTER);
             box.addView(sub);
 
+            final LinearLayout liveFoundBox = new LinearLayout(this);
+            liveFoundBox.setOrientation(LinearLayout.VERTICAL);
+            LinearLayout.LayoutParams lfp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            lfp.topMargin = (int) (12 * dp);
+            liveFoundBox.setLayoutParams(lfp);
+            box.addView(liveFoundBox);
+
             final AlertDialog progressDialog = new AlertDialog.Builder(this)
                     .setView(box)
                     .setCancelable(true)
@@ -1298,12 +1363,47 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
             styleDarkDialog(progressDialog);
             progressDialog.show();
 
-            new DiscoveryManager(this).discover(devices -> ui.post(() -> {
-                if (progressDialog.isShowing()) {
-                    progressDialog.dismiss();
-                }
-                showDevicePicker(devices);
-            }));
+            final boolean[] pickedEarly = {false};
+            new DiscoveryManager(this).discoverProgressive(
+                    partial -> {
+                        if (pickedEarly[0] || !progressDialog.isShowing() || partial == null || partial.isEmpty()) {
+                            return;
+                        }
+                        title.setText("Found " + partial.size() + (partial.size() == 1 ? " TV — tap to connect!" : " TVs — tap to connect!"));
+                        liveFoundBox.removeAllViews();
+                        for (final DiscoveryManager.Device d : partial) {
+                            Button btn = new Button(this);
+                            btn.setAllCaps(false);
+                            btn.setBackgroundResource(R.drawable.bg_pill_ready);
+                            btn.setTextColor(COLOR_OK);
+                            btn.setTextSize(12.5f);
+                            btn.setTypeface(null, android.graphics.Typeface.BOLD);
+                            btn.setText("\u2713 " + d.displayName() + " (" + d.host + ")");
+                            btn.setPadding((int) (12 * dp), (int) (8 * dp), (int) (12 * dp), (int) (8 * dp));
+                            LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(
+                                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+                            bp.bottomMargin = (int) (6 * dp);
+                            btn.setLayoutParams(bp);
+                            btn.setOnClickListener(v -> {
+                                pickedEarly[0] = true;
+                                progressDialog.dismiss();
+                                String kind = "androidtv".equals(d.kind) ? "atv" : d.kind;
+                                if (d.name != null) prefs.edit().putString(KEY_NAME, d.name).apply();
+                                if (d.mac != null) prefs.edit().putString(KEY_MAC, d.mac).apply();
+                                prefs.edit().putString(KEY_KIND, kind).apply();
+                                if (inputIp != null) inputIp.setText(d.host);
+                                connectTo(d.host, kind, false);
+                            });
+                            liveFoundBox.addView(btn);
+                        }
+                    },
+                    devices -> {
+                        if (pickedEarly[0]) return;
+                        if (progressDialog.isShowing()) {
+                            progressDialog.dismiss();
+                        }
+                        showDevicePicker(devices);
+                    });
         });
     }
 
@@ -2327,6 +2427,12 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == REQUEST_INSTALL_UNKNOWN_APPS) {
+            if (getPackageManager().canRequestPackageInstalls()) {
+                InAppUpdater.launchSystemPackageInstaller(this, pendingUpdateUrl);
+            }
+            return;
+        }
         if (requestCode != REQUEST_VOICE_RECOGNITION || resultCode != RESULT_OK || data == null) {
             return;
         }
@@ -2653,6 +2759,72 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
             Toast.makeText(this, "Tap FIND TV, REMOTES, or the top card anytime to set up your TV",
                     Toast.LENGTH_SHORT).show();
         });
+
+        final LinearLayout discoveredBox = content.findViewById(R.id.welcomeDiscoveredContainer);
+        if (discoveredBox != null && hasLocalNetworkAccess()) {
+            DiscoveryManager.Callback renderFound = found -> {
+                if (isFinishing() || !dialog.isShowing() || found == null || found.isEmpty()) {
+                    return;
+                }
+                discoveredBox.removeAllViews();
+                discoveredBox.setVisibility(View.VISIBLE);
+                for (final DiscoveryManager.Device d : found) {
+                    Button connectBtn = new Button(this);
+                    connectBtn.setAllCaps(false);
+                    connectBtn.setBackgroundResource(R.drawable.bg_pill_ready);
+                    connectBtn.setTextColor(COLOR_OK);
+                    connectBtn.setTextSize(12f);
+                    connectBtn.setTypeface(null, android.graphics.Typeface.BOLD);
+                    connectBtn.setText("\u2713 Connect: " + d.displayName() + " (" + d.host + ")");
+                    connectBtn.setPadding((int) (12 * dp), (int) (8 * dp), (int) (12 * dp), (int) (8 * dp));
+                    LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(
+                            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+                    blp.bottomMargin = (int) (6 * dp);
+                    connectBtn.setLayoutParams(blp);
+                    connectBtn.setOnClickListener(v -> {
+                        markFirstRunDone();
+                        dialog.dismiss();
+                        String kind = "androidtv".equals(d.kind) ? "atv" : d.kind;
+                        if (d.name != null) prefs.edit().putString(KEY_NAME, d.name).apply();
+                        if (d.mac != null) prefs.edit().putString(KEY_MAC, d.mac).apply();
+                        prefs.edit().putString(KEY_KIND, kind).apply();
+                        if (inputIp != null) inputIp.setText(d.host);
+                        withLocalNetworkAccess(() -> connectTo(d.host, kind, false));
+                    });
+                    discoveredBox.addView(connectBtn);
+                }
+                if (found.size() >= 2) {
+                    Button saveAllBtn = new Button(this);
+                    saveAllBtn.setAllCaps(false);
+                    saveAllBtn.setBackgroundResource(R.drawable.bg_pill_blue);
+                    saveAllBtn.setTextColor(0xFF79B8FF);
+                    saveAllBtn.setTextSize(11.5f);
+                    saveAllBtn.setTypeface(null, android.graphics.Typeface.BOLD);
+                    saveAllBtn.setText("\u2728 Save All " + found.size() + " TVs to Quick Switcher Bar");
+                    saveAllBtn.setPadding((int) (12 * dp), (int) (8 * dp), (int) (12 * dp), (int) (8 * dp));
+                    LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(
+                            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+                    saveAllBtn.setLayoutParams(slp);
+                    saveAllBtn.setOnClickListener(v -> {
+                        markFirstRunDone();
+                        dialog.dismiss();
+                        for (DiscoveryManager.Device d : found) {
+                            String kind = "androidtv".equals(d.kind) ? "atv" : d.kind;
+                            deviceStore.upsert(d.host, kind, d.displayName(), d.brand);
+                        }
+                        DiscoveryManager.Device primary = found.get(0);
+                        String primaryKind = "androidtv".equals(primary.kind) ? "atv" : primary.kind;
+                        if (inputIp != null) inputIp.setText(primary.host);
+                        refreshQuickSwitchBar();
+                        prewarmSavedFireTvs();
+                        withLocalNetworkAccess(() -> connectTo(primary.host, primaryKind, false));
+                    });
+                    discoveredBox.addView(saveAllBtn);
+                }
+            };
+            new DiscoveryManager(this).discoverProgressive(renderFound, renderFound);
+        }
+
         styleDarkDialog(dialog);
         dialog.show();
     }
@@ -3122,6 +3294,36 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
             layout.addView(tipCard);
         }
 
+        final AlertDialog dialog = new AlertDialog.Builder(this)
+                .setView(layout)
+                .create();
+
+        if (!sortedProfiles.isEmpty()) {
+            final IrProfile topRecommended = sortedProfiles.get(0);
+            Button oneTapUseBtn = new Button(this);
+            oneTapUseBtn.setAllCaps(false);
+            oneTapUseBtn.setBackgroundResource(R.drawable.btn_accent);
+            oneTapUseBtn.setTextColor(0xFFFFFFFF);
+            oneTapUseBtn.setTextSize(12.5f);
+            oneTapUseBtn.setTypeface(null, android.graphics.Typeface.BOLD);
+            oneTapUseBtn.setText("\u2713 Use Recommended " + brand + " Remote Now (1-Tap)");
+            LinearLayout.LayoutParams oneLp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, (int) (42 * dp));
+            oneLp.bottomMargin = (int) (8 * dp);
+            oneTapUseBtn.setLayoutParams(oneLp);
+            oneTapUseBtn.setOnClickListener(v -> {
+                dialog.dismiss();
+                saveIrProfile(topRecommended.id);
+                updateIdleHint();
+                Toast.makeText(this, "\u2713 Activated " + IrBrowserFilter.displayTitle(topRecommended),
+                        Toast.LENGTH_SHORT).show();
+                if (irAvailable() && topRecommended.supports("vol_up")) {
+                    irWorker.execute(() -> sendIrFor(topRecommended, "vol_up"));
+                }
+            });
+            layout.addView(oneTapUseBtn);
+        }
+
         final EditText brandSearch = new EditText(this);
         brandSearch.setHint("\uD83D\uDD0D  Filter " + brand + " models (e.g. UE40J5, BN59, QLED)…");
         brandSearch.setHintTextColor(0xFF9AA6B5);
@@ -3147,7 +3349,7 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
         final TwoLineAdapter adapter = new TwoLineAdapter(titles, subtitles);
         list.setAdapter(adapter);
         layout.addView(list, new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, (int) (360 * dp)));
+                LinearLayout.LayoutParams.MATCH_PARENT, (int) (320 * dp)));
 
         final Runnable refillBrand = () -> {
             String q = brandSearch.getText().toString().trim().toLowerCase(Locale.ROOT);
@@ -3189,10 +3391,6 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
             @Override public void onTextChanged(CharSequence s, int a, int b, int c) { refillBrand.run(); }
             @Override public void afterTextChanged(android.text.Editable s) { }
         });
-
-        final AlertDialog dialog = new AlertDialog.Builder(this)
-                .setView(layout)
-                .create();
         backBtn.setOnClickListener(v -> {
             dialog.dismiss();
             showRemotePicker();
@@ -3856,23 +4054,19 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
     }
 
     private void showUpdateDialog(UpdateChecker.Info info) {
-        String name = info.versionName == null || info.versionName.isEmpty()
+        final String name = info.versionName == null || info.versionName.isEmpty()
                 ? String.valueOf(info.versionCode) : info.versionName;
         String notes = info.notes == null || info.notes.isEmpty() ? "" : info.notes + "\n\n";
         new AlertDialog.Builder(this)
                 .setTitle("Update available — v" + name)
                 .setMessage("You're on v" + BuildConfig.VERSION_NAME + ".\n\n" + notes
-                        + "Tap Update to download the new APK — it installs over the current app "
-                        + "and keeps your pairing.")
-                .setPositiveButton("Update", (d, w) -> {
+                        + "Tap Update Now to download and install directly from U-Mote's private cache — "
+                        + "it updates in-place, keeps all your saved TVs & pairings, and leaves zero APK files in your Downloads folder.")
+                .setPositiveButton("Update Now", (d, w) -> {
                     prefs.edit().putInt(KEY_UPDATE_DISMISSED, info.versionCode).apply();
                     String url = info.downloadUrl != null ? info.downloadUrl : UpdateChecker.APK_FALLBACK_URL;
-                    try {
-                        startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
-                    } catch (Exception e) {
-                        Toast.makeText(this, "Open https://u-mote.vercel.app in your browser",
-                                Toast.LENGTH_LONG).show();
-                    }
+                    pendingUpdateUrl = url;
+                    InAppUpdater.downloadAndInstall(this, url, name);
                 })
                 .setNegativeButton("Later", (d, w) ->
                         prefs.edit().putInt(KEY_UPDATE_DISMISSED, info.versionCode).apply())
