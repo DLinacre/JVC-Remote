@@ -6,7 +6,6 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
-import android.graphics.Color;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -110,10 +109,10 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
         this.actionDispatchListener = listener;
     }
 
-    private static final int COLOR_OK = Color.parseColor("#35D07F");
-    private static final int COLOR_BUSY = Color.parseColor("#F5C518");
-    private static final int COLOR_BAD = Color.parseColor("#FF5A4E");
-    private static final int COLOR_IDLE = Color.parseColor("#5A6675");
+    private static final int COLOR_OK = 0xFF35D07F;
+    private static final int COLOR_BUSY = 0xFFF5C518;
+    private static final int COLOR_BAD = 0xFFFF5A4E;
+    private static final int COLOR_IDLE = 0xFF5A6675;
 
     private static final long REPEAT_INITIAL_DELAY_MS = 300L;
     private static final long REPEAT_INTERVAL_MS = 95L;
