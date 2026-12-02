@@ -125,6 +125,21 @@ public final class IrBrowserFilter {
         if ("jvc_16bit_0x03".equals(id)) {
             return "\u2605 " + p.label;
         }
+        if ("jvc_rc5_4k".equals(id)) {
+            return "\u2605 " + p.label + " (Smart TV / Freeview)";
+        }
+        if ("jvc_samsung32_49hw97u".equals(id)) {
+            return "\u2605 " + p.label;
+        }
+        if ("bush-bush-tv-dled32287hdcntdfvp-018".equals(id)) {
+            return "\u2605 UK Smart TV & Freeview Play (JVC / Bush / Vestel \u00B7 47 keys RC5)";
+        }
+        if ("toshiba-toshiba-firetv-v2-367".equals(id)) {
+            return "\u2605 Fire TV Edition (JVC / Toshiba \u00B7 NECext 0x7D02)";
+        }
+        if ("bush-bush-tv-vl32hdled-019".equals(id)) {
+            return "\u2605 UK LED TV (JVC / Bush / Vestel \u00B7 47 keys NEC 0x08)";
+        }
         if (isRecommendedUniversal(p)) {
             return "\u2605 " + p.label;
         }
@@ -145,7 +160,9 @@ public final class IrBrowserFilter {
         }
         if (p.id.startsWith("jvc") || p.id.startsWith("vestel-") || p.id.startsWith("bush-")
                 || p.id.startsWith("hitachi-") || p.id.startsWith("toshiba-")) {
-            return "smart-tv fire-edition roku-tv freeview";
+            return "jvc vestel bush toshiba hitachi smart-tv fire-edition fire-tv firetv roku-tv freeview "
+                    + "lt-32 lt-40 lt-43 lt-49 lt-50 lt-55 lt-65 lt-32cf lt-40cf lt-43cf lt-50cf lt-55cf lt-65cf "
+                    + "lt-32ca lt-43ca lt-50ca lt-55ca rmt-jr01 rm-c";
         }
         return "";
     }
@@ -157,7 +174,11 @@ public final class IrBrowserFilter {
                 || "samsung-samsung-bn59-01199f-243".equals(p.id)
                 || "samsung-samsung-aa59-00741a-229".equals(p.id)
                 || "samsung-samsung-214".equals(p.id)
-                || "jvc_16bit_0x03".equals(p.id);
+                || "jvc_16bit_0x03".equals(p.id)
+                || "jvc_rc5_4k".equals(p.id)
+                || "jvc_samsung32_49hw97u".equals(p.id)
+                || "bush-bush-tv-dled32287hdcntdfvp-018".equals(p.id)
+                || "toshiba-toshiba-firetv-v2-367".equals(p.id);
     }
 
     public static boolean isRecommendedUniversal(IrProfile p) {

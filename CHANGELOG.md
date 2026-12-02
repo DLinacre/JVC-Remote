@@ -1,5 +1,40 @@
 # Changelog
 
+## 2.5.4 — version code 23
+
+### Fixed & Improved
+
+- **Multi-TV Shared-House Discovery & Non-Blocking SSDP/mDNS Pipeline (`VestelClient`,
+  `DiscoveryManager`, `RokuClient`).**
+  - Decoupled SSDP UDP M-SEARCH packet reception from HTTP UPnP/DIAL XML probing
+    using a parallel 8-thread probe pool so a slow router or printer never stalls
+    the UDP receive buffer when multiple TVs reply on the same Wi-Fi.
+  - Added a sequential `NsdManager.resolveService` queue with automatic retry on
+    `FAILURE_ALREADY_ACTIVE` so concurrent mDNS advertisements (`_androidtvremote2._tcp.`,
+    `_googlecast._tcp.`, `_airplay._tcp.`) in multi-TV households all resolve cleanly.
+  - Prioritised `/proc/net/arp` neighbour IPs at the start of the `/24` subnet sweep
+    and expanded verification for ports `8009`, `56789`–`56792`, `12345`, `6467`, and `1986`.
+- **Full JVC TV Family Identification & Control (`VestelClient`, `FireTvClient`,
+  `RokuClient`, `DiscoveryManager`, `MainActivity`).**
+  - Detects and clearly labels all four JVC TV platforms: **JVC Fire TV Edition**
+    (`LT-..CF..`, `AFTT`/`AFTJMST12`), **JVC Smart TV (SmartCenter)** (`LT-..C..`,
+    Vestel `MB130`/`MB211`/`MB180`), **JVC Android TV / Google TV** (`LT-..CA..`,
+    `LT-..VA..`), and **JVC Roku TV** (`LT-..CR..`, `RokuClient.vendorName`).
+  - Added `DiscoveryManager.mergeDevice` so rich SSDP/DIAL brand and model metadata
+    automatically upgrades generic port-scan entries on the same IP.
+  - Added JVC/Vestel SmartCenter port `12345` (`/apps/SmartCenter`, `/apps/vr/remote`)
+    and legacy TCP port `1986` support alongside ports `56789`–`56792`.
+  - Preserved JVC friendly names in `FireTvClient` (`setNameHint`) and added guided
+    JVC Fire TV Edition Developer Options instructions (`Settings → Device & Software → About`)
+    plus a 1-tap Infrared fallback when ADB port `5555` is closed.
+- **Multi-TV Room Identification & Cross-Listed JVC IR Maps (`MainActivity`, `IrBrowserFilter`).**
+  - Added a **TEST VOL + (IDENTIFY)** button on each discovered TV card in **Find my TV**
+    so users in a shared house can nudge Volume + on any candidate TV before connecting.
+  - Cross-listed JVC/Vestel Freeview Play RC5 (`bush-bush-tv-dled32287hdcntdfvp-018`),
+    JVC Fire TV Edition NECext (`toshiba-toshiba-firetv-v2-367`), and JVC UK LED NEC
+    (`bush-bush-tv-vl32hdled-019`) directly under the **JVC** brand picker alongside the
+    5 curated JVC maps.
+
 ## 2.3.4 — version code 15
 
 ### Fixed & Improved

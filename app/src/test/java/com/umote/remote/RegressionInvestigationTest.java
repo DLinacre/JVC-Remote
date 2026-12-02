@@ -9,6 +9,7 @@ import org.junit.Before;
 import org.junit.Test;
 
 import java.io.File;
+import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.InetAddress;
@@ -20,7 +21,9 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -391,6 +394,121 @@ public class RegressionInvestigationTest {
         assertEquals("Both genuine Fire TVs (.64 and .127) must be retained", 2, filtered.size());
         assertEquals("192.168.1.64", filtered.get(0).host);
         assertEquals("192.168.1.127", filtered.get(1).host);
+    }
+
+    @Test
+    public void jvcSmartTvAndJvcFireTvEditionAreDiscoveredAndClearlyIdentifiedInMultiTvHouse() throws Exception {
+        try (ServerSocket server = new ServerSocket(0)) {
+            final int port = server.getLocalPort();
+            Thread fakeJvcServer = new Thread(() -> {
+                try {
+                    // 1. JVC Fire TV Edition (e.g. UK Currys LT-43CF890) with ADB port 5555 not yet enabled
+                    try (Socket s1 = server.accept()) {
+                        readHttpHeaders(s1.getInputStream());
+                        String xml = "<root><device>"
+                                + "<friendlyName>Cousin TV</friendlyName>"
+                                + "<manufacturer>JVC</manufacturer>"
+                                + "<modelName>LT-43CF890</modelName>"
+                                + "</device></root>";
+                        writeSimpleHttp(s1.getOutputStream(), 200, "application/xml", xml, null);
+                    }
+                    // 2. JVC SmartCenter / Freeview Play TV whose Virtual Remote port is currently closed
+                    try (Socket s2 = server.accept()) {
+                        readHttpHeaders(s2.getInputStream());
+                        String xml = "<root><device>"
+                                + "<friendlyName>Smart TV</friendlyName>"
+                                + "<manufacturer>JVC</manufacturer>"
+                                + "<modelName>LT-43C890</modelName>"
+                                + "</device></root>";
+                        writeSimpleHttp(s2.getOutputStream(), 200, "application/xml", xml, null);
+                    }
+                    // 3. Vestel-manufactured JVC Fire TV answering with Application-URL on port 8009
+                    try (Socket s3 = server.accept()) {
+                        readHttpHeaders(s3.getInputStream());
+                        String xml = "<root><device>"
+                                + "<friendlyName>JVC TV</friendlyName>"
+                                + "<manufacturer>Vestel</manufacturer>"
+                                + "<modelName>MB211</modelName>"
+                                + "</device></root>";
+                        writeSimpleHttp(s3.getOutputStream(), 200, "application/xml", xml,
+                                "http://127.0.0.1:8009/apps/");
+                    }
+                } catch (Throwable ignored) { }
+            }, "fake-jvc-dial");
+            fakeJvcServer.start();
+
+            VestelClient.DiscoveryResult jvcFire = VestelClient.probeDescription(
+                    "127.0.0.1", "http://127.0.0.1:" + port + "/dd.xml", "AA:BB:CC:11:22:33");
+            assertNotNull("JVC Fire TV Edition must not be dropped when SmartCenter ports are closed", jvcFire);
+            assertEquals("firetv", jvcFire.kind);
+            assertEquals("JVC", jvcFire.brand);
+            assertEquals("LT-43CF890", jvcFire.model);
+            assertTrue("JVC Fire TV display name must mention JVC: " + jvcFire.name,
+                    jvcFire.name.contains("JVC"));
+
+            VestelClient.DiscoveryResult jvcVestel = VestelClient.probeDescription(
+                    "127.0.0.1", "http://127.0.0.1:" + port + "/dd.xml", "AA:BB:CC:44:55:66");
+            assertNotNull("JVC SmartCenter TV must be retained even before Virtual Remote port is opened", jvcVestel);
+            assertEquals("vestel", jvcVestel.kind);
+            assertEquals("JVC", jvcVestel.brand);
+            assertEquals("LT-43C890", jvcVestel.model);
+            assertTrue("JVC Smart TV display name must mention JVC: " + jvcVestel.name,
+                    jvcVestel.name.contains("JVC"));
+
+            VestelClient.DiscoveryResult vestel8009 = VestelClient.probeDescription(
+                    "127.0.0.1", "http://127.0.0.1:" + port + "/dd.xml", null);
+            assertNotNull("JVC/Vestel TV serving DIAL on port 8009 must be classified as firetv", vestel8009);
+            assertEquals("firetv", vestel8009.kind);
+            assertEquals("JVC", vestel8009.brand);
+
+            fakeJvcServer.join(3000);
+        }
+
+        // Verify DiscoveryManager.mergeDevice upgrades generic port-scan entries with JVC brand/model
+        Map<String, DiscoveryManager.Device> map = new LinkedHashMap<>();
+        DiscoveryManager.mergeDevice(map, new DiscoveryManager.Device(
+                "192.168.1.88", "Amazon / JVC / Toshiba Fire TV", "firetv",
+                null, "Amazon", null,
+                "Wi-Fi remote (Fire TV ADB Ready \u2713)", "Approve ADB",
+                "Subnet probe matched ADB port 5555", null));
+        DiscoveryManager.mergeDevice(map, new DiscoveryManager.Device(
+                "192.168.1.88", "JVC Fire TV (Cousin TV)", "firetv",
+                "AA:BB:CC:11:22:33", "JVC", "LT-43CF890",
+                "Wi-Fi remote (Fire TV network ADB)", "Enable ADB",
+                "DIAL description identifies a Fire TV", null));
+
+        DiscoveryManager.Device merged = map.get("192.168.1.88");
+        assertNotNull(merged);
+        assertEquals("JVC", merged.brand);
+        assertEquals("LT-43CF890", merged.model);
+        assertEquals("AA:BB:CC:11:22:33", merged.mac);
+        assertTrue(merged.displayName().contains("JVC"));
+        assertTrue(merged.displayName().contains("LT-43CF890"));
+        assertEquals("JVC Fire TV Edition", merged.kindLabel());
+    }
+
+    private static void readHttpHeaders(InputStream in) throws IOException {
+        int state = 0;
+        int b;
+        while ((b = in.read()) >= 0) {
+            if ((state == 0 || state == 2) && b == '\r') state++;
+            else if ((state == 1 || state == 3) && b == '\n') state++;
+            else state = 0;
+            if (state == 4) break;
+        }
+    }
+
+    private static void writeSimpleHttp(
+            OutputStream out, int code, String contentType, String body, String appUrl) throws IOException {
+        byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
+        String head = "HTTP/1.1 " + code + " OK\r\n"
+                + "Content-Type: " + contentType + "\r\n"
+                + (appUrl != null ? "Application-URL: " + appUrl + "\r\n" : "")
+                + "Content-Length: " + bytes.length + "\r\n"
+                + "Connection: close\r\n\r\n";
+        out.write(head.getBytes(StandardCharsets.ISO_8859_1));
+        out.write(bytes);
+        out.flush();
     }
 
     private static File findRepoFile(String relativePath) {
