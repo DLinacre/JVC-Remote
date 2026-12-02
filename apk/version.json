@@ -1,7 +1,7 @@
 {
-  "version_code": 22,
-  "version_name": "2.5.3",
-  "download_url": "https://github.com/DLinacre/u-mote/releases/download/v2.5.3/U-Mote.apk",
-  "apk_url": "https://github.com/DLinacre/u-mote/releases/download/v2.5.3/U-Mote.apk",
-  "notes": "v2.5.3: Full regression repair — fix unintended volume actions on button presses and scroll cancellation; fix setup wizard persistence and first_run_done migration; replace stale Fire TV everConnected state with explicit 7-state connection model and verified ADB shell completion/exit-status checking; preserve all saved Fire TVs (including .64 IPs) and IR profiles."
+  "version_code": 23,
+  "version_name": "2.5.4",
+  "download_url": "https://github.com/DLinacre/u-mote/releases/download/v2.5.4/U-Mote.apk",
+  "apk_url": "https://github.com/DLinacre/u-mote/releases/download/v2.5.4/U-Mote.apk",
+  "notes": "v2.5.4: Multi-TV shared-house discovery & JVC TV overhaul — non-blocking parallel SSDP receiver, sequential mDNS resolution queue, full JVC Fire TV Edition / JVC SmartCenter / JVC Android TV / JVC Roku TV detection and brand naming, one-tap TEST VOL + (Identify) in Find my TV, and cross-listed JVC Smart TV / Fire TV IR profiles."
 }

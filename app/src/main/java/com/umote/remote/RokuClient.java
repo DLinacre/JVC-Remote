@@ -65,6 +65,8 @@ final class RokuClient {
     private volatile boolean reachable;
     private volatile String deviceName;
     private volatile String modelName;
+    private volatile String vendorName;
+    private volatile String macAddress;
     private volatile boolean tv;
     private volatile Map<String, String> apps = new LinkedHashMap<>();
     private volatile String lastError = "";
@@ -89,6 +91,32 @@ final class RokuClient {
         return modelName;
     }
 
+    String getVendorName() {
+        return vendorName;
+    }
+
+    String getMacAddress() {
+        return macAddress;
+    }
+
+    /**
+     * Brand-aware display name so a JVC Roku TV or TCL/Hisense Roku TV in a
+     * multi-TV household clearly displays its manufacturer.
+     */
+    String getDisplayTitle() {
+        String name = deviceName != null ? deviceName.trim() : "";
+        String vendor = vendorName != null ? vendorName.trim() : "";
+        if (!vendor.isEmpty() && !"Roku".equalsIgnoreCase(vendor)) {
+            if (name.isEmpty()) {
+                return vendor + " Roku TV";
+            }
+            if (!name.toLowerCase(Locale.ROOT).contains(vendor.toLowerCase(Locale.ROOT))) {
+                return vendor + " Roku TV (" + name + ")";
+            }
+        }
+        return !name.isEmpty() ? name : (tv ? "Roku TV" : "Roku");
+    }
+
     boolean isTv() {
         return tv;
     }
@@ -108,8 +136,16 @@ final class RokuClient {
             }
             String xml = response.bodyText();
             deviceName = xmlTag(xml, "friendly-device-name");
+            if (deviceName == null) deviceName = xmlTag(xml, "user-device-name");
+            if (deviceName == null) deviceName = xmlTag(xml, "default-device-name");
             modelName = xmlTag(xml, "model-name");
             if (modelName == null) modelName = xmlTag(xml, "model-number");
+            vendorName = xmlTag(xml, "vendor-name");
+            String mac = xmlTag(xml, "wifi-mac");
+            if (mac == null) mac = xmlTag(xml, "ethernet-mac");
+            if (mac != null && WakeOnLan.isValidMac(mac)) {
+                macAddress = mac.toUpperCase(Locale.ROOT);
+            }
             String isTv = xmlTag(xml, "is-tv");
             String supportsTv = xmlTag(xml, "supports-tv");
             tv = "true".equalsIgnoreCase(isTv) || "true".equalsIgnoreCase(supportsTv);
@@ -294,8 +330,12 @@ final class RokuClient {
                     + "ST: roku:ecp\r\n"
                     + "\r\n";
             byte[] payload = message.getBytes(StandardCharsets.UTF_8);
-            socket.send(new DatagramPacket(payload, payload.length,
-                    InetAddress.getByName("239.255.255.250"), 1900));
+            InetAddress group = InetAddress.getByName("239.255.255.250");
+            for (int round = 0; round < 2; round++) {
+                try {
+                    socket.send(new DatagramPacket(payload, payload.length, group, 1900));
+                } catch (Exception ignored) { }
+            }
             long deadline = System.currentTimeMillis() + timeoutMillis;
             byte[] buffer = new byte[2048];
             while (System.currentTimeMillis() < deadline) {

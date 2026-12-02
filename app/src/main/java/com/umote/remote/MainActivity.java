@@ -340,7 +340,7 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
                 return info.versionName;
             }
         } catch (Exception ignored) { }
-        return "2.5.3";
+        return "2.5.4";
     }
 
     private void bindViews() {
@@ -717,12 +717,28 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
                 vestelClient = new VestelClient(host, appUrl);
                 connectedKind = "vestel";
                 connectedHost = host;
-                persistDevice(host, "vestel", prefs.getString(KEY_NAME, null));
-                postStatus("Connected — Vestel-built Smart TV at " + host, COLOR_OK, true,
-                        () -> {
-                            updateConnectedUi(host, "Vestel-built Smart TV", host);
-                            tintDot(COLOR_OK);
-                        });
+                String savedName = prefs.getString(KEY_NAME, null);
+                final String vTitle = (savedName != null && !savedName.trim().isEmpty())
+                        ? savedName.trim()
+                        : VestelClient.fetchFriendlyName(host);
+                persistDevice(host, "vestel", vTitle);
+                final boolean portOpen = VestelClient.isAnyRemotePortOpen(host);
+                if (portOpen) {
+                    postStatus("Connected — " + vTitle + " at " + host, COLOR_OK, false,
+                            () -> {
+                                updateConnectedUi(host, vTitle, host);
+                                tintDot(COLOR_OK);
+                            });
+                } else {
+                    postStatus(vTitle + " (" + host + ") — enable Virtual Remote in TV Settings",
+                            COLOR_BUSY, false, () -> {
+                                updateConnectedUi(host, vTitle, host);
+                                tintDot(COLOR_BUSY);
+                                if (!silent) {
+                                    showVestelHelpDialog(host, vTitle);
+                                }
+                            });
+                }
             } else if ("roku".equals(resolvedKind)) {
                 RokuClient roku = new RokuClient(host);
                 rokuClient = roku;
@@ -733,16 +749,18 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
                             COLOR_BUSY, false, () -> updateConnectedUi(host, "Roku TV", host));
                     return;
                 }
-                persistDevice(host, "roku", roku.getDeviceName());
-                String label = roku.getDeviceName() != null ? roku.getDeviceName() : "Roku";
+                String displayTitle = roku.getDisplayTitle();
+                persistDevice(host, "roku", displayTitle);
                 String model = roku.getModelName();
-                String title = model != null ? label + " (" + model + ")" : label;
-                postStatus("Connected — " + title, COLOR_OK, true, () -> {
+                String title = (model != null && !displayTitle.contains(model))
+                        ? displayTitle + " (" + model + ")" : displayTitle;
+                postStatus("Connected — " + title, COLOR_OK, false, () -> {
                     updateConnectedUi(host, title, host);
                     tintDot(COLOR_OK);
                 });
             } else if ("firetv".equals(resolvedKind)) {
                 FireTvClient fire = getOrCreateFireTvClient(host);
+                fire.setNameHint(prefs.getString(KEY_NAME, null));
                 fireTvClient = fire;
                 connectedKind = "firetv";
                 connectedHost = host;
@@ -750,9 +768,15 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
                 persistDevice(host, "firetv", initialTitle);
                 if (!fire.connect()) {
                     String err = fire.failureHint();
-                    int dot = fire.connectionState() == NetworkController.ConnectionState.PAIRING_REQUIRED
-                            ? COLOR_BUSY : COLOR_BAD;
-                    postStatus(err, dot, false, () -> updateFireTvStateUi(host, fire));
+                    final boolean awaitingPrompt =
+                            fire.connectionState() == NetworkController.ConnectionState.PAIRING_REQUIRED;
+                    int dot = awaitingPrompt ? COLOR_BUSY : COLOR_BAD;
+                    postStatus(err, dot, false, () -> {
+                        updateFireTvStateUi(host, fire);
+                        if (!silent) {
+                            showFireTvAdbHelpDialog(host);
+                        }
+                    });
                     return;
                 }
                 String title = fire.displayTitle();
@@ -862,7 +886,8 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
             return "lg"; // LG webOS SSAP
         }
         if (isPortOpen(host, 56791) || isPortOpen(host, 56789)
-                || isPortOpen(host, 56792) || isPortOpen(host, 56790)) {
+                || isPortOpen(host, 56792) || isPortOpen(host, 56790)
+                || isPortOpen(host, 12345) || isPortOpen(host, 1986)) {
             return "vestel"; // Vestel / JVC / TiVo OS SmartCenter remote service
         }
         if (isPortOpen(host, RokuClient.PORT)) {
@@ -871,10 +896,16 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
         if (isPortOpen(host, FireTvClient.DEFAULT_PORT)) {
             return "firetv"; // Fire OS network ADB; handshake proves it is really ADB
         }
-        if (isPortOpen(host, 8009)) {
+        if (isPortOpen(host, 8009) || isPortOpen(host, 8008)) {
             VestelClient.DiscoveryResult dial = VestelClient.probeDialPort(host, 8009);
-            if (dial != null && "firetv".equals(dial.kind)) {
-                return "firetv";
+            if (dial == null) {
+                dial = VestelClient.probeDialPort(host, 8008);
+            }
+            if (dial != null && dial.kind != null) {
+                if (dial.name != null && !dial.name.isEmpty()) {
+                    prefs.edit().putString(KEY_NAME, dial.name).apply();
+                }
+                return "androidtv".equals(dial.kind) ? "atv" : dial.kind;
             }
         }
         if (isPortOpen(host, SonyBraviaClient.DEFAULT_PORT)) {
@@ -894,19 +925,54 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
 
     private void showFireTvAdbHelpDialog(String host) {
         if (isFinishing()) return;
-        String msg = "To control a Fire TV or Toshiba Fire TV over Wi-Fi:\n\n"
+        String msg = "To control a JVC Fire TV, Toshiba Fire TV, or Amazon Fire TV over Wi-Fi:\n\n"
                 + "1. On the TV open Settings:\n"
-                + "   • Fire TV Cube / Stick: Settings → My Fire TV → About\n"
-                + "   • Toshiba / Smart Fire TV: Settings → Device & Software → About\n\n"
+                + "   \u2022 JVC / Toshiba / Smart Fire TV Edition: Settings \u2192 Device & Software \u2192 About\n"
+                + "   \u2022 Fire TV Cube / Stick: Settings \u2192 My Fire TV \u2192 About\n\n"
                 + "2. Highlight 'Your TV' / device name and press OK 7 times until 'You are now a developer' appears.\n\n"
                 + "3. Press Back, open Developer Options, and turn ADB Debugging ON.\n\n"
-                + "4. Tap RETRY below, then tick 'Always allow from this computer' and select Allow on the TV screen.";
-        AlertDialog dialog = new AlertDialog.Builder(this)
-                .setTitle("Enable Fire TV ADB (" + host + ")")
+                + "4. Tap RETRY CONNECTION below, then tick 'Always allow from this computer' and select Allow on the TV screen.\n\n"
+                + (irAvailable() ? "Tip: If your phone has an IR blaster, tap USE INFRARED below to control the TV immediately without changing TV settings." : "");
+        AlertDialog.Builder builder = new AlertDialog.Builder(this)
+                .setTitle("Connect Fire TV (" + host + ")")
                 .setMessage(msg)
                 .setPositiveButton("RETRY CONNECTION", (d, w) -> connectTo(host, "firetv", false))
-                .setNegativeButton("CLOSE", null)
-                .create();
+                .setNegativeButton("CLOSE", null);
+        if (irAvailable()) {
+            builder.setNeutralButton("USE INFRARED", (d, w) -> {
+                prefs.edit().putString(KEY_MODE, MODE_IR).apply();
+                updateModeButton();
+                showRemotePicker();
+            });
+        }
+        AlertDialog dialog = builder.create();
+        styleDarkDialog(dialog);
+        dialog.show();
+    }
+
+    private void showVestelHelpDialog(String host, String title) {
+        if (isFinishing()) return;
+        String msg = "We found " + title + " at " + host + ", but its Virtual Remote socket is currently closed.\n\n"
+                + "To enable Wi-Fi control on a JVC / Vestel Smart TV:\n"
+                + "1. Press Menu / Settings on the TV.\n"
+                + "2. Open Settings \u2192 System \u2192 More (or Settings \u2192 Network / Devices).\n"
+                + "3. Set 'Virtual Remote' (or 'Mobile App Control') to Enabled.\n"
+                + "4. Tap RETRY CONNECTION below.\n\n"
+                + (irAvailable() ? "Or tap USE JVC INFRARED below to control the TV right now using your phone's IR blaster." : "");
+        AlertDialog.Builder builder = new AlertDialog.Builder(this)
+                .setTitle("Enable Virtual Remote (" + host + ")")
+                .setMessage(msg)
+                .setPositiveButton("RETRY CONNECTION", (d, w) -> connectTo(host, "vestel", false))
+                .setNegativeButton("CLOSE", null);
+        if (irAvailable()) {
+            builder.setNeutralButton("USE JVC INFRARED", (d, w) -> {
+                prefs.edit().putString(KEY_MODE, MODE_IR).apply();
+                updateModeButton();
+                showRemotePicker();
+            });
+        }
+        AlertDialog dialog = builder.create();
+        styleDarkDialog(dialog);
         dialog.show();
     }
 
@@ -1862,7 +1928,22 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
                 .create();
         backBtn.setOnClickListener(v -> dialog.dismiss());
 
-        for (final DiscoveryManager.Device d : devices) {
+        List<DiscoveryManager.Device> sortedDevices = new ArrayList<>(devices);
+        Collections.sort(sortedDevices, (a, b) -> {
+            boolean aJvc = a.displayName().toLowerCase(Locale.ROOT).contains("jvc")
+                    || (a.brand != null && a.brand.toLowerCase(Locale.ROOT).contains("jvc"));
+            boolean bJvc = b.displayName().toLowerCase(Locale.ROOT).contains("jvc")
+                    || (b.brand != null && b.brand.toLowerCase(Locale.ROOT).contains("jvc"));
+            if (aJvc != bJvc) return aJvc ? -1 : 1;
+            boolean aSpecific = a.name != null && !a.name.contains("Amazon /")
+                    && !a.name.equals("Android TV / Google TV");
+            boolean bSpecific = b.name != null && !b.name.contains("Amazon /")
+                    && !b.name.equals("Android TV / Google TV");
+            if (aSpecific != bSpecific) return aSpecific ? -1 : 1;
+            return a.displayName().compareToIgnoreCase(b.displayName());
+        });
+
+        for (final DiscoveryManager.Device d : sortedDevices) {
             LinearLayout card = new LinearLayout(this);
             card.setOrientation(LinearLayout.VERTICAL);
             card.setBackgroundResource(R.drawable.bg_status_card);
@@ -1891,7 +1972,10 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
             card.addView(dKind);
 
             TextView dHost = new TextView(this);
-            dHost.setText(d.host);
+            String hostDetail = d.host
+                    + (d.method != null && !d.method.isEmpty() ? "  \u00B7  " + d.method : "")
+                    + (d.mac != null && !d.mac.isEmpty() ? "  \u00B7  " + d.mac : "");
+            dHost.setText(hostDetail);
             dHost.setTextColor(0xFF9AA6B5);
             dHost.setTextSize(11.5f);
             dHost.setPadding(0, (int) (2 * dp), 0, 0);
@@ -1906,19 +1990,53 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
                 card.addView(dReq);
             }
 
-            card.setOnClickListener(v -> {
+            final Runnable connectThisTv = () -> {
                 if (d.mac != null) {
                     prefs.edit().putString(KEY_MAC, d.mac).apply();
                 }
-                if (d.name != null) {
-                    prefs.edit().putString(KEY_NAME, d.name).apply();
-                }
+                prefs.edit().putString(KEY_NAME, d.displayName()).apply();
                 String kind = "androidtv".equals(d.kind) ? "atv" : d.kind;
                 prefs.edit().putString(KEY_KIND, kind).apply();
                 inputIp.setText(d.host);
                 dialog.dismiss();
                 withLocalNetworkAccess(() -> connectTo(d.host, kind, false));
-            });
+            };
+
+            if (sortedDevices.size() > 1) {
+                LinearLayout actionRow = new LinearLayout(this);
+                actionRow.setOrientation(LinearLayout.HORIZONTAL);
+                LinearLayout.LayoutParams arLp = new LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+                arLp.topMargin = (int) (8 * dp);
+                actionRow.setLayoutParams(arLp);
+
+                Button btnPick = new Button(this);
+                btnPick.setBackgroundResource(R.drawable.btn_accent);
+                btnPick.setText("CONNECT THIS TV");
+                btnPick.setTextColor(0xFFFFFFFF);
+                btnPick.setTextSize(10.5f);
+                btnPick.setTypeface(null, android.graphics.Typeface.BOLD);
+                btnPick.setOnClickListener(v -> connectThisTv.run());
+                LinearLayout.LayoutParams pLp = new LinearLayout.LayoutParams(0, (int) (34 * dp), 1.2f);
+                pLp.rightMargin = (int) (6 * dp);
+                actionRow.addView(btnPick, pLp);
+
+                Button btnIdentify = new Button(this);
+                btnIdentify.setBackgroundResource(R.drawable.btn_round);
+                btnIdentify.setText("TEST VOL + (IDENTIFY)");
+                btnIdentify.setTextColor(0xFFF2F4F8);
+                btnIdentify.setTextSize(10f);
+                btnIdentify.setOnClickListener(v -> {
+                    Toast.makeText(this, "Testing Volume + on " + d.displayName() + " (" + d.host + ")…",
+                            Toast.LENGTH_SHORT).show();
+                    identifyDiscoveredTv(d);
+                });
+                LinearLayout.LayoutParams iLp = new LinearLayout.LayoutParams(0, (int) (34 * dp), 1f);
+                actionRow.addView(btnIdentify, iLp);
+                card.addView(actionRow);
+            }
+
+            card.setOnClickListener(v -> connectThisTv.run());
             root.addView(card);
         }
 
@@ -1991,6 +2109,59 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
 
         styleDarkDialog(dialog);
         dialog.show();
+    }
+
+    /**
+     * Sends a harmless Volume Up test command (or triggers the pairing/ADB prompt)
+     * on a candidate discovered TV so that in a shared house with multiple TVs on
+     * the same Wi-Fi, the user can immediately see which physical TV responds.
+     */
+    private void identifyDiscoveredTv(final DiscoveryManager.Device d) {
+        if (d == null || d.host == null) return;
+        withLocalNetworkAccess(() -> worker.execute(() -> {
+            String host = d.host;
+            String kind = "androidtv".equals(d.kind) ? "atv" : d.kind;
+            boolean ok = false;
+            String note = "";
+            if ("vestel".equals(kind)) {
+                String appUrl = d.appUrl != null ? d.appUrl : VestelClient.probeAppUrl(host);
+                VestelClient vc = new VestelClient(host, appUrl != null ? appUrl : "http://" + host + ":56791/apps/");
+                Integer code = Keys.vestelCode("vol_up");
+                ok = code != null && vc.sendKey(code);
+                note = vc.lastError();
+            } else if ("roku".equals(kind)) {
+                RokuClient rc = new RokuClient(host);
+                rc.connect();
+                ok = rc.sendKey("vol_up");
+                note = rc.lastError();
+            } else if ("firetv".equals(kind)) {
+                FireTvClient fc = getOrCreateFireTvClient(host);
+                fc.setNameHint(d.displayName());
+                if (fc.connect()) {
+                    ok = fc.sendKey("vol_up");
+                    note = fc.lastError();
+                } else {
+                    note = fc.failureHint();
+                    if (fc.connectionState() != NetworkController.ConnectionState.PAIRING_REQUIRED) {
+                        ui.post(() -> showFireTvAdbHelpDialog(host));
+                    }
+                }
+            } else {
+                ui.post(() -> connectTo(host, kind, false));
+                return;
+            }
+            final boolean sent = ok;
+            final String detail = note;
+            ui.post(() -> {
+                if (sent) {
+                    Toast.makeText(this,
+                            "\u2713 Volume + sent to " + d.displayName() + " (" + host + ") — check if the TV volume bar appeared!",
+                            Toast.LENGTH_LONG).show();
+                } else if (detail != null && !detail.isEmpty()) {
+                    Toast.makeText(this, d.displayName() + ": " + detail, Toast.LENGTH_LONG).show();
+                }
+            });
+        }));
     }
 
     private void linkTapped() {
@@ -3306,6 +3477,21 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
                 groups.put(brand, list);
             }
             list.add(p);
+            // Cross-list shared UK JVC / Vestel Freeview Play & Fire TV Edition IR maps under JVC
+            // so owners of modern JVC Smart TVs, Freeview Play sets, and JVC Fire TV Edition sets
+            // have all 47-key RC5, NECext 0x7D02, and NEC 0x08 maps right inside the JVC brand group.
+            if ("bush-bush-tv-dled32287hdcntdfvp-018".equals(p.id)
+                    || "toshiba-toshiba-firetv-v2-367".equals(p.id)
+                    || "bush-bush-tv-vl32hdled-019".equals(p.id)) {
+                List<IrProfile> jvcList = groups.get("JVC");
+                if (jvcList == null) {
+                    jvcList = new ArrayList<>();
+                    groups.put("JVC", jvcList);
+                }
+                if (!jvcList.contains(p)) {
+                    jvcList.add(p);
+                }
+            }
         }
 
         final List<String> brands = new ArrayList<>();
@@ -3550,6 +3736,29 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
             tipCard.addView(tipTitle);
             TextView tipBody = new TextView(this);
             tipBody.setText("Almost all Samsung TVs share the universal Samsung32 (0x07) IR code set. Pick the top \u2605 Universal & J-Series map below!");
+            tipBody.setTextColor(0xFF9AA6B5);
+            tipBody.setTextSize(10.5f);
+            tipCard.addView(tipBody);
+            layout.addView(tipCard);
+        } else if ("JVC".equalsIgnoreCase(brand)) {
+            LinearLayout tipCard = new LinearLayout(this);
+            tipCard.setOrientation(LinearLayout.VERTICAL);
+            tipCard.setBackgroundResource(R.drawable.bg_pill_blue);
+            tipCard.setPadding((int) (12 * dp), (int) (8 * dp), (int) (12 * dp), (int) (8 * dp));
+            LinearLayout.LayoutParams tipLp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            tipLp.bottomMargin = (int) (8 * dp);
+            tipCard.setLayoutParams(tipLp);
+            TextView tipTitle = new TextView(this);
+            tipTitle.setText("Which JVC TV do you have?");
+            tipTitle.setTextColor(0xFF79B8FF);
+            tipTitle.setTextSize(11.5f);
+            tipTitle.setTypeface(null, android.graphics.Typeface.BOLD);
+            tipCard.addView(tipTitle);
+            TextView tipBody = new TextView(this);
+            tipBody.setText("\u2022 Classic JVC TV: pick \u2605 JVC TV \u00B7 classic 16-bit (RMT-JR01)\n"
+                    + "\u2022 UK JVC Smart TV / Freeview Play: pick \u2605 UK Smart TV & Freeview Play (RC5)\n"
+                    + "\u2022 JVC Fire TV Edition: pick \u2605 Fire TV Edition (NECext) — or tap FIND TV on the main screen to connect over Wi-Fi!");
             tipBody.setTextColor(0xFF9AA6B5);
             tipBody.setTextSize(10.5f);
             tipCard.addView(tipBody);

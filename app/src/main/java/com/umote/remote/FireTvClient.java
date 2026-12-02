@@ -52,6 +52,7 @@ public final class FireTvClient {
             NetworkController.ConnectionState.DISCONNECTED;
     private volatile String lastError = "";
     private volatile String model = "";
+    private volatile String nameHint = "";
     private volatile StateListener stateListener;
     private volatile String lastExecutedCommand = null;
 
@@ -121,9 +122,29 @@ public final class FireTvClient {
         return lastExecutedCommand;
     }
 
+    public void setNameHint(String hint) {
+        if (hint != null && !hint.trim().isEmpty()) {
+            this.nameHint = hint.trim();
+        }
+    }
+
     /** Human-friendly title for this Fire TV device (translates AFT* hardware codes). */
     public String displayTitle() {
-        return friendlyModelName(model);
+        String resolved = friendlyModelName(model);
+        String hint = this.nameHint;
+        if (hint != null && !hint.isEmpty()
+                && !hint.equalsIgnoreCase("Amazon Fire TV")
+                && !hint.equalsIgnoreCase("Amazon / Toshiba Fire TV")
+                && !hint.equalsIgnoreCase("Amazon / JVC / Toshiba Fire TV")
+                && !hint.equalsIgnoreCase("Fire TV")) {
+            if (model == null || model.isEmpty()
+                    || hint.toLowerCase(Locale.ROOT).contains("jvc")
+                    || hint.toLowerCase(Locale.ROOT).contains("bush")
+                    || hint.toLowerCase(Locale.ROOT).contains("hitachi")) {
+                return hint;
+            }
+        }
+        return resolved;
     }
 
     /** Translates cryptic Amazon hardware codes (e.g. AFTGAZL) into human-friendly names. */
@@ -136,12 +157,20 @@ public final class FireTvClient {
         if (mapped != null) return mapped;
         if (upper.startsWith("AMAZON ")
                 || upper.startsWith("FIRE TV")
+                || upper.startsWith("JVC ")
                 || upper.startsWith("TOSHIBA ")
+                || upper.startsWith("BUSH ")
                 || upper.startsWith("INSIGNIA ")) {
             return trimmed;
         }
+        if (upper.contains("JVC") || upper.startsWith("LT-")) {
+            return "JVC Fire TV (" + trimmed + ")";
+        }
         if (upper.contains("TOSHIBA")) {
             return "Toshiba Fire TV (" + trimmed + ")";
+        }
+        if (upper.contains("BUSH")) {
+            return "Bush Fire TV (" + trimmed + ")";
         }
         return "Fire TV (" + trimmed + ")";
     }
@@ -330,7 +359,7 @@ public final class FireTvClient {
             return lastError;
         }
         return "Fire TV did not accept the connection. On Fire TV Stick/Cube open Settings > My Fire TV > "
-                + "About (on Toshiba/Smart Fire TV Edition open Settings > Device & Software > About), "
+                + "About (on JVC / Toshiba / Smart Fire TV Edition open Settings > Device & Software > About), "
                 + "tap the TV/device name 7 times to unlock Developer Options, turn on ADB debugging, "
                 + "and choose 'Always allow from this computer' on the TV screen.";
     }
