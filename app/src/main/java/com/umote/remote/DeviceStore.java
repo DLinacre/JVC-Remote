@@ -29,9 +29,15 @@ final class DeviceStore {
         String room;
         String irProfileId;
         long lastConnected;
+        boolean favourite;
 
         Entry(String id, String name, String brand, String kind, String host,
               String room, String irProfileId, long lastConnected) {
+            this(id, name, brand, kind, host, room, irProfileId, lastConnected, false);
+        }
+
+        Entry(String id, String name, String brand, String kind, String host,
+              String room, String irProfileId, long lastConnected, boolean favourite) {
             this.id = id;
             this.name = name;
             this.brand = brand;
@@ -40,6 +46,7 @@ final class DeviceStore {
             this.room = room;
             this.irProfileId = irProfileId;
             this.lastConnected = lastConnected;
+            this.favourite = favourite;
         }
 
         String title() {
@@ -54,12 +61,16 @@ final class DeviceStore {
                 case "roku": return "Roku";
                 case "vestel": return "Vestel-built Smart TV";
                 case "firetv": return "Amazon Fire TV";
+                case "samsung": return "Samsung Smart TV (Tizen)";
+                case "lg": return "LG webOS Smart TV";
+                case "sony": return "Sony BRAVIA TV";
                 default: return "TV";
             }
         }
 
         String subtitle() {
             StringBuilder text = new StringBuilder();
+            if (favourite) text.append("\u2605 ");
             if (room != null && !room.isEmpty()) text.append(room).append(" · ");
             text.append(kindLabel());
             if (host != null) text.append(" · ").append(host);
@@ -105,8 +116,28 @@ final class DeviceStore {
 
     synchronized List<Entry> all() {
         List<Entry> copy = new ArrayList<>(entries);
-        Collections.sort(copy, (a, b) -> Long.compare(b.lastConnected, a.lastConnected));
+        Collections.sort(copy, (a, b) -> {
+            if (a.favourite != b.favourite) {
+                return a.favourite ? -1 : 1;
+            }
+            return Long.compare(b.lastConnected, a.lastConnected);
+        });
         return copy;
+    }
+
+    synchronized boolean toggleFavourite(String id) {
+        Entry e = byId(id);
+        if (e == null) return false;
+        e.favourite = !e.favourite;
+        save();
+        return e.favourite;
+    }
+
+    synchronized void setFavourite(String id, boolean favourite) {
+        Entry e = byId(id);
+        if (e == null) return;
+        e.favourite = favourite;
+        save();
     }
 
     synchronized Entry byHost(String host, String kind) {
@@ -174,15 +205,16 @@ final class DeviceStore {
         for (String line : raw.split("\n", -1)) {
             if (line.isEmpty()) continue;
             String[] parts = line.split(FIELD_SEP, -1);
-            if (parts.length != FIELDS) continue; // corrupt line is skipped, not guessed
+            if (parts.length != FIELDS && parts.length != FIELDS + 1) continue; // corrupt line is skipped, not guessed
             try {
                 long last = 0;
                 try {
                     last = Long.parseLong(decode(parts[7]));
                 } catch (NumberFormatException ignored) { }
+                boolean fav = parts.length > 8 && "1".equals(decode(parts[8]));
                 entries.add(new Entry(decode(parts[0]), decode(parts[1]), decode(parts[2]),
                         decode(parts[3]), decode(parts[4]), decode(parts[5]),
-                        decode(parts[6]), last));
+                        decode(parts[6]), last, fav));
             } catch (RuntimeException ignored) {
                 // keep the rest of the library usable
             }
@@ -199,7 +231,11 @@ final class DeviceStore {
                     .append(encode(e.host)).append(FIELD_SEP)
                     .append(encode(e.room)).append(FIELD_SEP)
                     .append(encode(e.irProfileId)).append(FIELD_SEP)
-                    .append(encode(Long.toString(e.lastConnected))).append('\n');
+                    .append(encode(Long.toString(e.lastConnected)));
+            if (e.favourite) {
+                out.append(FIELD_SEP).append("1");
+            }
+            out.append('\n');
         }
         storage.write(out.toString());
     }

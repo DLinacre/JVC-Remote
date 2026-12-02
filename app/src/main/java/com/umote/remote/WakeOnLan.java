@@ -31,6 +31,9 @@ final class WakeOnLan {
 
     /** Broadcast to 255.255.255.255 on ports 7 and 9. Returns true if at least one packet sent. */
     static boolean send(String mac) {
+        if (!LocalNetwork.hasPermission()) {
+            return false;
+        }
         if (!isValidMac(mac)) {
             return false;
         }

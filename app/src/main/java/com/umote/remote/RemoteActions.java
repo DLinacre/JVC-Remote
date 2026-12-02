@@ -30,8 +30,15 @@ final class RemoteActions {
             "search", "settings",
             "rewind", "play_pause", "stop", "fast_forward", "record",
             "red", "green", "yellow", "blue",
-            "netflix", "youtube",
+            "netflix", "youtube", "stremio", "smarttube",
     };
+
+    static boolean isAppShortcut(String action) {
+        return "netflix".equals(action)
+                || "youtube".equals(action)
+                || "stremio".equals(action)
+                || "smarttube".equals(action);
+    }
 
     /**
      * Actions offered by the "More keys" sheet, in a deliberate grouping:
