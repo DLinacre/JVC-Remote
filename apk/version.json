@@ -3,6 +3,6 @@
   "version_name": "2.5.6",
   "download_url": "https://github.com/DLinacre/u-mote/releases/download/v2.5.6/U-Mote.apk",
   "apk_url": "https://github.com/DLinacre/u-mote/releases/download/v2.5.6/U-Mote.apk",
-  "apk_sha256": "",
+  "apk_sha256": "4ed2adfdbd8ddc9483507644bd01f344354f99df00fdaf27b03e15d7b44c22a4",
   "notes": "v2.5.6: Verified updates — the in-app updater now checks a downloaded APK against the release's published SHA-256 before it installs anything, refuses a mismatch and offers the official release page instead, and CI stamps that digest into version.json from the signed APK so the three published values can never disagree. Also enforces the real release signing identity in CI after the documented fingerprint was found to be wrong."
 }
