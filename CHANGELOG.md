@@ -5,6 +5,25 @@ changed and why; nothing here is a compatibility claim. For the download itself 
 [releases page](https://github.com/DLinacre/u-mote/releases), and for checking one see
 [docs/VERIFYING_RELEASES.md](docs/VERIFYING_RELEASES.md).
 
+## 2.5.8 — version code 27
+
+### Fixed
+
+- **The header sat under the status bar and the bottom row under the navigation buttons**
+  (reported with a screenshot from a 2.5.7 install on a Fire TV remote layout). From Android 15
+  the system draws every app edge to edge when it targets SDK 35 or newer, and the legacy
+  `windowOptOutEdgeToEdgeEnforcement` opt-out is ignored from API 36 — this app targets 37. The
+  layout was written for a window that fitted the system bars, so the top brand bar
+  (`U-MOTE v…`) was drawn beneath the clock and battery icons, and the last row
+  (`SOURCE / 0 / LAST`) beneath the three navigation buttons.
+  `MainActivity.applySystemBarInsets()` now pads the root scroll view by the system bar and
+  display-cutout insets, so content starts below the status bar and ends above the navigation
+  bar. Versions below API 35 are untouched: they still fit the window, and padding them would
+  shift the same layout twice. If a device does fit the window, the insets arrive already
+  consumed and the padding stays at zero, so the fix cannot double up.
+- The root background is now the header gradient rather than a flat fill, so the strip revealed
+  behind the status bar matches the top of the header instead of ending in a visible seam.
+
 ## 2.5.7 — version code 26
 
 Four defects in the 2.5.6 updater, found by reading the failure paths rather than the happy one.

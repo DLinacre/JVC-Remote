@@ -13,6 +13,7 @@ import android.os.Handler;
 import android.os.Looper;
 import android.view.MotionEvent;
 import android.view.View;
+import android.view.WindowInsets;
 import android.view.inputmethod.EditorInfo;
 import android.widget.ArrayAdapter;
 import android.widget.Button;
@@ -199,10 +200,47 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
     /** Centre of the relative volume slider; it is not a TV volume reading. */
     private static final int VOLUME_NUDGE_CENTER = 10;
 
+    /**
+     * Keeps the header clear of the status bar and the bottom row clear of the
+     * navigation bar.
+     *
+     * <p>From Android 15 (API 35) the system draws every app edge to edge when it
+     * targets SDK 35 or newer, and the legacy opt-out is ignored from API 36, so the
+     * layout - written for a window that fitted the system bars - had its top brand bar
+     * underneath the clock and its SOURCE / LAST row underneath the navigation buttons.
+     * The insets are added as padding on the scroll view, which is the view that spans
+     * the window.</p>
+     *
+     * <p>Older versions still fit the window, so they are left untouched: padding them
+     * would push the same layout down twice.</p>
+     */
+    private void applySystemBarInsets() {
+        if (Build.VERSION.SDK_INT < 35) {
+            return;
+        }
+        final View root = findViewById(R.id.rootScroll);
+        if (root == null) {
+            return;
+        }
+        final int baseLeft = root.getPaddingLeft();
+        final int baseTop = root.getPaddingTop();
+        final int baseRight = root.getPaddingRight();
+        final int baseBottom = root.getPaddingBottom();
+        root.setOnApplyWindowInsetsListener((view, insets) -> {
+            final android.graphics.Insets bars = insets.getInsets(
+                    WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
+            view.setPadding(baseLeft + bars.left, baseTop + bars.top,
+                    baseRight + bars.right, baseBottom + bars.bottom);
+            return insets;
+        });
+        root.requestApplyInsets();
+    }
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_main);
+        applySystemBarInsets();
 
         prefs = getSharedPreferences(PREFS, Context.MODE_PRIVATE);
         LocalNetwork.setPermissionChecker(this::hasLocalNetworkAccess);
@@ -363,7 +401,7 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
                 return info.versionName;
             }
         } catch (Exception ignored) { }
-        return "2.5.7";
+        return "2.5.8";
     }
 
     private void bindViews() {
