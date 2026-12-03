@@ -31,15 +31,23 @@ def apk_sha256(path):
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("apk", nargs="?", help="path to the signed APK")
-    parser.add_argument("--clear", action="store_true",
-                        help="remove apk_sha256 (an unsigned APK is being committed)")
-    parser.add_argument("--check", action="store_true",
-                        help="verify apk/version.json instead of updating it")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--clear", action="store_true",
+                      help="remove apk_sha256 (an unsigned APK is being committed)")
+    mode.add_argument("--check", action="store_true",
+                      help="verify apk/version.json instead of updating it")
     parser.add_argument("--version-json", default="apk/version.json")
     args = parser.parse_args(argv)
 
-    with open(args.version_json, encoding="utf-8") as handle:
-        metadata = json.load(handle)
+    try:
+        with open(args.version_json, encoding="utf-8") as handle:
+            metadata = json.load(handle)
+    except FileNotFoundError:
+        print("FAIL: %s does not exist" % args.version_json, file=sys.stderr)
+        return 1
+    except json.JSONDecodeError as error:
+        print("FAIL: %s is not valid JSON (%s)" % (args.version_json, error), file=sys.stderr)
+        return 1
 
     if args.clear:
         if metadata.get("apk_sha256"):
@@ -55,7 +63,14 @@ def main(argv=None):
     if not args.apk:
         parser.error("apk is required unless --clear is used")
 
-    actual = apk_sha256(args.apk)
+    try:
+        actual = apk_sha256(args.apk)
+    except FileNotFoundError:
+        print("FAIL: %s does not exist" % args.apk, file=sys.stderr)
+        return 1
+    except OSError as error:
+        print("FAIL: cannot read %s (%s)" % (args.apk, error), file=sys.stderr)
+        return 1
 
     published = (metadata.get("apk_sha256") or "").strip().lower()
 

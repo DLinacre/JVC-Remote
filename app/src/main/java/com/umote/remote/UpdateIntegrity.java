@@ -27,6 +27,13 @@ final class UpdateIntegrity {
         VERIFIED,
         /** The release did not publish a digest (older releases); Android's signature check still applies. */
         NO_HASH,
+        /**
+         * The release published something in {@code apk_sha256} that is not a readable
+         * SHA-256. That is not the same as publishing nothing: the release meant to be
+         * verifiable and this build cannot verify it, so the honest outcome is to stop
+         * and say so rather than install while claiming there was no digest.
+         */
+        BAD_DIGEST,
         /** The digest is published and the download does not match it. Never install. */
         MISMATCH,
         /** The file could not be read or hashed. Never install. */
@@ -88,13 +95,16 @@ final class UpdateIntegrity {
 
     /**
      * Compares a downloaded file with the digest published in {@code version.json}.
-     * A missing or malformed published digest is {@link Result#NO_HASH} rather
-     * than a failure, so an older release without a digest can still update.
+     *
+     * <p>An absent digest is {@link Result#NO_HASH} so an older release without one
+     * can still update on Android's signature check alone. A digest that is present
+     * but unreadable is {@link Result#BAD_DIGEST}: the release intended to be
+     * verifiable, so installing anyway would be worse than refusing.</p>
      */
     static Result verify(File file, String expectedDigest) {
         String expected = normalize(expectedDigest);
         if (expected.isEmpty()) return Result.NO_HASH;
-        if (!looksLikeSha256(expected)) return Result.NO_HASH;
+        if (!looksLikeSha256(expected)) return Result.BAD_DIGEST;
         String actual;
         try {
             actual = sha256Hex(file);
@@ -113,6 +123,12 @@ final class UpdateIntegrity {
         }
     }
 
+    /** True when the release published a digest this build cannot read. */
+    static boolean isUnusableDigest(String digest) {
+        String hex = normalize(digest);
+        return !hex.isEmpty() && !looksLikeSha256(hex);
+    }
+
     /** "8b57…4b92" for display; never returns null. */
     static String shortDigest(String digest) {
         String hex = normalize(digest);
@@ -126,6 +142,10 @@ final class UpdateIntegrity {
                 return "Download matches the published SHA-256 (" + shortDigest(expectedDigest) + ").";
             case NO_HASH:
                 return "This release does not publish a SHA-256; Android's package signature check still applies.";
+            case BAD_DIGEST:
+                return "This release publishes a SHA-256 that this build cannot read ("
+                        + shortDigest(expectedDigest) + "), so the download was deleted and nothing"
+                        + " was installed.";
             case MISMATCH:
                 return "Download does not match the published SHA-256 (" + shortDigest(expectedDigest)
                         + "). It was deleted and nothing was installed.";

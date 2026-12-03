@@ -78,8 +78,17 @@ public class UpdateIntegrityTest {
             // Older releases published no digest; the signature check still applies.
             assertEquals(UpdateIntegrity.Result.NO_HASH, UpdateIntegrity.verify(file, ""));
             assertEquals(UpdateIntegrity.Result.NO_HASH, UpdateIntegrity.verify(file, null));
-            assertEquals("a malformed digest is treated as absent, never as a match",
-                    UpdateIntegrity.Result.NO_HASH, UpdateIntegrity.verify(file, "not-a-digest"));
+            // Present-but-unreadable is not the same as absent: the release meant to be
+            // verifiable, so install nothing and say so rather than claim there was no digest.
+            assertEquals("a malformed digest must never install",
+                    UpdateIntegrity.Result.BAD_DIGEST, UpdateIntegrity.verify(file, "not-a-digest"));
+            assertEquals(UpdateIntegrity.Result.BAD_DIGEST,
+                    UpdateIntegrity.verify(file, ABC_SHA256.substring(1)));
+            assertTrue(UpdateIntegrity.isUnusableDigest("not-a-digest"));
+            assertTrue(UpdateIntegrity.isUnusableDigest(ABC_SHA256.substring(1)));
+            assertFalse(UpdateIntegrity.isUnusableDigest(""));
+            assertFalse(UpdateIntegrity.isUnusableDigest(null));
+            assertFalse(UpdateIntegrity.isUnusableDigest(ABC_SHA256));
 
             File missing = new File(file.getParentFile(), "umote-does-not-exist.apk");
             //noinspection ResultOfMethodCallIgnored
@@ -107,6 +116,12 @@ public class UpdateIntegrityTest {
 
         String unreadable = UpdateIntegrity.describe(UpdateIntegrity.Result.UNREADABLE, ABC_SHA256);
         assertTrue(unreadable.contains("could not be read"));
+
+        String badDigest = UpdateIntegrity.describe(UpdateIntegrity.Result.BAD_DIGEST, "not-a-digest");
+        assertTrue(badDigest.contains("cannot read"));
+        assertTrue(badDigest.contains("nothing"));
+        assertFalse("must not claim the release published no digest",
+                badDigest.contains("does not publish"));
 
         assertEquals("ba78\u202615ad", UpdateIntegrity.shortDigest(ABC_SHA256));
         assertEquals("", UpdateIntegrity.shortDigest(null));

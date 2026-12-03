@@ -5,6 +5,47 @@ changed and why; nothing here is a compatibility claim. For the download itself 
 [releases page](https://github.com/DLinacre/u-mote/releases), and for checking one see
 [docs/VERIFYING_RELEASES.md](docs/VERIFYING_RELEASES.md).
 
+## 2.5.7 — version code 26
+
+Four defects in the 2.5.6 updater, found by reading the failure paths rather than the happy one.
+
+### Fixed
+
+- **Cancelling a download left a stuck dialog.** The progress dialog is deliberately not
+  cancelable, and only the success, integrity-failure and exception paths dismissed it — so
+  pressing **Cancel** stopped the download and left a modal "Updating to U-Mote…" panel on
+  screen until the app was killed. Both the cancel return and the cancel-during-failure path
+  now dismiss it.
+- **A download that stopped early could be installed.** `isValidApkFile` checks a ZIP magic
+  number and a minimum size, and a truncated transfer still satisfies both. When the release
+  published a digest the mismatch caught it, but a release without one (2.5.5 and earlier) went
+  straight to the installer with a partial file. The transfer is now compared against
+  `Content-Length` and a short read fails the download, so the partial file is deleted and the
+  user is told, rather than installing whatever arrived.
+- **A published-but-unreadable digest was treated as "no digest".** `UpdateIntegrity.verify`
+  returned `NO_HASH` for any value that was not 64 hex characters, which meant a release that
+  *did* publish something unreadable would install while the app said no digest existed. That is
+  the one thing this feature is supposed to prevent. It is now a separate `BAD_DIGEST` outcome:
+  the download is deleted, nothing installs, and the dialog says the published digest cannot be
+  read and points at the release page. The update dialog warns before the download starts too.
+- **`version.json` was read without a size limit.** The response is a few hundred bytes from a
+  fixed GitHub URL, but `readAll` would have buffered any length into memory. Capped at 64 KiB.
+
+### Also
+
+- `IrAutoScan.steps()` cached on the catalogue *count* alone, so a same-sized replacement list
+  would keep serving numbers that point at maps no longer loaded. The cache now also keys on the
+  loaded universal list.
+- `tools/stamp_apk_sha256.py` and `tools/verify_apk_signature.py` are documented as commands a
+  person runs by hand; a missing or unreadable file printed a Python traceback. Both now print one
+  line (`FAIL:` / `MISSING:`) and exit non-zero, and `--clear`/`--check` are mutually exclusive.
+
+### Tests
+
+- `UpdateIntegrityTest` asserts the malformed-digest outcome is `BAD_DIGEST`, that it never
+  reaches `VERIFIED`, that `isUnusableDigest` distinguishes present-but-broken from absent, and
+  that the message for it never claims the release published no digest.
+
 ## 2.5.6 — version code 25
 
 ### Added

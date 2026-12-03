@@ -42,7 +42,7 @@
           android:layout_height="wrap_content"
           android:layout_weight="1"
           android:layout_marginStart="10dp"
-          android:text="U-MOTE  v2.5.6"
+          android:text="U-MOTE  v2.5.7"
           android:textColor="@color/text_primary"
           android:textSize="13.5sp"
           android:textStyle="bold"

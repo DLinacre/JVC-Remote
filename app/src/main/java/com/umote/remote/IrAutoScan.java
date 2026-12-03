@@ -38,6 +38,7 @@ public final class IrAutoScan {
 
     private static volatile List<Step> cachedSteps;
     private static volatile int cachedCatalogueSize = -1;
+    private static volatile List<IrProfile> cachedUniversal;
 
     private IrAutoScan() { }
 
@@ -122,14 +123,20 @@ public final class IrAutoScan {
      * curated maps.
      */
     public static List<Step> steps() {
-        int size = IrCodeDatabase.available().size();
-        List<Step> steps = cachedSteps;
-        if (steps != null && size == cachedCatalogueSize) {
-            return steps;
+        // Keyed on the loaded universal list as well as the count: the database loads
+        // asynchronously, and a same-sized replacement list would otherwise keep serving
+        // numbers that point at maps no longer in the catalogue.
+        final List<IrProfile> universalList = IrCodeDatabase.universal();
+        final List<IrProfile> catalogue = IrCodeDatabase.available();
+        final List<Step> cached = cachedSteps;
+        if (cached != null && catalogue.size() == cachedCatalogueSize
+                && universalList == cachedUniversal) {
+            return cached;
         }
-        steps = build(IrCodeDatabase.available());
+        final List<Step> steps = build(catalogue);
+        cachedUniversal = universalList;
+        cachedCatalogueSize = catalogue.size();
         cachedSteps = steps;
-        cachedCatalogueSize = size;
         return steps;
     }
 
