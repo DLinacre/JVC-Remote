@@ -1,5 +1,10 @@
 # Changelog
 
+Every version that was released, newest first, with version codes. Each entry says what
+changed and why; nothing here is a compatibility claim. For the download itself see the
+[releases page](https://github.com/DLinacre/u-mote/releases), and for checking one see
+[docs/VERIFYING_RELEASES.md](docs/VERIFYING_RELEASES.md).
+
 ## 2.5.6 — version code 25
 
 ### Added
@@ -40,6 +45,13 @@
   that names a signing certificate must name the enforced one, and the withdrawn
   `F3:70:0B:D8:…` value can never return. APK digests are not confused with
   certificates, so honest per-release digests stay allowed.
+- The README was reorganised around the questions a reader actually arrives with — what it is,
+  whether their phone can do it, how to install it, how to start — with the 2.0.0–2.3.0 history
+  moved into a collapsed block instead of sitting between the download and the instructions.
+- Every release page now carries the same footer: where that version sits, whether it publishes a
+  digest, and what to check instead, plus a link to the full recipe. This file gained the missing
+  entries for 2.3.5, 2.3.6, 2.4.0, 2.5.0, 2.5.1, 2.5.2 and 2.5.3, so no shipped version is
+  undocumented here.
 - README's download section carried a stale signing claim (the
   `F3:70:0B:D8:…` fingerprint never signed a shipped APK) and a stale APK digest
   from 2.2.1; both now point at the fingerprint CI enforces and at the digest the
@@ -122,6 +134,108 @@
     JVC Fire TV Edition NECext (`toshiba-toshiba-firetv-v2-367`), and JVC UK LED NEC
     (`bush-bush-tv-vl32hdled-019`) directly under the **JVC** brand picker alongside the
     5 curated JVC maps.
+
+## 2.5.3 — version code 22
+
+### Fixed
+
+- **Remote button and volume cross-talk.** Holdable-button click suppression is tracked per
+  view and always released in a `finally`, so no button leaks suppression into another. The
+  relative volume bar is hidden again in the standard layout, ignores scroll gestures, and
+  aborts its own sequence on new input or the first failure. Selecting a recommended brand
+  no longer silently fires a Volume Up transmission, and Fire TV Wi-Fi control no longer
+  sends IR in parallel.
+- **Setup wizard persistence.** `shouldSkipFirstRunSetup()` accepts the legacy flag, the 2.3.3
+  flag, a saved Wi-Fi TV, a stored device or a valid IR profile; the welcome dialog is
+  single-instance and only shown when nothing is configured.
+- **Fire TV connection state.** The implicit `everConnected` flag is replaced by an explicit
+  seven-state `NetworkController.ConnectionState` model, and ADB shell commands now wait for
+  stream closure and verify an exit status before being considered successful — which is what
+  stopped duplicate execution after a timeout.
+- **Saved IR profiles.** `IrProfileMigration` carries an explicit retired-profile list so a
+  custom or still-valid saved profile is never deleted.
+
+## 2.5.2 — version code 21
+
+### Fixed
+
+- **The "which setup?" popup on a button press is gone.** Saved Wi-Fi TVs bind before the
+  initial pairing/ADB prompt resolves, so pressing a button after approving on the TV sends
+  that button instead of opening setup.
+- **Instant post-approval Fire TV connection.** A pending pre-approval socket is woken and
+  authenticated as soon as the TV's Allow dialog is accepted.
+- **Version always visible.** The header shows `U-MOTE v<version>`.
+
+## 2.5.1 — version code 20
+
+### Fixed
+
+- **Every Fire TV button.** `cmd input keyevent` exits `0` on Fire OS without injecting a key,
+  which also defeated the `|| input keyevent` fallback; keys are now sent with `input keyevent`
+  directly for D-pad, OK, Back, Home, Menu, volume, mute, media and digits.
+- **Toshiba Fire TV stability.** Competing ADB pre-warm threads that made `adbd` reset the
+  active socket are gone, the model string is read from the `A_CNXN` banner, and a sleeping TV
+  reconnects on the next button press.
+- **No duplicate `.64` entry.** Google Cast/Chromecast devices are filtered out of discovery
+  and stale entries are pruned from saved TVs.
+
+## 2.5.0 — version code 19
+
+### Added
+
+- **In-app updater with a private cache (`InAppUpdater`, `ApkFileProvider`).** Updates download
+  into `getCacheDir()/updates/` with a progress bar, are installed in place through the system
+  `PackageInstaller`, and leave no `U-Mote (1).apk` litter in Downloads; staged files are
+  deleted on launch. A pre-2.3.6 install may still need one uninstall because of the older
+  certificate.
+- **Faster buttons.** Buttons fire on `ACTION_DOWN`, hybrid IR runs on its own worker thread
+  alongside the key worker, encoded waveforms are cached, and the IR gap drops from 45 ms to
+  22 ms.
+- **One-tap discovery and one-tap brand setup.** The setup dialog scans as it opens and offers
+  `Connect` / `Save all TVs`, and each brand page offers a `Use recommended <brand> remote` button.
+
+## 2.4.0 — version code 18
+
+### Added
+
+- **Quick TV switcher.** With two or more saved TVs, pill buttons in the status card switch
+  TV and its paired IR profile in one tap.
+- **App launchers and media keys above the fold.** Netflix, YouTube, Stremio, SmartTube and the
+  transport row sit directly under Back/Home/Menu/Exit, so everyday buttons need no scrolling.
+- **Pre-warming with auto-heal.** Saved Fire TVs are pre-warmed at launch and on unlock, with
+  1.2 s dead-socket detection.
+- **Snappier hold-to-repeat.** 300 ms to start, 95 ms interval, cancelled immediately on release.
+
+### Notes
+
+- Signed with the permanent RSA-4096 release certificate, so it installs over 2.3.6+ in place.
+
+## 2.3.6 — version code 17
+
+### Added
+
+- **A permanent release signing key.** RSA-4096 certificate
+  `66:14:B9:FF:…:69:0A:94`, so every later version installs over the previous one without
+  uninstalling or re-pairing. The build now fails if the signer ever changes
+  (`tools/release_fingerprint.txt`).
+- **~10 ms Fire TV key response.** A persistent interactive ADB shell, native `cmd input
+  keyevent`, and a dedicated FIFO key worker replace the ~500 ms per-press round trip.
+- **Simultaneous multi-TV pool.** Two TVs stay connected in memory, so switching is instant.
+- **Stremio and SmartTube buttons** on the main remote view.
+
+## 2.3.5 — version code 16
+
+### Added
+
+- **Stremio and SmartTube launch buttons** beside Netflix and YouTube, resolving every known
+  package id (`com.stremio.one`, `com.stremio.tv`, `com.stremio`,
+  `com.liskovsoft.smarttubetv*`, `org.smarttube.*`).
+- **Fire TV Cube and Toshiba Fire TV volume.** Volume and mute invoke `input keyevent
+  24/25/164` together with the media-session and stream-volume commands, plus hybrid IR+Wi-Fi
+  volume when an IR profile is selected in AUTO mode.
+- **Full `/24` sweep for Fire OS.** Every host on the subnet is probed on 5555 for ADB and
+  8008/8009 for WhisperPlay/DIAL, including hosts that drop packets on closed ports, with a
+  guided ADB setup dialog.
 
 ## 2.3.4 — version code 15
 
