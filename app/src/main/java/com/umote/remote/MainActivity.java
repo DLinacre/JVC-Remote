@@ -157,6 +157,11 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
     private Button autoScanStartButton;
     private Button autoScanConfirmButton;
     private Button autoScanNextButton;
+    private TextView autoScanVolumeNote;
+    /** Phone media volume when the scan dialog opened, or -1 when it cannot be read. */
+    private int autoScanVolumeAtOpen = -1;
+    /** Last media volume the dialog already reported, so one change is not announced twice. */
+    private int autoScanVolumeReported = -1;
 
     private SharedPreferences prefs;
     private CertStore certStore;
@@ -463,7 +468,7 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
                 return info.versionName;
             }
         } catch (Exception ignored) { }
-        return "2.6.0";
+        return "2.6.1";
     }
 
     private void bindViews() {
@@ -4633,16 +4638,26 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
         root.addView(nextButton);
 
         TextView hint = new TextView(this);
-        hint.setText("Heads-up: while this dialog is open, your phone's VOLUME UP key steps the "
-                + "sweep instead of changing the handset volume \u2014 that intercept is what makes "
-                + "the key work here. On some phones the hardware volume step still happens first, "
-                + "so if your handset volume moves during a scan, that is the phone, not the sweep. "
-                + "Only Volume Up is transmitted to the TV.");
+        hint.setText("Tip: while this dialog is open, VOLUME UP steps the sweep instead of the "
+                + "media volume \u2014 that intercept is what makes the key work here. U-Mote cannot "
+                + "promise every phone obeys it, so it watches your phone's media volume and says "
+                + "below if it moves. Only Volume Up is transmitted to the TV.");
         hint.setTextColor(0xFF9AA6B5);
         hint.setTextSize(11f);
         hint.setLineSpacing((int) (2 * dp), 1f);
         hint.setPadding(0, (int) (10 * dp), 0, 0);
         root.addView(hint);
+
+        // The handset's own volume step cannot be predicted from code, so it is observed:
+        // this line stays hidden until the media volume actually differs from what it was
+        // when the dialog opened, and then says what happened in plain words.
+        autoScanVolumeNote = new TextView(this);
+        autoScanVolumeNote.setTextColor(0xFFF5C518);
+        autoScanVolumeNote.setTextSize(11f);
+        autoScanVolumeNote.setLineSpacing((int) (2 * dp), 1f);
+        autoScanVolumeNote.setPadding(0, (int) (8 * dp), 0, 0);
+        autoScanVolumeNote.setVisibility(View.GONE);
+        root.addView(autoScanVolumeNote);
 
         TextView closeBtn = new TextView(this);
         closeBtn.setText("CLOSE");
@@ -4670,6 +4685,9 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
             autoScanStartButton = null;
             autoScanConfirmButton = null;
             autoScanNextButton = null;
+            autoScanVolumeNote = null;
+            autoScanVolumeAtOpen = -1;
+            autoScanVolumeReported = -1;
         });
         // The rocker walks the sweep. Whether the phone also applies its own volume step
         // before this listener sees the key is device behaviour, so no comment here claims it does not.
@@ -4680,13 +4698,55 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
             if (event.getAction() == android.view.KeyEvent.ACTION_DOWN) {
                 pauseAutoScanSweep();
                 sendAutoScanStep(autoScanSent + 1);
+                reportHandsetVolumeChange();
             }
             return true; // consumed: the rocker drives the sweep rather than the media volume
         });
         closeBtn.setOnClickListener(v -> dialog.dismiss());
         styleDarkDialog(dialog);
         dialog.show();
+        autoScanVolumeAtOpen = readMediaVolume();
+        autoScanVolumeReported = autoScanVolumeAtOpen;
         refreshAutoScanRecent();
+    }
+
+    /**
+     * Reads the phone's media volume, or -1 when it cannot be read. Nothing here needs a
+     * permission: it is the app's own audio stream query, used only to describe what the
+     * handset did while the scan dialog was open.
+     */
+    private int readMediaVolume() {
+        try {
+            android.media.AudioManager audio =
+                    (android.media.AudioManager) getSystemService(Context.AUDIO_SERVICE);
+            if (audio == null) {
+                return -1;
+            }
+            return audio.getStreamVolume(android.media.AudioManager.STREAM_MUSIC);
+        } catch (RuntimeException e) {
+            return -1;
+        }
+    }
+
+    /**
+     * The scan dialog consumes VOLUME UP, but whether the phone also applies its own volume
+     * step before the dialog sees the key is device behaviour. Instead of claiming it cannot
+     * happen, this reports it when it does. The volume is never changed back: a user who
+     * turned the phone down meant it.
+     */
+    private void reportHandsetVolumeChange() {
+        if (autoScanVolumeAtOpen < 0 || autoScanVolumeNote == null) {
+            return;
+        }
+        int now = readMediaVolume();
+        if (now < 0 || now == autoScanVolumeReported) {
+            return;
+        }
+        autoScanVolumeReported = now;
+        autoScanVolumeNote.setText("Heads-up: your phone's media volume moved from "
+                + autoScanVolumeAtOpen + " to " + now + " while the sweep was running. That is the "
+                + "handset's own volume step, not the sweep \u2014 U-Mote sent only Volume Up to the TV.");
+        autoScanVolumeNote.setVisibility(View.VISIBLE);
     }
 
     private void resumeAutoScanSweep() {

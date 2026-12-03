@@ -59,7 +59,7 @@ U-Mote is an open Android universal TV remote. The universal catalogue is built 
 
 | | |
 |---|---|
-| Latest release | **[Download the APK](https://github.com/DLinacre/u-mote/releases/latest)** (v2.6.0, version code 29) |
+| Latest release | **[Download the APK](https://github.com/DLinacre/u-mote/releases/latest)** (v2.6.1, version code 30) |
 | Website | **[u-mote.vercel.app](https://u-mote.vercel.app)** |
 | Direct file | [`releases/latest/download/U-Mote.apk`](https://github.com/DLinacre/u-mote/releases/latest/download/U-Mote.apk) |
 | Requires | Android 7.0+ (API 24). Infrared needs a phone with a real IR blaster. |
@@ -96,21 +96,30 @@ What that button is, precisely:
 
 ## Accessibility
 
-Two things are enforced by a test on every build, and one thing is deliberately not claimed.
+Three properties are checked on every build by tests that read the resources. One property each
+of them cannot reach is stated plainly at the end.
 
-**Touch size.** Every clickable control in `activity_main.xml` is at least **44dp** in each fixed
-dimension. That covers the tools button (formerly 30×28dp), the MODE / TEST VOL + / FIND TV row,
-the REMOTES / MORE KEYS / DEVICES dock and the colour keys. `0dp` widths are measured by the layout
-weight, not fixed, so they are not part of the rule. Android recommends 48dp: the D-pad is 56dp,
-OK is 68dp and the volume and channel keys are 54dp, so the floor is 44dp — a floor, not a target.
+**Touch size — 48dp, the platform recommendation.** Every clickable control, in every layout, is at
+least 48dp in each fixed dimension, and that includes sizes that come from a shared style rather
+than the layout: `RemoteButton`, `ColourButton`, `StatusPillButton`, `SmallUtilButton` and the rest
+declared 28–46dp until 2.6.1. `wrap_content` controls must declare a `minHeight` of 48dp, `0dp`
+widths are sized by the layout weight and are not fixed sizes, and the D-pad (56dp), OK (68dp) and
+volume/channel keys (54dp) stay larger than the floor.
 
-**TalkBack labels.** Every clickable control carries either its own text or a
-`contentDescription`, so nothing is announced as an unlabelled button.
+**Font scale.** Every text size in every layout and style is in `sp`, so it follows the system
+font setting, and a button's height is `wrap_content` with a 48dp minimum — at a large font it
+grows instead of cutting the label off.
 
-**What the test cannot see.** [`LayoutAccessibilityTest`](app/src/test/java/com/umote/remote/LayoutAccessibilityTest.java)
-reads the layout file. It cannot measure contrast on your screen, how a theme looks to you, how
-TalkBack phrases a sentence in your language, or what happens at 200% font scale. None of that has
-been measured on a device here, and none of it is claimed.
+**Contrast.** [`ContrastTest`](app/src/test/java/com/umote/remote/ContrastTest.java) resolves the
+palette and each button drawable's default fill and applies WCAG's formula. Eleven text pairs and
+six button-label pairs must reach 4.5:1. The tightest is the white POWER label on its red at
+4.59:1, which has a test of its own.
+
+**TalkBack.** Every clickable control has either its own text or a `contentDescription`.
+
+**What none of this can see.** These tests read files: they cannot see how a theme looks on your
+screen, what a display does to a colour, how TalkBack speaks a sentence in your language, or how a
+button feels under a thumb. No rendered screen has been inspected, on this device or any other.
 
 **Back always means back.** The TOOLS panel is drawn over the remote rather than being a separate
 screen, so Back closes it first and only leaves the app once it is closed. Both dispatch paths are
@@ -148,11 +157,13 @@ buttons carry their own labels.
 
    **About the VOLUME UP key.** While the scan dialog is open it consumes VOLUME UP
    (`OnKeyListener` returning `true`), which is why the rocker steps the sweep instead of the media
-   volume. That much is the code. Whether a given handset still applies its own volume step before
-   the dialog sees the key is device behaviour that has **not been measured here** — so if your
-   handset volume moves during a scan, it is the phone's own step, not the sweep. Only Volume Up is
-   ever transmitted to the TV, and VOLUME DOWN is deliberately left alone, so it still changes the
-   phone's volume as usual.
+   volume. Whether a particular handset still applies its own volume step before the dialog sees the
+   key is device behaviour this project has not measured — so since 2.6.1 the dialog **watches** it:
+   it reads the media volume when it opens and again after every key press, and if it changed it
+   says so on screen ("moved from 5 to 6 — that is the handset's own step, not the sweep"). It never
+   changes the volume back. It watches the media stream only, so a phone that routes VOLUME UP to a
+   different stream still cannot be seen. Only Volume Up is transmitted to the TV, and VOLUME DOWN is
+   deliberately left alone, so it still changes the phone's volume as usual.
 6. Unmapped keys are disabled. U-Mote never invents a code by copying another remote's table.
 
 Infrared is one-way. Android can report that it transmitted a pattern, but cannot tell whether the TV understood it. A **Power** test can toggle the set, so keep power out of automatic discovery and test it manually only when the TV state is known.
@@ -162,7 +173,19 @@ Infrared is one-way. Android can report that it transmitted a pattern, but canno
 Latest first. The full history, with the reasoning and the caveats, is in [`CHANGELOG.md`](CHANGELOG.md)
 and on each [release page](https://github.com/DLinacre/u-mote/releases).
 
-### 2.6.0 — easier to hit, easier to back out of (current, version code 29)
+### 2.6.1 — 48dp for real, contrast measured, and the volume observed (current, version code 30)
+
+- **The 44dp floor was hiding smaller controls.** Shared styles still declared 28–46dp, and the
+  2.6.0 gate only read the layout's own attributes. Every style is 48dp now, every layout is
+  checked, and the gate follows the style chain — which immediately found four short controls in
+  the welcome wizard (36–46dp) and the clickable SHOW SUPPORT row, now all 48dp.
+- **Buttons grow with your font size** instead of clipping their label at a fixed height.
+- **Auto-Find reports your phone's media volume** when it moves mid-scan, instead of claiming it
+  cannot. It watches the media stream and never changes the volume back.
+- **Contrast is measured by a test** — WCAG AA, eleven text pairs and six button labels — and the
+  tightest pair, the POWER label at 4.59:1, has its own test.
+
+### 2.6.0 — easier to hit, easier to back out of (version code 29)
 
 - **Every control is at least 44dp tall**, including the tools button that used to be 30×28dp and
   the REMOTES / MORE KEYS / DEVICES dock that used to be 34dp. See [Accessibility](#accessibility).

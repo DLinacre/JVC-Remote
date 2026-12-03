@@ -2,9 +2,9 @@ package com.umote.remote;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 
+import org.junit.BeforeClass;
 import org.junit.Test;
 import org.w3c.dom.Document;
 import org.w3c.dom.Element;
@@ -14,84 +14,252 @@ import org.w3c.dom.NodeList;
 import java.io.File;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 
-import javax.xml.parsers.DocumentBuilder;
 import javax.xml.parsers.DocumentBuilderFactory;
 
 /**
- * Keeps two promises about the remote screen honest without a device or an emulator:
+ * Static accessibility gates for every layout in the app.
  *
+ * <p>Three promises, all checked against the xml rather than a rendered screen:</p>
  * <ol>
- *   <li>every control the thumb can hit is at least {@value #MIN_TOUCH_DP}dp in each fixed
- *       dimension (0dp means "measured by the layout weight", so it is not a fixed size);</li>
- *   <li>every control can be described to TalkBack, either by its own text or by a
- *       content description.</li>
+ *   <li>a control is never smaller than {@value #MIN_TOUCH_DP}dp in a fixed dimension, and a
+ *       control whose height is {@code wrap_content} declares a {@code minHeight} of at least
+ *       that, so large system fonts make it taller instead of clipping the label;</li>
+ *   <li>every control can be described to TalkBack — its own text or a content description;</li>
+ *   <li>every text size is in {@code sp}, the unit that follows the user's font-size setting.</li>
  * </ol>
  *
- * This is a static check of the layout file, not a rendering test: it cannot tell you how a
- * button looks, only that nobody has quietly shrunk it again.
+ * <p>What this cannot see: contrast (that is {@link ContrastTest}), a rendered screen, TalkBack's
+ * actual speech, or a thumb. Those remain unmeasured and the README says so.</p>
  */
 public class LayoutAccessibilityTest {
 
-    /** The floor this project enforces. Android recommends 48dp; the D-pad, volume, channel and OK exceed it. */
-    private static final int MIN_TOUCH_DP = 44;
+    /** Android recommends 48dp; this project now meets it rather than approximating it. */
+    static final int MIN_TOUCH_DP = 48;
 
     private static final String ANDROID_NS = "http://schemas.android.com/apk/res/android";
 
-    private static Document layout() throws Exception {
-        File root = findRepositoryRoot();
-        File layout = new File(root, "app/src/main/res/layout/activity_main.xml");
-        assertTrue("activity_main.xml must exist", layout.isFile());
-        DocumentBuilderFactory factory = DocumentBuilderFactory.newInstance();
-        factory.setNamespaceAware(true);
-        DocumentBuilder builder = factory.newDocumentBuilder();
-        return builder.parse(layout);
+    private static File root;
+    private static final Map<String, Map<String, String>> styles = new HashMap<>();
+    private static final Map<String, String> styleParents = new HashMap<>();
+
+    @BeforeClass
+    public static void loadStyles() throws Exception {
+        root = findRepositoryRoot();
+        Document doc = parse(new File(root, "app/src/main/res/values/themes.xml"));
+        NodeList styleNodes = doc.getElementsByTagName("style");
+        for (int i = 0; i < styleNodes.getLength(); i++) {
+            Element style = (Element) styleNodes.item(i);
+            String name = style.getAttribute("name");
+            Map<String, String> values = new HashMap<>();
+            NodeList items = style.getElementsByTagName("item");
+            for (int j = 0; j < items.getLength(); j++) {
+                Element item = (Element) items.item(j);
+                values.put(item.getAttribute("name"), item.getTextContent().trim());
+            }
+            styles.put(name, values);
+            styleParents.put(name, style.getAttribute("parent"));
+        }
     }
 
     @Test
-    public void everyControlIsAtLeastTheMinimumTouchSize() throws Exception {
-        Document doc = layout();
-        NodeList all = doc.getElementsByTagName("*");
-        StringBuilder tooSmall = new StringBuilder();
-        for (int i = 0; i < all.getLength(); i++) {
-            Node node = all.item(i);
-            if (!(node instanceof Element) || !isInteractive((Element) node)) {
-                continue;
+    public void everyControlMeetsTheTouchAndFontScaleFloor() throws Exception {
+        StringBuilder problems = new StringBuilder();
+        for (File layout : layouts()) {
+            Document doc = parse(layout);
+            NodeList all = doc.getElementsByTagName("*");
+            for (int i = 0; i < all.getLength(); i++) {
+                if (!(all.item(i) instanceof Element)) {
+                    continue;
+                }
+                Element element = (Element) all.item(i);
+                if (!isInteractive(element)) {
+                    continue;
+                }
+                checkSize(layout.getName(), element, "layout_height", "minHeight", problems);
+                checkSize(layout.getName(), element, "layout_width", "minWidth", problems);
             }
-            Element element = (Element) node;
-            checkDimension(element, "layout_width", tooSmall);
-            checkDimension(element, "layout_height", tooSmall);
         }
-        assertEquals("controls below " + MIN_TOUCH_DP + "dp: " + tooSmall,
-                0, tooSmall.length());
+        assertEquals("controls below " + MIN_TOUCH_DP + "dp:\n" + problems, 0, problems.length());
     }
 
     @Test
     public void everyControlCanBeDescribedToTalkBack() throws Exception {
-        Document doc = layout();
-        NodeList all = doc.getElementsByTagName("*");
-        StringBuilder nameless = new StringBuilder();
-        for (int i = 0; i < all.getLength(); i++) {
-            Node node = all.item(i);
-            if (!(node instanceof Element) || !isInteractive((Element) node)) {
-                continue;
-            }
-            Element element = (Element) node;
-            String text = androidAttribute(element, "text");
-            String described = androidAttribute(element, "contentDescription");
-            boolean hasText = text != null && !text.trim().isEmpty();
-            boolean hasDescription = described != null && !described.trim().isEmpty();
-            if (!hasText && !hasDescription) {
-                nameless.append(id(element)).append(' ');
+        StringBuilder problems = new StringBuilder();
+        for (File layout : layouts()) {
+            Document doc = parse(layout);
+            NodeList all = doc.getElementsByTagName("*");
+            for (int i = 0; i < all.getLength(); i++) {
+                if (!(all.item(i) instanceof Element)) {
+                    continue;
+                }
+                Element element = (Element) all.item(i);
+                if (!isInteractive(element)) {
+                    continue;
+                }
+                String text = android(element, "text");
+                String described = android(element, "contentDescription");
+                boolean named = (text != null && !text.trim().isEmpty())
+                        || (described != null && !described.trim().isEmpty());
+                if (!named) {
+                    problems.append(layout.getName()).append(':').append(id(element)).append(' ');
+                }
             }
         }
-        assertEquals("controls with no text and no content description: " + nameless,
-                0, nameless.length());
+        assertEquals("controls with no text and no content description: " + problems,
+                0, problems.length());
+    }
+
+    @Test
+    public void everyTextSizeFollowsTheUsersFontScale() throws Exception {
+        StringBuilder problems = new StringBuilder();
+        for (File layout : layouts()) {
+            Document doc = parse(layout);
+            NodeList all = doc.getElementsByTagName("*");
+            for (int i = 0; i < all.getLength(); i++) {
+                Element element = (Element) all.item(i);
+                String size = android(element, "textSize");
+                if (size != null && !size.endsWith("sp")) {
+                    problems.append(layout.getName()).append(':').append(id(element))
+                            .append('=').append(size).append(' ');
+                }
+            }
+        }
+        for (Map.Entry<String, Map<String, String>> style : styles.entrySet()) {
+            String size = style.getValue().get("android:textSize");
+            if (size != null && !size.endsWith("sp")) {
+                problems.append("style ").append(style.getKey()).append('=').append(size).append(' ');
+            }
+        }
+        assertEquals("text sizes that do not scale with the system font setting: " + problems,
+                0, problems.length());
+    }
+
+    private static void checkSize(String layoutName, Element element, String dimension,
+                                  String minimum, StringBuilder problems) {
+        String value = effective(element, dimension);
+        String label = layoutName + ':' + id(element) + ' ' + dimension + '=' + value;
+        if (value == null) {
+            problems.append(label).append(" (no size declared) ");
+            return;
+        }
+        if (value.endsWith("dp")) {
+            int dp;
+            try {
+                dp = Integer.parseInt(value.substring(0, value.length() - 2));
+            } catch (NumberFormatException e) {
+                return;
+            }
+            // 0dp means "sized by the weight", match_parent means "sized by the parent";
+            // neither is a fixed size this rule can judge.
+            if (dp > 0 && dp < MIN_TOUCH_DP) {
+                problems.append(label).append(' ');
+            }
+            return;
+        }
+        if ("wrap_content".equals(value)) {
+            String declared = effective(element, minimum);
+            if (declared == null) {
+                problems.append(label).append(" (wrap_content without ").append(minimum)
+                        .append(" >= ").append(MIN_TOUCH_DP).append("dp) ");
+                return;
+            }
+            if (declared.endsWith("dp")) {
+                int dp = Integer.parseInt(declared.substring(0, declared.length() - 2));
+                if (dp < MIN_TOUCH_DP) {
+                    problems.append(label).append(" (").append(minimum).append('=')
+                            .append(declared).append(") ");
+                }
+            }
+        }
+    }
+
+    /** Layout attribute first, then the style chain, exactly as the platform resolves them. */
+    private static String effective(Element element, String name) {
+        String direct = android(element, name);
+        if (direct != null && !direct.isEmpty()) {
+            return direct;
+        }
+        String style = element.getAttribute("style");
+        if (style == null || style.isEmpty()) {
+            return null;
+        }
+        String current = style.startsWith("@style/") ? style.substring("@style/".length()) : style;
+        for (int guard = 0; guard < 12 && current != null; guard++) {
+            Map<String, String> values = styles.get(current);
+            if (values == null) {
+                return null;
+            }
+            String value = values.get("android:" + name);
+            if (value != null) {
+                return value;
+            }
+            String parent = styleParents.get(current);
+            current = parent == null || parent.isEmpty() || parent.startsWith("android:")
+                    || parent.startsWith("@android:") ? null : parent;
+        }
+        return null;
+    }
+
+    private static boolean isInteractive(Element element) {
+        if ("true".equalsIgnoreCase(android(element, "clickable"))) {
+            return true;
+        }
+        String tag = element.getTagName();
+        return "Button".equals(tag) || "ImageButton".equals(tag);
+    }
+
+    private static List<File> layouts() {
+        File dir = new File(root, "app/src/main/res/layout");
+        List<File> files = new ArrayList<>();
+        File[] found = dir.listFiles();
+        if (found != null) {
+            for (File file : found) {
+                if (file.getName().endsWith(".xml")) {
+                    files.add(file);
+                }
+            }
+        }
+        assertFalse("no layouts found under " + dir, files.isEmpty());
+        return files;
+    }
+
+    private static Document parse(File file) throws Exception {
+        DocumentBuilderFactory factory = DocumentBuilderFactory.newInstance();
+        factory.setNamespaceAware(true);
+        return factory.newDocumentBuilder().parse(file);
+    }
+
+    private static String id(Element element) {
+        String id = android(element, "id");
+        return id == null ? element.getTagName() : id.replace("@+id/", "");
+    }
+
+    private static String android(Element element, String name) {
+        if (!element.hasAttributeNS(ANDROID_NS, name)) {
+            return null;
+        }
+        return element.getAttributeNS(ANDROID_NS, name);
+    }
+
+    static File findRepositoryRoot() {
+        File candidate = new File(".").getAbsoluteFile();
+        for (int i = 0; i < 6 && candidate != null; i++) {
+            if (new File(candidate, "app/src/main").isDirectory()) {
+                return candidate;
+            }
+            candidate = candidate.getParentFile();
+        }
+        assertTrue("run these tests from the repository (Gradle does)", false);
+        return new File(".");
     }
 
     @Test
     public void theSupportLinkIsTheSameAddressInTheAppAndOnTheSite() throws Exception {
-        File root = findRepositoryRoot();
         String activity = new String(Files.readAllBytes(
                 new File(root, "app/src/main/java/com/umote/remote/MainActivity.java").toPath()),
                 StandardCharsets.UTF_8);
@@ -103,68 +271,19 @@ public class LayoutAccessibilityTest {
                 activity.contains("openUrl(SUPPORT_URL)"));
         assertTrue("the site must link to the same support address", site.contains(url));
         assertFalse("no second, different PayPal address may creep into the site",
-                site.contains("paypal.me/") && countOccurrences(site, "paypal.me/") !=
-                        countOccurrences(site, "paypal.me/dlinacre16"));
+                count(site, "paypal.me/") != count(site, "paypal.me/dlinacre16"));
     }
 
-    private static int countOccurrences(String haystack, String needle) {
-        int count = 0;
+    private static int count(String haystack, String needle) {
+        int hits = 0;
         int from = 0;
         while (true) {
             int at = haystack.indexOf(needle, from);
             if (at < 0) {
-                return count;
+                return hits;
             }
-            count++;
+            hits++;
             from = at + needle.length();
         }
-    }
-
-    private static boolean isInteractive(Element element) {
-        if ("true".equalsIgnoreCase(androidAttribute(element, "clickable"))) {
-            return true;
-        }
-        String tag = element.getTagName();
-        return "Button".equals(tag) || "ImageButton".equals(tag);
-    }
-
-    private static void checkDimension(Element element, String attribute, StringBuilder tooSmall) {
-        String value = androidAttribute(element, attribute);
-        if (value == null || !value.endsWith("dp")) {
-            return; // match_parent / wrap_content / 0dp-with-weight are not fixed sizes
-        }
-        int dp;
-        try {
-            dp = Integer.parseInt(value.substring(0, value.length() - 2));
-        } catch (NumberFormatException e) {
-            return;
-        }
-        if (dp > 0 && dp < MIN_TOUCH_DP) {
-            tooSmall.append(id(element)).append('=').append(value).append(' ');
-        }
-    }
-
-    private static String id(Element element) {
-        String id = androidAttribute(element, "id");
-        return id == null ? element.getTagName() : id.replace("@+id/", "");
-    }
-
-    private static String androidAttribute(Element element, String name) {
-        if (!element.hasAttributeNS(ANDROID_NS, name)) {
-            return null;
-        }
-        return element.getAttributeNS(ANDROID_NS, name);
-    }
-
-    private static File findRepositoryRoot() {
-        File candidate = new File(".").getAbsoluteFile();
-        for (int i = 0; i < 6 && candidate != null; i++) {
-            if (new File(candidate, "app/src/main").isDirectory()) {
-                return candidate;
-            }
-            candidate = candidate.getParentFile();
-        }
-        assertNotNull("run these tests from the repository (Gradle does)", candidate);
-        return new File(".");
     }
 }

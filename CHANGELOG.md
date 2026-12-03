@@ -5,6 +5,52 @@ changed and why; nothing here is a compatibility claim. For the download itself 
 [releases page](https://github.com/DLinacre/u-mote/releases), and for checking one see
 [docs/VERIFYING_RELEASES.md](docs/VERIFYING_RELEASES.md).
 
+## 2.6.1 — version code 30
+
+Closes the three gaps 2.6.0 named. Two of them turn out to have been wider than the release said.
+
+### Fixed
+
+- **The 44dp floor was not the whole story: the shared button styles still said 28–46dp.** The
+  2.6.0 check read the layout's own attributes, so a button that took its size from
+  `@style/RemoteButton`, `@style/ColourButton`, `@style/StatusPillButton` or
+  `@style/SmallUtilButton` kept whatever the style declared — 28dp for a status pill, 38dp for a
+  colour key, 40dp for a utility button. Every style now declares `minHeight`/`minWidth` 48dp, the
+  layout agrees, and the gate resolves the style chain instead of trusting the attribute.
+- **Every layout is covered, not just the remote screen.** `dialog_welcome.xml` is in the check now, and it
+  immediately found four more controls below the floor: FIND TV (46dp), USE INFRARED (46dp), AUTO-FIND
+  (42dp) and the manual IP entry (36dp). All four are 48dp. The SHOW SUPPORT strip, which is a clickable
+  row rather than a button, also gained a 48dp `minHeight`, and CONNECT gained a 48dp `minWidth`.
+- **48dp, not 44dp.** Android's recommendation is 48dp; 2.6.0 settled for 44 and said so. The floor
+  is now the recommendation itself: no control is smaller than 48dp in a fixed dimension, and the
+  D-pad (56dp), OK (68dp) and volume/channel keys (54dp) stay larger.
+
+### Changed
+
+- **Buttons grow instead of clipping.** A button's height is now `wrap_content` with a 48dp
+  minimum, so a large system font makes the button taller rather than cutting the label off at a
+  fixed height. The floor and the growth are both checked: a `wrap_content` control must declare a
+  `minHeight` of at least 48dp, and every text size in every layout and style must be in `sp`, the
+  unit that follows the user's font-size setting.
+- **Auto-Find reports your phone's media volume when it moves.** The dialog cannot stop a handset
+  applying its own volume step before the key reaches the app, so it no longer claims otherwise: it
+  reads the media volume when the dialog opens, reads it again after each VOLUME UP press, and if it
+  changed it says so — "moved from 5 to 6 … that is the handset's own volume step, not the sweep".
+  It never changes the volume back: a user who turned the phone down meant it. It watches the media
+  stream, so a phone that routes VOLUME UP somewhere else still cannot be seen; that limit is
+  written in the README rather than glossed over.
+
+### Added
+
+- **Contrast is now measured, not asserted.** `ContrastTest` resolves the palette in `colors.xml`
+  and the default `<solid>` fill of each button drawable, then applies WCAG's formula: eleven text
+  pairs and six button-label pairs must reach the AA ratio of 4.5:1. The tightest pair in the app is
+  the white POWER label on its red, at 4.59:1, and it now has its own test so a future theme change
+  fails the build before it ships. What this measures is the declared colour, not a gradient, a
+  pressed state, or what a screen does with it.
+- The touch gate also covers `ImageButton` and any view marked `clickable="true"`, in every layout
+  and through the whole style chain.
+
 ## 2.6.0 — version code 29
 
 A quality release: nothing new to control, everything already there made easier to hit, easier to
