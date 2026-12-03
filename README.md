@@ -52,13 +52,14 @@ U-Mote is an open Android universal TV remote. The universal catalogue is built 
 
 **Contents:** [Get it](#get-it) · [Quick start](#quick-start) · [What changed](#what-changed) ·
 [Coverage and evidence](#coverage-and-evidence) · [Optional Wi-Fi control](#optional-wi-fi-control) ·
-[Build and test](#build-and-test) · [Docs](#docs) · [Brand assets](#brand-assets)
+[Support](#support) · [Build and test](#build-and-test) · [Docs](#docs) ·
+[Brand assets](#brand-assets)
 
 ## Get it
 
 | | |
 |---|---|
-| Latest release | **[Download the APK](https://github.com/DLinacre/u-mote/releases/latest)** (v2.5.8, version code 27) |
+| Latest release | **[Download the APK](https://github.com/DLinacre/u-mote/releases/latest)** (v2.5.9, version code 28) |
 | Website | **[u-mote.vercel.app](https://u-mote.vercel.app)** |
 | Direct file | [`releases/latest/download/U-Mote.apk`](https://github.com/DLinacre/u-mote/releases/latest/download/U-Mote.apk) |
 | Requires | Android 7.0+ (API 24). Infrared needs a phone with a real IR blaster. |
@@ -77,6 +78,22 @@ passing check does *not* prove.
 Application ID: `com.umote.remote` (new in 2.0.0, so it installs alongside the old `com.jvc.remote` app
 rather than replacing it).
 
+## Support
+
+U-Mote is free: no ads, no paid tier, no account, nothing locked behind a payment. There is one
+ask, and it sits in the app header — **♥ SHOW SUPPORT**. Tapping it opens
+[**paypal.me/dlinacre16**](https://www.paypal.me/dlinacre16) in whatever browser the phone has.
+The same invite is on [the website](https://u-mote.vercel.app#support).
+
+What that button is, precisely:
+
+| Question | Answer |
+|---|---|
+| Does it change the app? | No. It launches an `ACTION_VIEW` intent to an `https` address. There is no in-app purchase, no licence check and no "supported" flag stored anywhere. |
+| Is anything gated behind it? | No. Every IR map, every WiFi controller, the updater and the diagnostics work identically whether or not it is ever tapped. |
+| Does U-Mote see the payment? | No. The payment happens on PayPal's site in the browser. The app sends nothing, receives nothing, and stores nothing. |
+| What if the phone cannot open links? | The URL is shown in a toast, so the tap still tells you where to go. |
+
 ## Quick start
 
 1. **Open U-Mote.** No account, no sign-in, no cloud. Choose **USE INFRARED**.
@@ -86,7 +103,10 @@ rather than replacing it).
    for volume — that is the only thing it proves.
 4. **Don't know the model?** Use **AUTO-FIND BY VOLUME UP**: it tries every map, numbered, e.g.
    "#64 made the volume increase". Confirm the number and U-Mote saves that map. It never sends
-   Power, and it never saves a map you did not confirm.
+   Power, and it never saves a map you did not confirm. Your phone's VOLUME UP key can step the
+   sweep too, because the scan dialog consumes that key — but some phones apply their own volume
+   step first, so the handset volume may move while you scan. See the note under
+   [Choosing a remote](#choosing-a-remote).
 5. **Wi-Fi instead of IR?** The same screen offers Android TV / Google TV, Samsung Tizen, LG webOS,
    Sony BRAVIA, Fire TV, Roku and Vestel over your own network — optional, and IR keeps working
    without it. See [Optional Wi-Fi control](#optional-wi-fi-control).
@@ -102,6 +122,14 @@ buttons carry their own labels.
 3. Use **MORE KEYS** for source keys that have no dedicated button. Each entry shows its protocol and address/command, or its raw segment count.
 4. No brand is preselected. Type in the search box to filter the 117 brands, or scroll the alphabetical list. After choosing a map, U-Mote offers a **VOLUME +** test before saving.
 5. Don't know the model? **AUTO-FIND BY VOLUME UP** tries every map with one harmless Volume Up burst per numbered step and shows the number, e.g. "#64". When the TV's volume jumps, confirm that number and U-Mote saves the matching map. It only starts when you start it, it never sends Power, and it never saves a map you did not confirm.
+
+   **About the VOLUME UP key.** While the scan dialog is open it consumes VOLUME UP
+   (`OnKeyListener` returning `true`), which is why the rocker steps the sweep instead of the media
+   volume. That much is the code. Whether a given handset still applies its own volume step before
+   the dialog sees the key is device behaviour that has **not been measured here** — so if your
+   handset volume moves during a scan, it is the phone's own step, not the sweep. Only Volume Up is
+   ever transmitted to the TV, and VOLUME DOWN is deliberately left alone, so it still changes the
+   phone's volume as usual.
 6. Unmapped keys are disabled. U-Mote never invents a code by copying another remote's table.
 
 Infrared is one-way. Android can report that it transmitted a pattern, but cannot tell whether the TV understood it. A **Power** test can toggle the set, so keep power out of automatic discovery and test it manually only when the TV state is known.
@@ -111,7 +139,19 @@ Infrared is one-way. Android can report that it transmitted a pattern, but canno
 Latest first. The full history, with the reasoning and the caveats, is in [`CHANGELOG.md`](CHANGELOG.md)
 and on each [release page](https://github.com/DLinacre/u-mote/releases).
 
-### 2.5.8 — layout fix for Android 15+ (current, version code 27)
+### 2.5.9 — support link, and an honest Auto-Find note (current, version code 28)
+
+- **♥ SHOW SUPPORT sits under the header**, where the layout fix left room. It opens
+  [paypal.me/dlinacre16](https://www.paypal.me/dlinacre16) in the phone's browser. Nothing is
+  gated behind it and nothing is stored — see [Support](#support).
+- **The website has the same ask**, in a section of its own, in the same words.
+- **The Auto-Find tip no longer claims the handset volume can never move.** The dialog does
+  consume VOLUME UP while it is open — that is why the rocker steps the sweep — but whether a
+  phone applies its own volume step first is device behaviour this project has not measured, and
+  the old wording said it never happened. The tip, the code comment and the site now say what the
+  code does and what it cannot promise.
+
+### 2.5.8 — layout fix for Android 15+ (version code 27)
 
 - **Nothing sits under the system bars any more.** Android 15 draws every app edge to edge for
   SDK 35+ targets (and the opt-out is ignored from 16), so the header was under the status bar and

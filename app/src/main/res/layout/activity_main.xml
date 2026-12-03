@@ -42,7 +42,7 @@
           android:layout_height="wrap_content"
           android:layout_weight="1"
           android:layout_marginStart="10dp"
-          android:text="U-MOTE  v2.5.8"
+          android:text="U-MOTE  v2.5.9"
           android:textColor="@color/text_primary"
           android:textSize="13.5sp"
           android:textStyle="bold"
@@ -76,6 +76,45 @@
           android:minHeight="0dp"
           android:stateListAnimator="@null"
           android:contentDescription="Connection and remote tools" />
+    </LinearLayout>
+
+    <!-- ===== Support strip: the app is free; this is the only thing it asks for ===== -->
+    <LinearLayout
+        android:id="@+id/cardSupport"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="10dp"
+        android:orientation="horizontal"
+        android:gravity="center_vertical"
+        android:background="@drawable/bg_pill_blue"
+        android:paddingStart="12dp"
+        android:paddingEnd="12dp"
+        android:paddingTop="9dp"
+        android:paddingBottom="9dp"
+        android:clickable="true"
+        android:focusable="true"
+        android:contentDescription="Open the U-Mote support page in PayPal">
+
+      <TextView
+          android:layout_width="wrap_content"
+          android:layout_height="wrap_content"
+          android:text="♥  SHOW SUPPORT"
+          android:textColor="#79B8FF"
+          android:textSize="11.5sp"
+          android:textStyle="bold"
+          android:letterSpacing="0.06"
+          android:singleLine="true" />
+
+      <TextView
+          android:layout_width="0dp"
+          android:layout_height="wrap_content"
+          android:layout_weight="1"
+          android:gravity="end"
+          android:text="FREE APP · TIPS WELCOME"
+          android:textColor="@color/text_secondary"
+          android:textSize="9.5sp"
+          android:letterSpacing="0.04"
+          android:singleLine="true" />
     </LinearLayout>
 
     <!-- ===== Hero Status Card (matches docs/screenshots/remote.svg) ===== -->

@@ -78,6 +78,12 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
     private static final String KEY_IR_PROFILE_ID = "ir_profile_id";
     private static final String KEY_FIRST_RUN_DONE = "first_run_done";
     private static final String KEY_UPDATE_DISMISSED = "update_dismissed";
+
+    /**
+     * The only funding link the app carries. Tapping the support strip opens this in
+     * whatever browser the phone has; nothing in U-Mote is locked behind it.
+     */
+    private static final String SUPPORT_URL = "https://www.paypal.me/dlinacre16";
     private static final String KEY_MODE = "mode";
     private static final String KEY_LAYOUT_MODE = "layout_mode";
     private static final String KEY_THEME = "theme_id";
@@ -236,11 +242,25 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
         root.requestApplyInsets();
     }
 
+    /**
+     * The header offers one free-app ask: open the project's PayPal page. It is a plain
+     * browser intent — no in-app purchase, no account, no entitlement. If the phone has
+     * nothing that can open an https link (or the device policy blocks it), the URL is
+     * shown instead of the tap doing nothing.
+     */
+    private void wireSupportStrip() {
+        View support = findViewById(R.id.cardSupport);
+        if (support != null) {
+            support.setOnClickListener(v -> openUrl(SUPPORT_URL));
+        }
+    }
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_main);
         applySystemBarInsets();
+        wireSupportStrip();
 
         prefs = getSharedPreferences(PREFS, Context.MODE_PRIVATE);
         LocalNetwork.setPermissionChecker(this::hasLocalNetworkAccess);
@@ -401,7 +421,7 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
                 return info.versionName;
             }
         } catch (Exception ignored) { }
-        return "2.5.8";
+        return "2.5.9";
     }
 
     private void bindViews() {
@@ -4534,8 +4554,11 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
         root.addView(nextButton);
 
         TextView hint = new TextView(this);
-        hint.setText("Tip: your phone's VOLUME UP key also steps through the maps, so the "
-                + "handset volume never changes while you scan. Only Volume Up is transmitted.");
+        hint.setText("Heads-up: while this dialog is open, your phone's VOLUME UP key steps the "
+                + "sweep instead of changing the handset volume \u2014 that intercept is what makes "
+                + "the key work here. On some phones the hardware volume step still happens first, "
+                + "so if your handset volume moves during a scan, that is the phone, not the sweep. "
+                + "Only Volume Up is transmitted to the TV.");
         hint.setTextColor(0xFF9AA6B5);
         hint.setTextSize(11f);
         hint.setLineSpacing((int) (2 * dp), 1f);
@@ -4569,16 +4592,17 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
             autoScanConfirmButton = null;
             autoScanNextButton = null;
         });
-        // The handset volume rocker walks the sweep; the phone's own volume is untouched.
+        // The rocker walks the sweep. Whether the phone also applies its own volume step
+        // before this listener sees the key is device behaviour, so no comment here claims it does not.
         dialog.setOnKeyListener((d, keyCode, event) -> {
             if (keyCode != android.view.KeyEvent.KEYCODE_VOLUME_UP) {
-                return false; // VOLUME DOWN still changes the phone's own volume
+                return false; // VOLUME DOWN is left alone, so it still changes the phone's volume
             }
             if (event.getAction() == android.view.KeyEvent.ACTION_DOWN) {
                 pauseAutoScanSweep();
                 sendAutoScanStep(autoScanSent + 1);
             }
-            return true; // the rocker drives the sweep, not the handset volume
+            return true; // consumed: the rocker drives the sweep rather than the media volume
         });
         closeBtn.setOnClickListener(v -> dialog.dismiss());
         styleDarkDialog(dialog);
