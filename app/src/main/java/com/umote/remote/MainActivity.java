@@ -134,6 +134,21 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
     private boolean seekVolumeTrackingCancelled;
     private AlertDialog welcomeDialog;
 
+    // Numbered Volume Up auto-find sweep (see showIrAutoScanDialog).
+    private AlertDialog autoScanDialog;
+    private List<IrAutoScan.Step> autoScanSteps = Collections.emptyList();
+    private int autoScanSent;
+    private boolean autoScanSweeping;
+    private boolean autoScanSending;
+    private TextView autoScanNumberView;
+    private TextView autoScanTitleView;
+    private TextView autoScanDetailView;
+    private TextView autoScanProgressView;
+    private LinearLayout autoScanRecentRow;
+    private Button autoScanStartButton;
+    private Button autoScanConfirmButton;
+    private Button autoScanNextButton;
+
     private SharedPreferences prefs;
     private CertStore certStore;
     private SecureTokenStore tokenStore;
@@ -308,12 +323,19 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
     @Override
     protected void onPause() {
         stopRepeat();
+        // Never keep firing Volume Up bursts while the app is in the background.
+        pauseAutoScanSweep();
         super.onPause();
     }
 
     @Override
     protected void onDestroy() {
         stopRepeat();
+        ui.removeCallbacks(autoScanTick);
+        if (autoScanDialog != null && autoScanDialog.isShowing()) {
+            autoScanDialog.dismiss();
+            autoScanDialog = null;
+        }
         if (welcomeDialog != null && welcomeDialog.isShowing()) {
             welcomeDialog.dismiss();
             welcomeDialog = null;
@@ -341,7 +363,7 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
                 return info.versionName;
             }
         } catch (Exception ignored) { }
-        return "2.5.4";
+        return "2.5.5";
     }
 
     private void bindViews() {
@@ -3169,6 +3191,20 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
             dialog.dismiss();
             scanTapped();
         });
+        View autoFindBtn = content.findViewById(R.id.welcomeAutoFind);
+        if (autoFindBtn != null) {
+            autoFindBtn.setOnClickListener(v -> {
+                markFirstRunDone();
+                dialog.dismiss();
+                prefs.edit().putString(KEY_MODE, MODE_IR).apply();
+                updateModeButton();
+                if (!irAvailable()) {
+                    showNoIrDialog();
+                } else {
+                    showIrAutoScanDialog();
+                }
+            });
+        }
         View enterIpBtn = content.findViewById(R.id.welcomeEnterIp);
         if (enterIpBtn != null) {
             enterIpBtn.setOnClickListener(v -> {
@@ -3443,7 +3479,10 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
                         + irTx.capabilities().report()
                         + "\n\nChoose your TV's brand and model. Every map shows where its codes "
                         + "came from before you commit, and the app sends a Volume + test before "
-                        + "saving it.")
+                        + "saving it."
+                        + "\n\nDon't know the model? AUTO-FIND tries every IR map with a harmless "
+                        + "Volume Up burst and numbers each one, so the number that moves the "
+                        + "volume is the remote that works.")
                 .setPositiveButton(IrCodeDatabase.isNoProfile(profile)
                                 ? "Choose my TV" : "Send VOLUME + test",
                         (d, w) -> {
@@ -3453,6 +3492,13 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
                             } else {
                                 testVolumeFor(profile);
                             }
+                        })
+                .setNeutralButton("Auto-find by VOL +",
+                        (d, w) -> {
+                            markFirstRunDone();
+                            prefs.edit().putString(KEY_MODE, MODE_IR).apply();
+                            updateModeButton();
+                            showIrAutoScanDialog();
                         })
                 .setNegativeButton(IrCodeDatabase.isNoProfile(profile) ? "Skip for now" : "Choose another TV",
                         (d, w) -> {
@@ -3574,6 +3620,27 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
         callout.addView(cSub);
         layout.addView(callout);
 
+        // Numbered Volume Up auto-find: the seamless path when the model is unknown.
+        final AlertDialog[] brandsDialogHolder = new AlertDialog[1];
+        Button autoFindBtn = new Button(this);
+        autoFindBtn.setAllCaps(false);
+        autoFindBtn.setBackgroundResource(R.drawable.bg_pill_ready);
+        autoFindBtn.setTextColor(0xFF0B1220);
+        autoFindBtn.setTextSize(12.5f);
+        autoFindBtn.setTypeface(null, android.graphics.Typeface.BOLD);
+        autoFindBtn.setText("\u26A1  AUTO-FIND BY VOLUME UP \u2014 try every map, numbered");
+        LinearLayout.LayoutParams autoFindLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, (int) (44 * dp));
+        autoFindLp.topMargin = (int) (8 * dp);
+        autoFindBtn.setLayoutParams(autoFindLp);
+        autoFindBtn.setOnClickListener(v -> {
+            if (brandsDialogHolder[0] != null) {
+                brandsDialogHolder[0].dismiss();
+            }
+            showIrAutoScanDialog();
+        });
+        layout.addView(autoFindBtn);
+
         LinearLayout filterRow = new LinearLayout(this);
         filterRow.setOrientation(LinearLayout.HORIZONTAL);
         LinearLayout.LayoutParams filterRowLp = new LinearLayout.LayoutParams(
@@ -3679,6 +3746,7 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
         final AlertDialog brandsDialog = new AlertDialog.Builder(this)
                 .setView(layout)
                 .create();
+        brandsDialogHolder[0] = brandsDialog;
         backBtn.setOnClickListener(v -> brandsDialog.dismiss());
         list.setOnItemClickListener((parent, view, position, id) -> {
             brandsDialog.dismiss();
@@ -3793,6 +3861,23 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
             layout.addView(oneTapUseBtn);
         }
 
+        Button brandAutoFind = new Button(this);
+        brandAutoFind.setAllCaps(false);
+        brandAutoFind.setBackgroundResource(R.drawable.bg_pill_ready);
+        brandAutoFind.setTextColor(0xFF0B1220);
+        brandAutoFind.setTextSize(11.5f);
+        brandAutoFind.setTypeface(null, android.graphics.Typeface.BOLD);
+        brandAutoFind.setText("\u26A1  NOT SURE? AUTO-FIND BY VOLUME UP (NUMBERED)");
+        LinearLayout.LayoutParams brandAutoLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, (int) (40 * dp));
+        brandAutoLp.bottomMargin = (int) (8 * dp);
+        brandAutoFind.setLayoutParams(brandAutoLp);
+        brandAutoFind.setOnClickListener(v -> {
+            dialog.dismiss();
+            showIrAutoScanDialog();
+        });
+        layout.addView(brandAutoFind);
+
         final EditText brandSearch = new EditText(this);
         brandSearch.setHint("\uD83D\uDD0D  Filter " + brand + " models (e.g. UE40J5, BN59, QLED)…");
         brandSearch.setHintTextColor(0xFF9AA6B5);
@@ -3876,17 +3961,7 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
 
     /** Source folder is the brand in Flipper-IRDB; no brand receives special treatment. */
     private static String brandOf(IrProfile profile) {
-        String source = profile.source == null ? "" : profile.source;
-        int start = source.indexOf("TVs/");
-        if (start >= 0) {
-            int end = source.indexOf('/', start + 4);
-            if (end > start + 4) {
-                return source.substring(start + 4, end).replace('_', ' ')
-                        .replaceAll("(?<=[a-z])(?=[A-Z])", " ");
-            }
-        }
-        int space = profile.label.indexOf(' ');
-        return space > 0 ? profile.label.substring(0, space) : "Other";
+        return IrBrowserFilter.brandOf(profile);
     }
 
     /**
@@ -4212,6 +4287,447 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
                 postStatus("\u2717 Test could not be encoded — see DIAGNOSTICS", COLOR_BAD, false, null);
             }
         });
+    }
+
+    // ---------------- IR auto-find: numbered Volume Up sweep ----------------
+
+    private static final long AUTO_SCAN_INTERVAL_MS = 1800L;
+
+    private final Runnable autoScanTick = new Runnable() {
+        @Override
+        public void run() {
+            if (!autoScanSweeping) return;
+            if (autoScanSending) {
+                ui.postDelayed(this, 400);
+                return;
+            }
+            if (autoScanSent >= autoScanSteps.size()) {
+                pauseAutoScanSweep();
+                if (autoScanProgressView != null) {
+                    autoScanProgressView.setText("Every numbered step has been tried. "
+                            + "If the volume never moved, your TV may need a map with a different "
+                            + "Volume Up code — try the brand list instead.");
+                }
+                return;
+            }
+            sendAutoScanStep(autoScanSent + 1);
+            ui.postDelayed(this, AUTO_SCAN_INTERVAL_MS);
+        }
+    };
+
+    /**
+     * Auto-find: sends one harmless Volume Up burst per numbered step across
+     * every IR map that carries a Volume Up code, sweeping automatically or one
+     * press at a time, and saves the map the owner confirms.
+     *
+     * <p>Seamless by design: the number on screen is the only thing a person has
+     * to remember ("64 made the volume go up"). Maps that send an identical
+     * Volume Up burst share one step, so the sweep is under a hundred steps
+     * instead of four hundred, and confirming a step lets the owner pick which
+     * of the sharing maps is theirs.</p>
+     */
+    private void showIrAutoScanDialog() {
+        if (autoScanDialog != null && autoScanDialog.isShowing()) {
+            return;
+        }
+        if (!irAvailable()) {
+            showNoIrDialog();
+            return;
+        }
+        final List<IrAutoScan.Step> steps = IrAutoScan.steps();
+        if (steps.isEmpty()) {
+            new AlertDialog.Builder(this)
+                    .setTitle("No testable IR maps")
+                    .setMessage("None of the installed IR maps carries a Volume Up code, so an "
+                            + "automatic Volume Up scan cannot run. Reload the app's IR database "
+                            + "and try again.")
+                    .setPositiveButton("OK", null)
+                    .show();
+            return;
+        }
+        autoScanSteps = steps;
+        autoScanSent = 0;
+        autoScanSweeping = false;
+        autoScanSending = false;
+
+        final float dp = getResources().getDisplayMetrics().density;
+        android.widget.ScrollView scroll = new android.widget.ScrollView(this);
+        scroll.setBackgroundColor(0xFF10141B);
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        int pad = (int) (18 * dp);
+        root.setPadding(pad, pad, pad, pad);
+        scroll.addView(root);
+
+        TextView kicker = new TextView(this);
+        kicker.setText("IR AUTO-FIND  ·  VOLUME UP ONLY");
+        kicker.setTextColor(0xFF79B8FF);
+        kicker.setTextSize(10f);
+        kicker.setTypeface(null, android.graphics.Typeface.BOLD);
+        kicker.setLetterSpacing(0.12f);
+        root.addView(kicker);
+
+        TextView title = new TextView(this);
+        title.setText("Let the TV tell us");
+        title.setTextColor(0xFFF2F4F8);
+        title.setTextSize(23f);
+        title.setTypeface(null, android.graphics.Typeface.BOLD);
+        title.setPadding(0, (int) (4 * dp), 0, 0);
+        root.addView(title);
+
+        TextView intro = new TextView(this);
+        intro.setText("Point the phone at the TV. U-Mote tries every IR map in turn, one "
+                + "harmless Volume Up burst at a time, and numbers each attempt. When the "
+                + "volume jumps, tap the green button with that number — only Volume Up is "
+                + "ever sent, and nothing is saved until you confirm.");
+        intro.setTextColor(0xFF9AA6B5);
+        intro.setTextSize(12.5f);
+        intro.setLineSpacing((int) (2 * dp), 1f);
+        intro.setPadding(0, (int) (4 * dp), 0, (int) (12 * dp));
+        root.addView(intro);
+
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setBackgroundResource(R.drawable.bg_status_card);
+        int cardPad = (int) (14 * dp);
+        card.setPadding(cardPad, (int) (12 * dp), cardPad, (int) (12 * dp));
+        root.addView(card, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+
+        autoScanNumberView = new TextView(this);
+        autoScanNumberView.setText(IrAutoScan.progressLabel(0, steps.size()));
+        autoScanNumberView.setTextColor(0xFFF2F4F8);
+        autoScanNumberView.setTextSize(30f);
+        autoScanNumberView.setTypeface(null, android.graphics.Typeface.BOLD);
+        autoScanNumberView.setLetterSpacing(0.02f);
+        card.addView(autoScanNumberView);
+
+        autoScanTitleView = new TextView(this);
+        autoScanTitleView.setText("Press START, or tap SEND NEXT to try map #1");
+        autoScanTitleView.setTextColor(0xFFC9D4E2);
+        autoScanTitleView.setTextSize(13f);
+        autoScanTitleView.setPadding(0, (int) (2 * dp), 0, 0);
+        card.addView(autoScanTitleView);
+
+        autoScanDetailView = new TextView(this);
+        autoScanDetailView.setText(IrAutoScan.summary(steps.size(), IrAutoScan.mapsSupportingVolumeUp())
+                + ". Maps that send the same Volume Up code share one number.");
+        autoScanDetailView.setTextColor(0xFF9AA6B5);
+        autoScanDetailView.setTextSize(11.5f);
+        autoScanDetailView.setLineSpacing((int) (2 * dp), 1f);
+        autoScanDetailView.setPadding(0, (int) (6 * dp), 0, 0);
+        card.addView(autoScanDetailView);
+
+        autoScanProgressView = new TextView(this);
+        autoScanProgressView.setText("Nothing sent yet.");
+        autoScanProgressView.setTextColor(0xFF79B8FF);
+        autoScanProgressView.setTextSize(11.5f);
+        autoScanProgressView.setTypeface(null, android.graphics.Typeface.BOLD);
+        autoScanProgressView.setPadding(0, (int) (8 * dp), 0, 0);
+        card.addView(autoScanProgressView);
+
+        autoScanRecentRow = new LinearLayout(this);
+        autoScanRecentRow.setOrientation(LinearLayout.HORIZONTAL);
+        LinearLayout.LayoutParams recentLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        recentLp.topMargin = (int) (10 * dp);
+        autoScanRecentRow.setLayoutParams(recentLp);
+        card.addView(autoScanRecentRow);
+
+        autoScanConfirmButton = new Button(this);
+        autoScanConfirmButton.setAllCaps(false);
+        autoScanConfirmButton.setBackgroundResource(R.drawable.bg_pill_ready);
+        autoScanConfirmButton.setTextColor(0xFF0B1220);
+        autoScanConfirmButton.setTextSize(14f);
+        autoScanConfirmButton.setTypeface(null, android.graphics.Typeface.BOLD);
+        autoScanConfirmButton.setText("VOLUME WENT UP");
+        autoScanConfirmButton.setEnabled(false);
+        autoScanConfirmButton.setAlpha(0.45f);
+        LinearLayout.LayoutParams confirmLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, (int) (52 * dp));
+        confirmLp.topMargin = (int) (12 * dp);
+        autoScanConfirmButton.setLayoutParams(confirmLp);
+        autoScanConfirmButton.setOnClickListener(v -> {
+            int number = Math.max(autoScanSent, 1);
+            if (number >= 1 && number <= autoScanSteps.size()) {
+                showAutoScanMatches(autoScanSteps.get(number - 1));
+            }
+        });
+        root.addView(autoScanConfirmButton);
+
+        autoScanStartButton = new Button(this);
+        autoScanStartButton.setAllCaps(false);
+        autoScanStartButton.setBackgroundResource(R.drawable.btn_accent);
+        autoScanStartButton.setTextColor(0xFFFFFFFF);
+        autoScanStartButton.setTextSize(13.5f);
+        autoScanStartButton.setTypeface(null, android.graphics.Typeface.BOLD);
+        autoScanStartButton.setText("\u25B6  AUTO-SWEEP EVERY 1.8 s");
+        LinearLayout.LayoutParams startLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, (int) (48 * dp));
+        startLp.topMargin = (int) (10 * dp);
+        autoScanStartButton.setLayoutParams(startLp);
+        autoScanStartButton.setOnClickListener(v -> {
+            if (autoScanSweeping) {
+                pauseAutoScanSweep();
+                autoScanProgressView.setText("Sweep paused at #" + Math.max(autoScanSent, 0)
+                        + ". Press START to continue, or SEND NEXT for one step.");
+            } else {
+                resumeAutoScanSweep();
+            }
+        });
+        root.addView(autoScanStartButton);
+
+        final Button nextButton = new Button(this);
+        autoScanNextButton = nextButton;
+        nextButton.setAllCaps(false);
+        nextButton.setBackgroundResource(R.drawable.btn_find_tv_hero);
+        nextButton.setTextColor(0xFF79B8FF);
+        nextButton.setTextSize(12.5f);
+        nextButton.setTypeface(null, android.graphics.Typeface.BOLD);
+        nextButton.setText("SEND NEXT VOL +  (#1)");
+        LinearLayout.LayoutParams nextLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, (int) (44 * dp));
+        nextLp.topMargin = (int) (8 * dp);
+        nextButton.setLayoutParams(nextLp);
+        nextButton.setOnClickListener(v -> {
+            pauseAutoScanSweep();
+            sendAutoScanStep(autoScanSent + 1);
+        });
+        root.addView(nextButton);
+
+        TextView hint = new TextView(this);
+        hint.setText("Tip: your phone's VOLUME UP key also steps through the maps, so the "
+                + "handset volume never changes while you scan. Only Volume Up is transmitted.");
+        hint.setTextColor(0xFF9AA6B5);
+        hint.setTextSize(11f);
+        hint.setLineSpacing((int) (2 * dp), 1f);
+        hint.setPadding(0, (int) (10 * dp), 0, 0);
+        root.addView(hint);
+
+        TextView closeBtn = new TextView(this);
+        closeBtn.setText("CLOSE");
+        closeBtn.setTextColor(0xFF2F81F7);
+        closeBtn.setTextSize(12f);
+        closeBtn.setTypeface(null, android.graphics.Typeface.BOLD);
+        closeBtn.setGravity(android.view.Gravity.CENTER);
+        closeBtn.setPadding(0, (int) (14 * dp), 0, (int) (4 * dp));
+        root.addView(closeBtn);
+
+        final AlertDialog dialog = new AlertDialog.Builder(this)
+                .setView(scroll)
+                .create();
+        this.autoScanDialog = dialog;
+        dialog.setOnDismissListener(d -> {
+            pauseAutoScanSweep();
+            if (autoScanDialog == dialog) {
+                autoScanDialog = null;
+            }
+            autoScanNumberView = null;
+            autoScanTitleView = null;
+            autoScanDetailView = null;
+            autoScanProgressView = null;
+            autoScanRecentRow = null;
+            autoScanStartButton = null;
+            autoScanConfirmButton = null;
+            autoScanNextButton = null;
+        });
+        // The handset volume rocker walks the sweep; the phone's own volume is untouched.
+        dialog.setOnKeyListener((d, keyCode, event) -> {
+            if (keyCode != android.view.KeyEvent.KEYCODE_VOLUME_UP) {
+                return false; // VOLUME DOWN still changes the phone's own volume
+            }
+            if (event.getAction() == android.view.KeyEvent.ACTION_DOWN) {
+                pauseAutoScanSweep();
+                sendAutoScanStep(autoScanSent + 1);
+            }
+            return true; // the rocker drives the sweep, not the handset volume
+        });
+        closeBtn.setOnClickListener(v -> dialog.dismiss());
+        styleDarkDialog(dialog);
+        dialog.show();
+        refreshAutoScanRecent();
+    }
+
+    private void resumeAutoScanSweep() {
+        if (autoScanSteps.isEmpty()) return;
+        autoScanSweeping = true;
+        if (autoScanStartButton != null) {
+            autoScanStartButton.setText("\u23F8  PAUSE AUTO-SWEEP");
+        }
+        ui.removeCallbacks(autoScanTick);
+        ui.post(autoScanTick);
+    }
+
+    private void pauseAutoScanSweep() {
+        autoScanSweeping = false;
+        ui.removeCallbacks(autoScanTick);
+        if (autoScanStartButton != null) {
+            autoScanStartButton.setText("\u25B6  AUTO-SWEEP EVERY 1.8 s");
+        }
+    }
+
+    /** Sends step {@code number} (1-based) and shows it as the number to remember. */
+    private void sendAutoScanStep(final int number) {
+        if (autoScanSteps.isEmpty() || autoScanSending) return;
+        if (number > autoScanSteps.size()) {
+            pauseAutoScanSweep();
+            if (autoScanProgressView != null) {
+                autoScanProgressView.setText("Every numbered step has been tried.");
+            }
+            return;
+        }
+        final int clamped = Math.max(1, number);
+        final IrAutoScan.Step step = autoScanSteps.get(clamped - 1);
+        autoScanSending = true;
+        if (autoScanNumberView != null) {
+            autoScanNumberView.setText(autoScanStepHeadline(step));
+        }
+        if (autoScanTitleView != null) {
+            autoScanTitleView.setText("Sending " + step.title() + "\u2026");
+        }
+        if (autoScanDetailView != null) {
+            autoScanDetailView.setText(step.mapsSummary() + "  " + step.codeSummary());
+        }
+        worker.execute(() -> {
+            final SendResult result = sendIrFor(step.primary, IrAutoScan.TEST_ACTION);
+            final String detail = irTx != null ? irTx.lastDetail() : "";
+            ui.post(() -> {
+                autoScanSending = false;
+                if (autoScanDialog == null || !autoScanDialog.isShowing()) {
+                    return;
+                }
+                if (result != SendResult.OK) {
+                    pauseAutoScanSweep();
+                    if (autoScanTitleView != null) {
+                        autoScanTitleView.setText(step.title());
+                    }
+                    if (autoScanProgressView != null) {
+                        autoScanProgressView.setText("\u2717 #" + step.number
+                                + " was not transmitted (" + result + ")"
+                                + (detail == null || detail.isEmpty() ? "" : " — " + detail));
+                        autoScanProgressView.setTextColor(COLOR_BAD);
+                    }
+                    postStatus("\u2717 Auto-find could not send #" + step.number
+                            + " — see DIAGNOSTICS", COLOR_BAD, false, null);
+                    return;
+                }
+                autoScanSent = Math.max(autoScanSent, step.number);
+                if (autoScanNumberView != null) {
+                    autoScanNumberView.setText(autoScanStepHeadline(step));
+                }
+                if (autoScanTitleView != null) {
+                    autoScanTitleView.setText(step.title());
+                }
+                if (autoScanDetailView != null) {
+                    autoScanDetailView.setText(step.mapsSummary() + "  " + step.codeSummary());
+                }
+                if (autoScanProgressView != null) {
+                    autoScanProgressView.setTextColor(0xFF79B8FF);
+                    autoScanProgressView.setText(IrAutoScan.triedLabel(step)
+                            + "  \u00B7  watch the TV's volume");
+                }
+                if (autoScanConfirmButton != null) {
+                    autoScanConfirmButton.setEnabled(true);
+                    autoScanConfirmButton.setAlpha(1f);
+                    autoScanConfirmButton.setText(IrAutoScan.confirmLabel(step.number));
+                }
+                if (autoScanNextButton != null) {
+                    autoScanNextButton.setText("SEND NEXT VOL +  (#"
+                            + Math.min(step.number + 1, autoScanSteps.size()) + ")");
+                }
+                refreshAutoScanRecent();
+            });
+        });
+    }
+
+    private String autoScanStepHeadline(IrAutoScan.Step step) {
+        return IrAutoScan.stepHeadline(step, autoScanSteps.size());
+    }
+
+    /** Last few numbered attempts, so a one-step reaction delay is never a dead end. */
+    private void refreshAutoScanRecent() {
+        if (autoScanRecentRow == null) return;
+        autoScanRecentRow.removeAllViews();
+        List<IrAutoScan.Step> recent = IrAutoScan.recent(autoScanSteps, autoScanSent, 3);
+        if (recent.isEmpty()) return;
+        final float dp = getResources().getDisplayMetrics().density;
+        TextView label = new TextView(this);
+        label.setText("WAS IT ONE OF THESE? ");
+        label.setTextColor(0xFF9AA6B5);
+        label.setTextSize(9.5f);
+        label.setTypeface(null, android.graphics.Typeface.BOLD);
+        label.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        autoScanRecentRow.addView(label);
+        for (final IrAutoScan.Step step : recent) {
+            Button chip = new Button(this);
+            chip.setAllCaps(false);
+            chip.setBackgroundResource(R.drawable.bg_pill_blue);
+            chip.setTextColor(0xFF79B8FF);
+            chip.setTextSize(10.5f);
+            chip.setTypeface(null, android.graphics.Typeface.BOLD);
+            chip.setText(IrAutoScan.shortLabel(step));
+            chip.setMinWidth(0);
+            chip.setMinHeight(0);
+            chip.setPadding((int) (10 * dp), 0, (int) (10 * dp), 0);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT, (int) (30 * dp));
+            lp.rightMargin = (int) (6 * dp);
+            chip.setLayoutParams(lp);
+            chip.setOnClickListener(v -> showAutoScanMatches(step));
+            autoScanRecentRow.addView(chip);
+        }
+    }
+
+    /**
+     * Confirms a numbered step. When several maps send the identical Volume Up
+     * burst the owner picks the one whose brand/model matches their TV.
+     */
+    private void showAutoScanMatches(final IrAutoScan.Step step) {
+        if (step == null) return;
+        pauseAutoScanSweep();
+        if (step.maps.size() == 1) {
+            confirmAutoScanMap(step, step.primary);
+            return;
+        }
+        final IrProfile[] choices = step.maps.toArray(new IrProfile[0]);
+        String[] items = new String[choices.length];
+        for (int i = 0; i < choices.length; i++) {
+            IrProfile p = choices[i];
+            items[i] = IrBrowserFilter.brandOf(p) + " \u00B7 " + p.label
+                    + "  (" + p.commands.size() + " keys)";
+        }
+        new AlertDialog.Builder(this)
+                .setTitle("Map #" + step.number + " works \u2014 which TV is it?")
+                .setMessage(step.maps.size() + " IR maps send the same Volume Up code. Pick the "
+                        + "brand and model printed on your TV or remote; U-Mote saves all of that "
+                        + "map's keys.")
+                .setItems(items, (d, which) -> confirmAutoScanMap(step, choices[which]))
+                .setNegativeButton("Back", null)
+                .show();
+    }
+
+    private void confirmAutoScanMap(final IrAutoScan.Step step, final IrProfile profile) {
+        if (profile == null) return;
+        pauseAutoScanSweep();
+        saveChosenProfile(profile);
+        prefs.edit().putString(KEY_MODE, MODE_IR).apply();
+        updateModeButton();
+        updateIdleHint();
+        if (autoScanDialog != null && autoScanDialog.isShowing()) {
+            autoScanDialog.dismiss();
+        }
+        postStatus("\u2713 Auto-find #" + step.number + " confirmed \u2014 " + profile.label,
+                COLOR_OK, false, null);
+        new AlertDialog.Builder(this)
+                .setTitle("Remote saved \u2014 map #" + step.number)
+                .setMessage("The TV answered Volume Up from map #" + step.number + ":\n\n"
+                        + profile.label + "\n"
+                        + IrBrowserFilter.protocolSummaryBadge(profile) + "\n\n"
+                        + "Every key in that map is now on the remote. Only Volume Up was sent "
+                        + "during the scan, and no other code was guessed from it.")
+                .setPositiveButton("Send VOLUME + again", (d, w) -> testVolumeFor(profile))
+                .setNegativeButton("Done", null)
+                .show();
     }
 
     /** Profile-driven sheet for extra IR keys + quick toggle for the secondary control deck. */

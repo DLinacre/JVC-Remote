@@ -246,6 +246,18 @@
                     android:layout_height="wrap_content"
                     android:orientation="horizontal" />
             </HorizontalScrollView>
+
+            <Button
+                android:id="@+id/welcomeAutoFind"
+                android:layout_width="match_parent"
+                android:layout_height="42dp"
+                android:layout_marginTop="10dp"
+                android:background="@drawable/bg_pill_ready"
+                android:text="@string/welcome_auto_find"
+                android:textColor="#0B1220"
+                android:textSize="11.5sp"
+                android:textStyle="bold"
+                android:stateListAnimator="@null" />
         </LinearLayout>
 
         <TextView

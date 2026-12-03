@@ -57,6 +57,15 @@ Only install an APK whose version matches [`apk/version.json`](apk/version.json)
 
 Application ID: `com.umote.remote` (new in 2.0.0; it installs alongside the old `com.jvc.remote` app rather than replacing it).
 
+## What is new in 2.5.5
+
+- **IR Auto-Find — every IR map, numbered.** Point the phone at the TV and U-Mote sends one harmless Volume Up burst per numbered step across the whole catalogue. Whatever number makes the volume jump is the remote that works: tap that number and U-Mote saves the map. Nothing is saved before you confirm, and Power is never transmitted.
+- **Three ways to drive the sweep.** Auto-sweep one step every 1.8 s, tap **SEND NEXT VOL +** for a single burst, or press your phone's **VOLUME UP** key — the dialog consumes it, so the handset volume never changes while you scan. A **WAS IT ONE OF THESE?** row keeps the last three numbers one tap away when a human reaction lags a step.
+- **Under a hundred steps, not four hundred.** Dozens of community maps reuse the same NEC / Samsung32 Volume Up code, so steps are de-duplicated by the exact encoded waveform. Confirming a number lists every map that sends that code (brand, model, key count) so you pick your real TV rather than a guess.
+- **Reachable everywhere.** Auto-Find sits in the setup wizard's Infrared card, at the top of the brand browser, at the top of each brand's model list, and as a neutral button on the "Choose your TV" prompt.
+- **Tests.** `IrAutoScanTest` proves contiguous 1-based numbering, Volume-Up-only encoding, no repeated waveform, exact reachability of every sendable map, JVC-first ordering, and stable numbered wording.
+- **Version 2.5.5 (code 24).**
+
 ## What is new in 2.3.0
 
 - **Genuine Samsung Tizen, LG webOS, and Sony BRAVIA local network controllers.**
@@ -119,7 +128,7 @@ There are two different kinds of map in U-Mote, and the app never blurs them.
 | Brands | 117 |
 | Protocols | 15 Flipper families + raw |
 | Evidence tier | database-sourced, encoder unit-tested, **not physically tested for U-Mote** |
-| Automatic search | never |
+| Automatic search | user-initiated only — numbered Volume Up sweep, never Power |
 
 Every parsed key is re-encoded by this app's own encoder; raw-only keys replay the recorded timings. The loader rejects values that do not fit the protocol's field widths and reports the count instead of silently truncating. This is software evidence: it proves the app can produce the stored waveform, not that a particular television will respond.
 
@@ -143,8 +152,9 @@ default and are not presented as more likely than another brand.
 1. Open **REMOTES**. Pick your brand, then the model or remote whose name matches your handset. The subtitle shows the map's evidence tier, key count, mixed-protocol status and whether it has a volume key.
 2. Use **TEST VOL +** first. It sends only a harmless Volume Up burst so you can judge by the TV's volume bar.
 3. Use **MORE KEYS** for source keys that have no dedicated button. Each entry shows its protocol and address/command, or its raw segment count.
-4. No brand is preselected. Type in the search box to filter the 117 brands, or scroll the alphabetical list. After choosing a map, U-Mote offers a **VOLUME +** test before saving. No automatic brand sweep exists, so no unwanted code set can be tried on your TV.
-5. Unmapped keys are disabled. U-Mote never invents a code by copying another remote's table.
+4. No brand is preselected. Type in the search box to filter the 117 brands, or scroll the alphabetical list. After choosing a map, U-Mote offers a **VOLUME +** test before saving.
+5. Don't know the model? **AUTO-FIND BY VOLUME UP** tries every map with one harmless Volume Up burst per numbered step and shows the number, e.g. "#64". When the TV's volume jumps, confirm that number and U-Mote saves the matching map. It only starts when you start it, it never sends Power, and it never saves a map you did not confirm.
+6. Unmapped keys are disabled. U-Mote never invents a code by copying another remote's table.
 
 Infrared is one-way. Android can report that it transmitted a pattern, but cannot tell whether the TV understood it. A **Power** test can toggle the set, so keep power out of automatic discovery and test it manually only when the TV state is known.
 

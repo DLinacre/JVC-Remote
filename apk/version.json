@@ -1,7 +1,7 @@
 {
-  "version_code": 23,
-  "version_name": "2.5.4",
-  "download_url": "https://github.com/DLinacre/u-mote/releases/download/v2.5.4/U-Mote.apk",
-  "apk_url": "https://github.com/DLinacre/u-mote/releases/download/v2.5.4/U-Mote.apk",
-  "notes": "v2.5.4: Multi-TV shared-house discovery & JVC TV overhaul — non-blocking parallel SSDP receiver, sequential mDNS resolution queue, full JVC Fire TV Edition / JVC SmartCenter / JVC Android TV / JVC Roku TV detection and brand naming, one-tap TEST VOL + (Identify) in Find my TV, and cross-listed JVC Smart TV / Fire TV IR profiles."
+  "version_code": 24,
+  "version_name": "2.5.5",
+  "download_url": "https://github.com/DLinacre/u-mote/releases/download/v2.5.5/U-Mote.apk",
+  "apk_url": "https://github.com/DLinacre/u-mote/releases/download/v2.5.5/U-Mote.apk",
+  "notes": "v2.5.5: IR Auto-Find — every IR map is tried with one harmless Volume Up burst, numbered step by step (fewer than a hundred steps cover all 402 maps because identical volume codes share a number). Pick a step manually, let it auto-sweep, or press your phone's VOLUME UP key, then confirm the number that made the TV's volume move and U-Mote saves that remote."
 }

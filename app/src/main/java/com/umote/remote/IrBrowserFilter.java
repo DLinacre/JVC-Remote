@@ -59,6 +59,26 @@ public final class IrBrowserFilter {
 
     private IrBrowserFilter() { }
 
+    /**
+     * Brand a map belongs to: the Flipper-IRDB {@code TVs/<Brand>/} folder when
+     * the source names one, otherwise the first word of the label.
+     */
+    public static String brandOf(IrProfile profile) {
+        if (profile == null) return "";
+        String source = profile.source == null ? "" : profile.source;
+        int start = source.indexOf("TVs/");
+        if (start >= 0) {
+            int end = source.indexOf('/', start + 4);
+            if (end > start + 4) {
+                return source.substring(start + 4, end).replace('_', ' ')
+                        .replaceAll("(?<=[a-z])(?=[A-Z])", " ");
+            }
+        }
+        String label = profile.label == null ? "" : profile.label;
+        int space = label.indexOf(' ');
+        return space > 0 ? label.substring(0, space) : "Other";
+    }
+
     public static List<IrProfile> filter(
             List<IrProfile> profiles,
             String searchQuery,

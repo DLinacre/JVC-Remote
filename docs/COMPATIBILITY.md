@@ -96,7 +96,10 @@ U-Mote 2.3.0 documents the exact network and IR support state for major TV manuf
 - The brand browser is alphabetical and searchable; no brand is pinned first.
 - Setup sends only an explicitly sourced **Volume Up** command, and only after
   the owner has chosen a map and tapped the test button.
-- There is no automatic brand sweep.
+- There is no silent brand sweep. **IR Auto-Find** is a numbered, owner-started
+  Volume Up sweep: one burst per step, a number on screen for each attempt, no
+  Power, no background transmission, and a map is saved only after the owner
+  confirms the number whose burst moved the TV's volume.
 - A profile with Volume Up is saved only after the owner confirms the TV
   responded. A map without Volume Up offers an explicit "save without testing".
 - Search/setup never sends Power, Source or an inferred command.

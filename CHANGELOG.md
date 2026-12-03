@@ -1,5 +1,38 @@
 # Changelog
 
+## 2.5.5 — version code 24
+
+### Added
+
+- **IR Auto-Find — every IR map, numbered Volume Up sweep (`IrAutoScan` + `MainActivity`).**
+  - New **AUTO-FIND BY VOLUME UP** flow, reachable from the setup wizard, the brand
+    browser and each brand's model list. Point the phone at the TV and U-Mote sends
+    one harmless Volume Up burst per numbered step, so the number on screen ("#64")
+    is the map that made the volume move.
+  - Three ways to drive it: an automatic sweep every 1.8 s, a single **SEND NEXT
+    VOL +** step, or the phone's own **VOLUME UP** key — which is consumed by the
+    dialog, so the handset volume never changes while scanning.
+  - Steps are de-duplicated by the exact encoded Volume Up waveform: the catalogue
+    reuses the same NEC / Samsung32 volume codes across dozens of models, so roughly a hundred numbered steps cover all 402 maps instead of four hundred wasted bursts.
+  - Confirming a number shows every map that sends that identical code (brand,
+    model, key count) so the owner picks their real TV, then saves that map and
+    switches to IR mode. A **WAS IT ONE OF THESE?** row keeps the last three numbers
+    one tap away, because a human reaction can lag a sweep step by one.
+  - Only Volume Up is ever transmitted — never Power — and nothing is saved without
+    an explicit confirmation. `IrBrowserFilter.brandOf()` now provides the brand
+    extraction shared by the picker and the sweep.
+- **Tests:** `IrAutoScanTest` proves steps are contiguous and 1-based, only Volume Up
+  is encoded, no waveform repeats, every sendable Volume-Up map is reachable exactly
+  once, curated JVC maps lead the sweep, and the numbered wording/chooser helpers are
+  stable.
+
+### Improved
+
+- `MainActivity.brandOf()` now delegates to `IrBrowserFilter.brandOf()` so the brand
+  browser and the auto-find sweep can never disagree about a map's brand.
+- Sweeping pauses automatically when the app leaves the foreground or the dialog is
+  dismissed, so no IR is emitted in the background.
+
 ## 2.5.4 — version code 23
 
 ### Fixed & Improved

@@ -7,6 +7,7 @@
     <string name="welcome_find_tv">SCAN WI-FI FOR MY TV</string>
     <string name="welcome_find_tv_hint">Finds Android TV / Google TV, Samsung, LG webOS, Sony Bravia, Fire TV, Roku &amp; JVC / Vestel TVs on your Wi-Fi.</string>
     <string name="welcome_use_ir">CHOOSE TV BRAND (INFRARED)</string>
+    <string name="welcome_auto_find">AUTO-FIND BY VOLUME UP — EVERY MAP, NUMBERED</string>
     <string name="welcome_ir_hint">397 IR maps across 117 brands. Tests Volume + safely before saving.</string>
     <string name="welcome_skip">Skip setup for now — open remote</string>
 </resources>
