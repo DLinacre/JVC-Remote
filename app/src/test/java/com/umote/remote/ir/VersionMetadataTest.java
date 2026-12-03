@@ -5,6 +5,7 @@ import org.junit.Test;
 import java.io.File;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.security.MessageDigest;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -28,6 +29,56 @@ public class VersionMetadataTest {
         assertEquals("download URL must resolve to the exact release tag and APK asset",
                 "https://github.com/DLinacre/u-mote/releases/download/v" + gradleName + "/U-Mote.apk",
                 download);
+    }
+
+    /**
+     * The in-app updater refuses a download that does not match
+     * {@code apk_sha256}, so the published digest must always describe the APK
+     * the same metadata points at — or be absent while a build is still unsigned.
+     */
+    @Test
+    public void publishedApkDigestNeverDescribesADifferentFile() throws Exception {
+        File root = findRepositoryRoot();
+        String json = new String(Files.readAllBytes(new File(root, "apk/version.json").toPath()),
+                StandardCharsets.UTF_8);
+        String digest = capture(json, "\"apk_sha256\"\\s*:\\s*\"([^\"]*)\"");
+        File apk = new File(root, "apk/U-Mote.apk");
+        File shaFile = new File(root, "apk/U-Mote.apk.sha256");
+
+        if (digest.isEmpty()) {
+            // Unsigned in-flight build: nothing is published, so nothing is claimed.
+            return;
+        }
+        assertEquals("apk_sha256 must be a lower-case 64-character hex digest",
+                64, digest.length());
+        assertEquals("apk_sha256 must be lower-case hex", digest.toLowerCase(), digest);
+        assertTrue("apk_sha256 must be hex", digest.matches("[0-9a-f]{64}"));
+
+        if (apk.isFile()) {
+            assertEquals("version.json must describe the committed APK",
+                    digest, sha256(apk));
+        }
+        if (shaFile.isFile()) {
+            String publishedSha = new String(Files.readAllBytes(shaFile.toPath()),
+                    StandardCharsets.UTF_8).trim();
+            assertEquals("apk/U-Mote.apk.sha256 must equal apk_sha256", digest, publishedSha);
+        }
+    }
+
+    private static String sha256(File file) throws Exception {
+        MessageDigest digest = MessageDigest.getInstance("SHA-256");
+        try (java.io.InputStream in = new java.io.FileInputStream(file)) {
+            byte[] buffer = new byte[64 * 1024];
+            int read;
+            while ((read = in.read(buffer)) != -1) {
+                digest.update(buffer, 0, read);
+            }
+        }
+        StringBuilder sb = new StringBuilder();
+        for (byte b : digest.digest()) {
+            sb.append(String.format("%02x", b));
+        }
+        return sb.toString();
     }
 
     private static String capture(String input, String expression) {

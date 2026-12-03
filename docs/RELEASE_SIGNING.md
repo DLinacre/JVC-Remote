@@ -141,8 +141,12 @@ openssl pkcs12 -in umote-release.p12 -nokeys -passin pass:<password> \
    `CHANGELOG.md` and `site/index.html`.
 2. Land the change on `main` with CI green (audit, unit tests, lint).
 3. Produce the signed APK (secret path, or the one-run keystore fallback).
-4. Confirm the signing gate passed and that `apk/U-Mote.apk` and
-   `apk/U-Mote.apk.sha256` are committed.
+4. Confirm the signing gate passed and that `apk/U-Mote.apk`,
+   `apk/U-Mote.apk.sha256` and the `apk_sha256` field in `apk/version.json` are
+   committed. The digest is produced by `tools/stamp_apk_sha256.py` from the file
+   CI signed; the in-app updater refuses a download that does not match it, so a
+   release with a missing or stale digest cannot be installed by the updater
+   (publish-release enforces the same rule).
 5. `gh release create v<name> --target main`, then run **publish-release** with
    that tag; it re-verifies metadata, package name, version and signer before
    uploading `U-Mote.apk`, `U-Mote.apk.sha256` and `version.json`.

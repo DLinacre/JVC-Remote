@@ -1,5 +1,44 @@
 # Changelog
 
+## 2.5.6 — version code 25
+
+### Added
+
+- **Verified in-app updates (`UpdateIntegrity`, `UpdateChecker`, `InAppUpdater`).**
+  - Every release now publishes the signed APK's SHA-256 as `apk_sha256` in
+    `apk/version.json`. The updater hashes the download as it verifies it and
+    installs only when the digest matches the published value; a mismatch or an
+    unreadable file is deleted and the owner is shown what was expected and what
+    arrived, with a button to the official release page. Nothing is installed.
+  - A successful check reports "Update verified — SHA-256 matches the published
+    build", and the update dialog states up front whether the release publishes a
+    digest. Releases without one (older builds) still install and rely on
+    Android's package signature check, which the app says plainly instead of
+    implying a guarantee it cannot make.
+  - `UpdateChecker.Info` carries the digest through to the downloader; the
+    comparison logic is pure Java (`UpdateIntegrity`) with streaming hashing so a
+    large APK never has to be held in memory.
+
+### Changed
+
+- **The published digest is generated from the exact signed APK.**
+  `tools/stamp_apk_sha256.py` writes `apk_sha256` in `version.json` from the file
+  CI just signed and verifies it again with `--check`; the unsigned hand-off path
+  clears the field instead of leaving a digest that belongs to another file. The
+  publish workflow refuses any release whose `apk_sha256` is missing or does not
+  match the APK, so the APK, `apk/U-Mote.apk.sha256` and `version.json` can no
+  longer disagree.
+
+### Tests
+
+- `UpdateIntegrityTest` covers digest normalisation (case, colons, whitespace),
+  malformed-digest rejection, streaming hashing of data larger than the buffer,
+  and every verify result: match, mismatch, absent digest, malformed digest and
+  missing file.
+- `VersionMetadataTest.publishedApkDigestNeverDescribesADifferentFile` fails the
+  build if `apk/version.json`'s digest does not describe the committed APK or
+  disagrees with `apk/U-Mote.apk.sha256`.
+
 ## 2.5.5 — version code 24
 
 ### Added
