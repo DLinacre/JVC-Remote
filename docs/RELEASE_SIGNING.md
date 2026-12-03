@@ -15,7 +15,7 @@ below is the recovery point.
 | Certificate SHA-256 | `66:14:B9:FF:E8:8F:D9:38:3E:D3:74:BB:BA:66:68:0D:AA:4D:95:6B:C7:59:35:44:2C:31:5C:60:92:69:0A:94` |
 | Valid from | 2026-12-01 |
 | Valid until | 2054-04-18 |
-| Used by | every shipped APK from 2.3.6 through 2.5.5 (and later) |
+| Used by | every shipped APK from 2.3.6 through 2.5.6 (and later) |
 
 The machine-readable copy lives in
 [`tools/release_fingerprint.txt`](../tools/release_fingerprint.txt). Both
@@ -53,7 +53,7 @@ as follows:
 | Version | Signer certificate SHA-256 |
 | --- | --- |
 | 2.3.2 – 2.3.5 | per-build certificates (not a release identity) |
-| 2.3.6 – 2.5.5 | `66:14:B9:FF:…:0A:94` (this document) |
+| 2.3.6 – 2.5.6 | `66:14:B9:FF:…:0A:94` (this document) |
 
 `build.yml` used to assert the wrong fingerprint in a code path that only runs
 when the keystore arrives from Actions secrets — a path that has never executed
@@ -113,17 +113,18 @@ Until then, the only way to produce a signed build is to supply the keystore to
 the workflow for that one run — never by committing it:
 
 - temporary local edit of the "Hand unsigned release APK back through Git" step
-  that pipes a base64 keystore into `apksigner` (this is what 2.5.4 and 2.5.5
+  that pipes a base64 keystore into `apksigner` (this is what 2.5.4, 2.5.5 and 2.5.6
   used), immediately followed by a revert commit, or
 - a `workflow_dispatch` run that provides the keystore through inputs, which
   keeps it out of Git history but leaves it in the run's event payload.
 
 Either way the fingerprint gate above still applies, so a mis-signed APK cannot
-be published.
+be published. How an owner checks a download by hand is in
+[`VERIFYING_RELEASES.md`](VERIFYING_RELEASES.md).
 
 ## Backup
 
-The keystore used for 2.3.6 – 2.5.5 is recoverable from the base64 blob in
+The keystore used for 2.3.6 – 2.5.6 is recoverable from the base64 blob in
 commit `5700fb7` (`git show 5700fb7:.github/workflows/build.yml`), and its
 password is the one used by that step. Store a real copy in a password manager
 and keep the recovery instructions below with it.
