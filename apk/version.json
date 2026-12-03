@@ -3,6 +3,6 @@
   "version_name": "2.6.0",
   "download_url": "https://github.com/DLinacre/u-mote/releases/download/v2.6.0/U-Mote.apk",
   "apk_url": "https://github.com/DLinacre/u-mote/releases/download/v2.6.0/U-Mote.apk",
-  "apk_sha256": "",
+  "apk_sha256": "b5ce7d0dd385dc74c3e9902b79b5835959915da66b6e8e3cadb5e20fcc30d245",
   "notes": "v2.6.0: Every remote button is at least 44dp tall, Back closes the TOOLS panel instead of leaving the app, and after an update a one-time screen says what changed. CI now fails a build that shrinks a control below 44dp or leaves one without a TalkBack label."
 }
