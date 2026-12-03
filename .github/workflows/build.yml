@@ -60,6 +60,9 @@ jobs:
       - name: Validate IR catalogue
         run: python3 tools/audit_universal_db.py
 
+      - name: Audit documented fingerprints
+        run: python3 tools/audit_docs_fingerprint.py
+
       - name: Run unit tests
         run: |
           set +e
