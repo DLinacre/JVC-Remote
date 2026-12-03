@@ -29,7 +29,7 @@
 
 **Website:** **[u-mote.vercel.app](https://u-mote.vercel.app)** · **Download:** **[latest release](https://github.com/DLinacre/u-mote/releases/latest)** · **Source:** **[GitHub](https://github.com/DLinacre/u-mote)**
 
-U-Mote is an open Android universal TV remote. The universal catalogue is built from **every TV map in [Flipper-IRDB](https://github.com/Lucaslhm/Flipper-IRDB)** — 397 remote maps across 117 brands — grouped by brand and searchable in the app. Five curated JVC maps keep their original capture-level evidence; JVC is one brand among many, not a default.
+U-Mote is an open Android universal TV remote. The universal catalogue is built from **every TV map in [Flipper-IRDB](https://github.com/Lucaslhm/Flipper-IRDB)** — 397 maps across 117 brands — plus five curated JVC maps that keep their capture-level evidence, so the app offers **402 selectable maps**. They are grouped by brand and searchable; no brand is preselected and JVC is one brand among many, not a default.
 
 **Infrared requires a phone with an Android consumer IR transmitter.** When that hardware is available, IR works without Wi-Fi, a router, account, TV pairing, IP address, or TV network connection. A phone without an IR transmitter cannot send IR.
 
@@ -47,37 +47,97 @@ U-Mote is an open Android universal TV remote. The universal catalogue is built 
 
 <p align="center"><sub>UI previews of the shipped layouts. Device names are examples; no physical-TV result is shown or implied.</sub></p>
 
-## Download
+> **Status:** software-tested, **not physically verified on any television**. Every claim below
+> says which of the two it is. See [Coverage and evidence](#coverage-and-evidence).
 
-- [Latest GitHub release and APK](https://github.com/DLinacre/u-mote/releases/latest)
-- [Raw APK fallback](https://github.com/DLinacre/u-mote/releases/latest/download/U-Mote.apk)
-- [Source on GitHub](https://github.com/DLinacre/u-mote)
+**Contents:** [Get it](#get-it) · [Quick start](#quick-start) · [What changed](#what-changed) ·
+[Coverage and evidence](#coverage-and-evidence) · [Optional Wi-Fi control](#optional-wi-fi-control) ·
+[Build and test](#build-and-test) · [Docs](#docs) · [Brand assets](#brand-assets)
 
-Only install an APK whose version matches [`apk/version.json`](apk/version.json). Every release publishes the APK's SHA-256 in that file (`apk_sha256`) and the in-app updater installs a download only when it matches; the file, [`apk/U-Mote.apk.sha256`](apk/U-Mote.apk.sha256) and the APK come from the same signed build job, and the publish workflow refuses a release where they disagree.
+## Get it
 
-The release APK is **release-signed** (not debug) with `CN=U-Mote Release`, certificate SHA-256 `66:14:B9:FF:E8:8F:D9:38:3E:D3:74:BB:BA:66:68:0D:AA:4D:95:6B:C7:59:35:44:2C:31:5C:60:92:69:0A:94`, enforced by a CI gate on every build ([`tools/release_fingerprint.txt`](tools/release_fingerprint.txt)). How to check a download yourself with `sha256sum` and `apksigner` is in [`docs/VERIFYING_RELEASES.md`](docs/VERIFYING_RELEASES.md); the digest itself is only ever in `version.json`, so no document here can go stale against the shipped file. The raw APK is a fallback, not evidence of TV compatibility.
+| | |
+|---|---|
+| Latest release | **[Download the APK](https://github.com/DLinacre/u-mote/releases/latest)** (v2.5.6, version code 25) |
+| Website | **[u-mote.vercel.app](https://u-mote.vercel.app)** |
+| Direct file | [`releases/latest/download/U-Mote.apk`](https://github.com/DLinacre/u-mote/releases/latest/download/U-Mote.apk) |
+| Requires | Android 7.0+ (API 24). Infrared needs a phone with a real IR blaster. |
 
-CI signing needs the four repository secrets described in [`docs/RELEASE_SIGNING.md`](docs/RELEASE_SIGNING.md); the token available to this automation cannot create them (403), so the owner's key is applied to the CI-built unsigned release APK and the key is kept out of Git. An APK from 2.5.5 or earlier has no digest check of its own, so verify that one by hand if it matters to you.
+Open the APK on the phone → allow "install unknown apps" for your browser or file manager → install.
 
-Application ID: `com.umote.remote` (new in 2.0.0; it installs alongside the old `com.jvc.remote` app rather than replacing it).
+**Only install an APK whose version matches [`apk/version.json`](apk/version.json).** Every release publishes the APK's SHA-256 in that file (`apk_sha256`), and the in-app updater installs a download only when it matches. The APK, [`apk/U-Mote.apk.sha256`](apk/U-Mote.apk.sha256) and `version.json` are produced by the same signed build job, and the publish workflow refuses a release where they disagree.
 
-## What is new in 2.5.6
+**Signed, and checkable.** The release APK is release-signed (`CN=U-Mote Release`), certificate SHA-256
+`66:14:B9:FF:E8:8F:D9:38:3E:D3:74:BB:BA:66:68:0D:AA:4D:95:6B:C7:59:35:44:2C:31:5C:60:92:69:0A:94`,
+enforced by a CI gate on every build ([`tools/release_fingerprint.txt`](tools/release_fingerprint.txt)).
+To check a download yourself — `sha256sum`, then `apksigner verify --print-certs` — follow
+[**docs/VERIFYING_RELEASES.md**](docs/VERIFYING_RELEASES.md). That page also states plainly what a
+passing check does *not* prove.
 
-- **Updates you can verify.** Every release publishes the signed APK's SHA-256 in `version.json`. The in-app updater hashes the download and installs it only when the digest matches; anything else is deleted, with the expected and received digests shown and a link to the official release page. Older releases without a digest still install and say so, relying on Android's package signature check rather than implying a guarantee that does not exist.
-- **The digest is produced from the signed file.** `tools/stamp_apk_sha256.py` stamps `apk_sha256` into `version.json` from the APK CI just signed and re-checks it; the unsigned hand-off clears the field; the publish workflow refuses a release whose digest is missing or differs from the APK.
-- **Tests.** `UpdateIntegrityTest` covers normalisation, malformed digests, streaming hashes and every verify outcome; `VersionMetadataTest` fails the build when the published digest does not describe the committed APK.
-- **Version 2.5.6 (code 25).**
+Application ID: `com.umote.remote` (new in 2.0.0, so it installs alongside the old `com.jvc.remote` app
+rather than replacing it).
 
-## What is new in 2.5.5
+## Quick start
 
-- **IR Auto-Find — every IR map, numbered.** Point the phone at the TV and U-Mote sends one harmless Volume Up burst per numbered step across the whole catalogue. Whatever number makes the volume jump is the remote that works: tap that number and U-Mote saves the map. Nothing is saved before you confirm, and Power is never transmitted.
-- **Three ways to drive the sweep.** Auto-sweep one step every 1.8 s, tap **SEND NEXT VOL +** for a single burst, or press your phone's **VOLUME UP** key — the dialog consumes it, so the handset volume never changes while you scan. A **WAS IT ONE OF THESE?** row keeps the last three numbers one tap away when a human reaction lags a step.
-- **Under a hundred steps, not four hundred.** Dozens of community maps reuse the same NEC / Samsung32 Volume Up code, so steps are de-duplicated by the exact encoded waveform. Confirming a number lists every map that sends that code (brand, model, key count) so you pick your real TV rather than a guess.
-- **Reachable everywhere.** Auto-Find sits in the setup wizard's Infrared card, at the top of the brand browser, at the top of each brand's model list, and as a neutral button on the "Choose your TV" prompt.
-- **Tests.** `IrAutoScanTest` proves contiguous 1-based numbering, Volume-Up-only encoding, no repeated waveform, exact reachability of every sendable map, JVC-first ordering, and stable numbered wording.
-- **Version 2.5.5 (code 24).**
+1. **Open U-Mote.** No account, no sign-in, no cloud. Choose **USE INFRARED**.
+2. **Pick your brand**, then the model or remote whose name matches your handset. No brand is
+   preselected; the list is alphabetical with a search box.
+3. **Press TEST VOL +.** One harmless Volume Up burst. If the TV's volume bar moves, that map works
+   for volume — that is the only thing it proves.
+4. **Don't know the model?** Use **AUTO-FIND BY VOLUME UP**: it tries every map, numbered, e.g.
+   "#64 made the volume increase". Confirm the number and U-Mote saves that map. It never sends
+   Power, and it never saves a map you did not confirm.
+5. **Wi-Fi instead of IR?** The same screen offers Android TV / Google TV, Samsung Tizen, LG webOS,
+   Sony BRAVIA, Fire TV, Roku and Vestel over your own network — optional, and IR keeps working
+   without it. See [Optional Wi-Fi control](#optional-wi-fi-control).
 
-## What is new in 2.3.0
+Infrared is one-way: Android can report that a pattern was transmitted, but nothing can tell you
+whether the TV understood it. That is why every test here is a Volume Up burst, and why those
+buttons carry their own labels.
+
+## Choosing a remote
+
+1. Open **REMOTES**. Pick your brand, then the model or remote whose name matches your handset. The subtitle shows the map's evidence tier, key count, mixed-protocol status and whether it has a volume key.
+2. Use **TEST VOL +** first. It sends only a harmless Volume Up burst so you can judge by the TV's volume bar.
+3. Use **MORE KEYS** for source keys that have no dedicated button. Each entry shows its protocol and address/command, or its raw segment count.
+4. No brand is preselected. Type in the search box to filter the 117 brands, or scroll the alphabetical list. After choosing a map, U-Mote offers a **VOLUME +** test before saving.
+5. Don't know the model? **AUTO-FIND BY VOLUME UP** tries every map with one harmless Volume Up burst per numbered step and shows the number, e.g. "#64". When the TV's volume jumps, confirm that number and U-Mote saves the matching map. It only starts when you start it, it never sends Power, and it never saves a map you did not confirm.
+6. Unmapped keys are disabled. U-Mote never invents a code by copying another remote's table.
+
+Infrared is one-way. Android can report that it transmitted a pattern, but cannot tell whether the TV understood it. A **Power** test can toggle the set, so keep power out of automatic discovery and test it manually only when the TV state is known.
+
+## What changed
+
+Latest first. The full history, with the reasoning and the caveats, is in [`CHANGELOG.md`](CHANGELOG.md)
+and on each [release page](https://github.com/DLinacre/u-mote/releases).
+
+### 2.5.6 — verified updates (current, version code 25)
+
+- **Updates you can verify.** Each release publishes its APK's SHA-256. The updater hashes the
+  download and installs it only when it matches; anything else is deleted, with the published and
+  received digests shown and a link to the release page. Older releases without a digest still
+  install and say so rather than implying a guarantee that does not exist.
+- **The digest comes from the signed file.** `tools/stamp_apk_sha256.py` stamps it from the APK CI
+  just signed and re-checks it; the publish workflow refuses a release whose digest is missing or
+  differs.
+- **Docs.** [`docs/VERIFYING_RELEASES.md`](docs/VERIFYING_RELEASES.md) explains hand-checking; a CI
+  gate now fails the build if any document names a signing certificate other than the real one.
+
+### 2.5.5 — IR Auto-Find, numbered (version code 24)
+
+- **Every IR map, numbered.** One harmless Volume Up burst per step across the whole catalogue;
+  whatever number moves the volume is the map that works — e.g. "64 made the volume increase".
+  Nothing is saved before you confirm, and Power is never sent.
+- **Three ways to drive it:** auto-sweep (1.8 s per step), **SEND NEXT VOL +**, or your phone's own
+  **VOLUME UP** key (the dialog consumes it, so the handset volume never changes). A **WAS IT ONE OF
+  THESE?** row keeps the last three numbers one tap away.
+- **Under a hundred steps, not four hundred:** maps that share an identical Volume Up waveform get
+  one number, and confirming it lists every map that sends that code so you pick your real TV.
+
+<details>
+<summary><b>Earlier releases (2.0.0 – 2.3.0)</b></summary>
+
+### What is new in 2.3.0
 
 - **Genuine Samsung Tizen, LG webOS, and Sony BRAVIA local network controllers.**
   - **Samsung Tizen (2016+, `samsung`):** Queries `http://<ip>:8001/api/v2/` for model and `wifiMac`, pairs over Secure WebSocket `wss://<ip>:8002/api/v2/channels/samsung.remote.control?name=<base64>&token=<token>` with pinned TLS certificate and Keystore-encrypted persistent token, and dispatches `ms.remote.control` (`SendRemoteKey` + Base64 `SendInputString`) and `ed.installedApp.launch`.
@@ -89,7 +149,7 @@ Application ID: `com.umote.remote` (new in 2.0.0; it installs alongside the old 
 - **Remote layout modes, macros, themes, voice input, and IR waveform inspector.** Switch between Standard, Compact, Touchpad (enabled only on controllers with real 2D pointer support such as LG webOS), Numpad, Keyboard, and Media layouts; run multi-step macros with step-by-step preview and disruptive-action confirmation; switch between 4 WCAG-verified themes (Obsidian Dark, OLED Pitch Black, Daylight Light, High Contrast); use Android speech recognition for voice commands or TV text entry; and filter the 397-map IR browser by brand, protocol, or control type with long-press waveform inspection.
 - **Version 2.3.0 (code 11).** See [`docs/RELEASE_2.3.0_REPORT.md`](docs/RELEASE_2.3.0_REPORT.md) and [`docs/PHYSICAL_VALIDATION_PLAN.md`](docs/PHYSICAL_VALIDATION_PLAN.md).
 
-## What is new in 2.2.1
+### What is new in 2.2.1
 
 - **Local network is a closed allow-list.** `LanHttp` now resolves every TV URL once, refuses any public/multicast address and any port a TV protocol does not use, connects to the validated address (not the hostname), refuses user-info/fragments, never follows a 3xx, and rejects malformed, truncated or oversized bodies and chunk framing. Vestel DIAL and Roku SSDP replies must point back at the responder; `Application-URL` is checked too.
 - **Android TV pins only after pairing succeeds.** A pairing handshake keeps its candidate certificate in memory. The pin is committed only when the TV confirms the six-character code. A changed certificate fails closed with an explicit Forget/re-pair instruction; normal connections cannot create or replace a pin.
@@ -98,14 +158,14 @@ Application ID: `com.umote.remote` (new in 2.0.0; it installs alongside the old 
 - **Security tests and device-library tests.** The JVM suite now covers address/port policy, redirect and body-limit handling, pin lifecycle decisions, Roku mapping/app parsing, and multi-TV library isolation.
 - **Version 2.2.1 (code 10).**
 
-## What is new in 2.2.0
+### What is new in 2.2.0
 
 - **Amazon Fire TV control** — Fire OS does not speak Android TV Remote v2, so U-Mote now uses the Fire TV's own network ADB service (TCP 5555). Discovery uses mDNS `_amzn-wplay._tcp` and DIAL identification; the first connection shows the Fire TV's "Allow USB debugging?" dialog. The adapter performs the ADB CNXN/AUTH handshake, stores an RSA identity in app-private storage, and sends key events such as `input keyevent 3`. ADB debugging must be enabled first: Settings → My Fire TV → About → tap the device name seven times, then Settings → My Fire TV → Developer Options → **ADB debugging**.
 - **No JVC default** — the app no longer preselects, promotes or falls back to a JVC remote. Until you choose a TV, the IR pad is disabled and says **Choose your TV**. The brand browser is alphabetical with a search box; no manufacturer is pinned to the top.
 - **Honest Fire TV limits** — volume keys go through the Fire TV's own key events and normally reach the TV over CEC/IR when configured. U-Mote cannot read the resulting volume, and Power may sleep the Fire TV or do nothing depending on the TV. No state is invented.
 - **Version 2.2.0 (code 9).**
 
-## What was new in 2.1.0
+### What was new in 2.1.0
 
 - **A real first-run choice** — the app opens with **FIND MY TV** and **USE INFRARED**, explains that compatible TVs can be discovered automatically, and does not ask for an account, sign-in, API key or cloud service. Phones without an IR emitter get an explicit explanation and a Wi-Fi path instead of a dead end.
 - **Roku control and discovery** — SSDP `roku:ecp` replies are verified against `/query/device-info` before a device is shown, then keys use Roku's External Control Protocol on port 8060. No channel IDs are guessed.
@@ -115,7 +175,7 @@ Application ID: `com.umote.remote` (new in 2.0.0; it installs alongside the old 
 - **Independent catalogue audit in CI** — `tools/audit_universal_db.py` re-reads every record and checks ids, key counts, protocol ranges, provenance, raw patterns and Android's 2-second limit.
 - **Version 2.1.0 (code 8).**
 
-## What was new in 2.0.0
+### What was new in 2.0.0
 
 - **Universal TV browser** — 397 Flipper-IRDB TV maps, 10,865 mapped keys and 117 brands, grouped brand-first. Samsung (57), LG (37), Sony (26), Panasonic (21), Philips (20), Hisense (14), Vizio (14), TCL (12), Toshiba (11) and Sharp (10) lead the catalogue.
 - **All Flipper IR protocol families implemented and timing-tested** — NEC, NEC extended, NEC42, NEC42 extended, Samsung32, RC5, RC5X, RC6, SIRC, SIRC15, SIRC20, Kaseikyo, RCA, Pioneer and JVC, plus raw-timing passthrough.
@@ -123,6 +183,8 @@ Application ID: `com.umote.remote` (new in 2.0.0; it installs alongside the old 
 - **New identity** — U-Mote, application ID `com.umote.remote`, version 2.0.0 (code 7).
 - **Curated JVC maps retained** — the five 1.5.0 JVC profiles remain selectable under the JVC brand, with their capture/database evidence intact.
 - **Licence compliance** — libwiiir's Apache-2.0 notice and the Flipper-IRDB CC0 provenance are recorded in [`NOTICE`](NOTICE) and [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
+
+</details>
 
 ## Coverage and evidence
 
@@ -158,22 +220,11 @@ default and are not presented as more likely than another brand.
 
 **No physical-TV test has been recorded for this release.** A capture proves a waveform; a database entry proves a source; a passing unit test proves the encoder. None of them proves a TV understood a command. See [the compatibility matrix](docs/COMPATIBILITY.md), [the remote catalogue](docs/REMOTES.md), [protocol provenance](docs/IR_PROTOCOLS.md) and the [changelog](CHANGELOG.md).
 
-## Choosing a remote
-
-1. Open **REMOTES**. Pick your brand, then the model or remote whose name matches your handset. The subtitle shows the map's evidence tier, key count, mixed-protocol status and whether it has a volume key.
-2. Use **TEST VOL +** first. It sends only a harmless Volume Up burst so you can judge by the TV's volume bar.
-3. Use **MORE KEYS** for source keys that have no dedicated button. Each entry shows its protocol and address/command, or its raw segment count.
-4. No brand is preselected. Type in the search box to filter the 117 brands, or scroll the alphabetical list. After choosing a map, U-Mote offers a **VOLUME +** test before saving.
-5. Don't know the model? **AUTO-FIND BY VOLUME UP** tries every map with one harmless Volume Up burst per numbered step and shows the number, e.g. "#64". When the TV's volume jumps, confirm that number and U-Mote saves the matching map. It only starts when you start it, it never sends Power, and it never saves a map you did not confirm.
-6. Unmapped keys are disabled. U-Mote never invents a code by copying another remote's table.
-
-Infrared is one-way. Android can report that it transmitted a pattern, but cannot tell whether the TV understood it. A **Power** test can toggle the set, so keep power out of automatic discovery and test it manually only when the TV state is known.
-
 ## Included controls
 
 The main pad covers Power, volume, mute, channels, digits, source, navigation, OK, back, home, menu, exit, media transport, colour keys and app shortcuts where the selected map has them. **MORE KEYS** exposes everything else the map contains — inputs, aspect, sleep, picture/sound modes, teletext, tuner and transport extras. Universal maps routinely expose 20–35 keys; some expose more than 60.
 
-## Optional network control
+## Optional Wi-Fi control
 
 Wi-Fi control is optional and covers:
 
@@ -193,7 +244,7 @@ Discovery only lists families with an implemented, tested control path; a UPnP r
 
 Wi-Fi credentials are not used. Android TV pairing identities live in the app's private storage; the TV's certificate is pinned only after pairing succeeds and is never replaced by a normal connection. Fire TV uses an app-private RSA key for ADB authentication; the Fire TV shows an Allow dialog the first time. No other manufacturer is claimed without a real control implementation.
 
-## Build and tests
+## Build and test
 
 ```bash
 gradle :app:testDebugUnitTest
@@ -241,6 +292,18 @@ The generator refuses a missing `TVs/` tree, verifies the upstream commit when a
 | Social preview | [`assets/brand/github-social-preview.png`](assets/brand/github-social-preview.png) (1280×640) |
 
 The GitHub repository social preview is uploaded in **Settings → General → Social preview**; GitHub has no API for that setting. Use `assets/brand/github-social-preview.png`.
+
+## Docs
+
+| Document | What it answers |
+|---|---|
+| [`docs/VERIFYING_RELEASES.md`](docs/VERIFYING_RELEASES.md) | Is this APK the one the project published, and is it their signature? What a check does not prove. |
+| [`docs/COMPATIBILITY.md`](docs/COMPATIBILITY.md) | Per-platform evidence: what is implemented, what is tested, what is unverified. |
+| [`docs/REMOTES.md`](docs/REMOTES.md) | Where every IR map came from and what its evidence tier is. |
+| [`docs/IR_PROTOCOLS.md`](docs/IR_PROTOCOLS.md) | Protocol families, timing, and their sources. |
+| [`docs/PHYSICAL_VALIDATION_PLAN.md`](docs/PHYSICAL_VALIDATION_PLAN.md) | The ten-minute test that would upgrade any row to "confirmed". |
+| [`docs/RELEASE_SIGNING.md`](docs/RELEASE_SIGNING.md) | Release key, its history, how releases are signed and backed up. |
+| [`CHANGELOG.md`](CHANGELOG.md) | Every version, with the reasoning behind each change. |
 
 ## Source and evidence
 
