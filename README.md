@@ -58,7 +58,7 @@ U-Mote is an open Android universal TV remote. The universal catalogue is built 
 
 | | |
 |---|---|
-| Latest release | **[Download the APK](https://github.com/DLinacre/u-mote/releases/latest)** (v2.5.7, version code 26) |
+| Latest release | **[Download the APK](https://github.com/DLinacre/u-mote/releases/latest)** (v2.5.8, version code 27) |
 | Website | **[u-mote.vercel.app](https://u-mote.vercel.app)** |
 | Direct file | [`releases/latest/download/U-Mote.apk`](https://github.com/DLinacre/u-mote/releases/latest/download/U-Mote.apk) |
 | Requires | Android 7.0+ (API 24). Infrared needs a phone with a real IR blaster. |
@@ -111,7 +111,14 @@ Infrared is one-way. Android can report that it transmitted a pattern, but canno
 Latest first. The full history, with the reasoning and the caveats, is in [`CHANGELOG.md`](CHANGELOG.md)
 and on each [release page](https://github.com/DLinacre/u-mote/releases).
 
-### 2.5.7 — updater bug fixes (current, version code 26)
+### 2.5.8 — layout fix for Android 15+ (current, version code 27)
+
+- **Nothing sits under the system bars any more.** Android 15 draws every app edge to edge for
+  SDK 35+ targets (and the opt-out is ignored from 16), so the header was under the status bar and
+  the bottom row under the navigation buttons. The root view is now padded by the system bar and
+  cutout insets; versions below Android 15, which still fit the window, are untouched.
+
+### 2.5.7 — updater bug fixes (version code 26)
 
 - **Cancel now cancels.** The download dialog is deliberately not cancelable, and nothing dismissed
   it on the cancel path, so pressing Cancel left a modal "Updating…" panel on screen for good.

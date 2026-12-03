@@ -72,7 +72,7 @@ footer a{color:var(--accent2)}
   <h1>One remote.<br><span class="ir">Every TV.</span> Honest evidence.</h1>
   <p class="sub">397 TV maps across 117 brands from Flipper-IRDB, grouped by brand and searchable in the app. Infrared first — no WiFi, account or cloud needed. Five curated JVC maps keep their capture-level evidence, but no brand — JVC included — is selected for you.<br>IR requires an Android phone with a supported consumer IR transmitter; ordinary browser hardware cannot emit IR.</p>
   <div class="cta">
-    <a class="btn btn-primary" href="https://github.com/DLinacre/u-mote/releases/download/v2.5.7/U-Mote.apk">⬇ Download APK (v2.5.7)</a>
+    <a class="btn btn-primary" href="https://github.com/DLinacre/u-mote/releases/download/v2.5.8/U-Mote.apk">⬇ Download APK (v2.5.8)</a>
     <a class="btn btn-ghost" href="https://github.com/DLinacre/u-mote/releases/latest">Release notes</a>
     <a class="btn btn-ghost" href="https://github.com/DLinacre/u-mote">GitHub</a>
   </div>
@@ -92,8 +92,9 @@ footer a{color:var(--accent2)}
 </section>
 
 <section id="new">
-  <h2>What changed in 2.5.7<span class="tag">FIXES</span></h2>
+  <h2>What changed in 2.5.8<span class="tag">LAYOUT</span></h2>
   <div class="grid">
+    <div class="card"><h3>Nothing under the system bars</h3><p>Android 15 draws every app edge to edge, so the header sat under the clock and the bottom row under the navigation buttons. 2.5.8 pads the layout by the system bar and display-cutout insets, and leaves older Android — which still fits the window — exactly as it was.</p></div>
     <div class="card"><h3>Updater fixes</h3><p>2.5.7 repairs four failure paths in the updater: pressing <b>Cancel</b> now actually dismisses the download dialog instead of leaving it on screen, a transfer that stops early is rejected rather than installed as a partial file, a published digest this build cannot read stops the update instead of being treated as "no digest", and the metadata response is size-capped.</p></div>
     <div class="card"><h3>Updates you can verify</h3><p>Every release publishes the signed APK's SHA-256 in <code>version.json</code>. The in-app updater hashes the download, installs it only when it matches, and deletes anything else — pointing you at the official release page instead. CI stamps that digest from the exact APK it signs, so the APK, its <code>.sha256</code> and the metadata can never disagree.</p></div>
     <div class="card"><h3>IR Auto-Find: try every map, numbered</h3><p>Point the phone at the TV and U-Mote tries every IR map with one harmless Volume Up burst per step, numbered so the number that moved the volume is the map that works. Auto-sweep, single-step, or press your phone's VOLUME UP key. Identical volume codes share one number, so fewer than 100 steps cover all 402 maps — and nothing is saved until you confirm.</p></div>
@@ -111,7 +112,7 @@ footer a{color:var(--accent2)}
 </section>
 
 <section id="honesty">
-  <h2>Honest by design<span class="tag">2.5.7</span></h2>
+  <h2>Honest by design<span class="tag">2.5.8</span></h2>
   <p>A capture, a database entry, a passing unit test, and a TV responding are four different claims. Community maps are labelled as such; <b>no physical-TV verification is recorded for U-Mote</b>.</p>
   <table>
     <thead><tr><th>Map / Controller</th><th>Evidence</th><th>Status</th></tr></thead>
@@ -169,7 +170,7 @@ footer a{color:var(--accent2)}
 <section id="install">
   <h2>Get it</h2>
   <div class="links">
-    <a href="https://github.com/DLinacre/u-mote/releases/download/v2.5.7/U-Mote.apk">⬇️ Latest release APK (v2.5.7)</a>
+    <a href="https://github.com/DLinacre/u-mote/releases/download/v2.5.8/U-Mote.apk">⬇️ Latest release APK (v2.5.8)</a>
     <a href="https://github.com/DLinacre/u-mote/blob/main/docs/RELEASE_2.3.0_REPORT.md">📦 v2.3.x release &amp; audit report</a>
     <a href="https://github.com/DLinacre/u-mote/blob/main/docs/VERIFYING_RELEASES.md">🔍 Verify the APK yourself (sha256sum + apksigner)</a>
     <a href="https://github.com/DLinacre/u-mote/releases/latest/download/U-Mote.apk">↘ Raw APK fallback</a>
@@ -182,7 +183,7 @@ footer a{color:var(--accent2)}
 </section>
 
 <footer>
-  <a href="https://u-mote.vercel.app">u-mote.vercel.app</a> · <a href="https://github.com/DLinacre/u-mote">source on GitHub</a> · v2.5.7 · no account, no cloud, no ads<br>
+  <a href="https://u-mote.vercel.app">u-mote.vercel.app</a> · <a href="https://github.com/DLinacre/u-mote">source on GitHub</a> · v2.5.8 · no account, no cloud, no ads<br>
   IR data: Flipper-IRDB (CC0-1.0) · encoders ported from libwiiir (Apache-2.0) · WiFi: Android TV / Samsung Tizen / LG webOS / Sony BRAVIA / Fire TV ADB / Roku ECP / Vestel documented protocols<br>
   <a href="https://github.com/DLinacre/u-mote">github.com/DLinacre/u-mote</a>
 </footer>

@@ -4,7 +4,7 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:fillViewport="true"
-    android:background="@color/bg"
+    android:background="@drawable/bg_header_gradient"
     android:scrollbarStyle="insideOverlay">
 
   <LinearLayout
@@ -42,7 +42,7 @@
           android:layout_height="wrap_content"
           android:layout_weight="1"
           android:layout_marginStart="10dp"
-          android:text="U-MOTE  v2.5.7"
+          android:text="U-MOTE  v2.5.8"
           android:textColor="@color/text_primary"
           android:textSize="13.5sp"
           android:textStyle="bold"
