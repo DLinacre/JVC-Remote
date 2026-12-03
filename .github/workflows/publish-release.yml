@@ -58,6 +58,11 @@ jobs:
               echo "Refusing to publish: missing signing certificate SHA-256 digest"
               exit 1
             fi
+            EXPECTED="$(grep -v '^#' tools/release_fingerprint.txt | tr -d '[:space:]' | tr '[:lower:]' '[:upper:]')"
+            if [ -z "$EXPECTED" ] || [ "$FINGERPRINT" != "$EXPECTED" ]; then
+              echo "Refusing to publish: signer $FINGERPRINT does not match the documented identity $EXPECTED"
+              exit 1
+            fi
             if ! echo "$CERTS" | grep -q "CN=U-Mote Release"; then
               echo "Refusing to publish: signer is not CN=U-Mote Release"
               exit 1
