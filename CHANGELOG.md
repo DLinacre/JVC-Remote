@@ -5,6 +5,40 @@ changed and why; nothing here is a compatibility claim. For the download itself 
 [releases page](https://github.com/DLinacre/u-mote/releases), and for checking one see
 [docs/VERIFYING_RELEASES.md](docs/VERIFYING_RELEASES.md).
 
+## 2.6.0 — version code 29
+
+A quality release: nothing new to control, everything already there made easier to hit, easier to
+back out of, and easier to trust. No claim in it depends on a device this project does not have.
+
+### Changed
+
+- **Every control on the remote screen is at least 44dp tall.** The tools button was 30×28dp, the
+  MODE / TEST VOL + / FIND TV row was 32–38dp, the REMOTES / MORE KEYS / DEVICES dock was 34dp, and
+  the colour and playback keys were 38–42dp. All of them are now 44dp in both fixed dimensions.
+  Android's own recommendation is 48dp and the D-pad (56dp), OK (68dp) and volume/channel (54dp) keys
+  already exceed it; 44dp is the floor this project enforces from here on rather than a claim that
+  44dp is ideal. Nothing was made smaller, and `0dp` widths are still measured by the layout weight.
+- **Back closes the TOOLS panel before it leaves the app.** The panel is drawn over the remote, so
+  Back used to exit with it still open and the only way out was finding HIDE again. Both dispatch
+  paths are wired: from Android 15 the system routes back through the predictive dispatcher, which
+  never calls `onBackPressed`, so the app registers an `OnBackInvokedCallback` on API 33+ **and**
+  keeps the legacy override for older releases. This build still carries no AndroidX.
+- **A one-time "New in U-Mote" screen after an update.** It states what changed in the build you just
+  installed, once per version code, and offers the same ♥ Support link as the header. A fresh install
+  never sees it — the welcome wizard already explains the app — and it will not stack on top of the
+  wizard if both are due.
+
+### Added
+
+- **CI now fails a build that shrinks a control or leaves one unlabelled.**
+  `LayoutAccessibilityTest` parses `activity_main.xml` and asserts two things: every clickable view or
+  button has a fixed dimension of at least 44dp, and every one of them has either its own text or a
+  `contentDescription`. It also checks that the app and the website publish the same support address,
+  so a typo in one cannot silently disagree with the other.
+- What that gate does **not** do: it reads the layout file, not a rendered screen. It cannot see
+  contrast, font scaling, TalkBack's actual output or how a button feels. Those remain unmeasured,
+  and the README says so.
+
 ## 2.5.9 — version code 28
 
 ### Added

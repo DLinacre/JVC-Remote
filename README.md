@@ -52,14 +52,14 @@ U-Mote is an open Android universal TV remote. The universal catalogue is built 
 
 **Contents:** [Get it](#get-it) · [Quick start](#quick-start) · [What changed](#what-changed) ·
 [Coverage and evidence](#coverage-and-evidence) · [Optional Wi-Fi control](#optional-wi-fi-control) ·
-[Support](#support) · [Build and test](#build-and-test) · [Docs](#docs) ·
+[Support](#support) · [Accessibility](#accessibility) · [Build and test](#build-and-test) · [Docs](#docs) ·
 [Brand assets](#brand-assets)
 
 ## Get it
 
 | | |
 |---|---|
-| Latest release | **[Download the APK](https://github.com/DLinacre/u-mote/releases/latest)** (v2.5.9, version code 28) |
+| Latest release | **[Download the APK](https://github.com/DLinacre/u-mote/releases/latest)** (v2.6.0, version code 29) |
 | Website | **[u-mote.vercel.app](https://u-mote.vercel.app)** |
 | Direct file | [`releases/latest/download/U-Mote.apk`](https://github.com/DLinacre/u-mote/releases/latest/download/U-Mote.apk) |
 | Requires | Android 7.0+ (API 24). Infrared needs a phone with a real IR blaster. |
@@ -93,6 +93,29 @@ What that button is, precisely:
 | Is anything gated behind it? | No. Every IR map, every WiFi controller, the updater and the diagnostics work identically whether or not it is ever tapped. |
 | Does U-Mote see the payment? | No. The payment happens on PayPal's site in the browser. The app sends nothing, receives nothing, and stores nothing. |
 | What if the phone cannot open links? | The URL is shown in a toast, so the tap still tells you where to go. |
+
+## Accessibility
+
+Two things are enforced by a test on every build, and one thing is deliberately not claimed.
+
+**Touch size.** Every clickable control in `activity_main.xml` is at least **44dp** in each fixed
+dimension. That covers the tools button (formerly 30×28dp), the MODE / TEST VOL + / FIND TV row,
+the REMOTES / MORE KEYS / DEVICES dock and the colour keys. `0dp` widths are measured by the layout
+weight, not fixed, so they are not part of the rule. Android recommends 48dp: the D-pad is 56dp,
+OK is 68dp and the volume and channel keys are 54dp, so the floor is 44dp — a floor, not a target.
+
+**TalkBack labels.** Every clickable control carries either its own text or a
+`contentDescription`, so nothing is announced as an unlabelled button.
+
+**What the test cannot see.** [`LayoutAccessibilityTest`](app/src/test/java/com/umote/remote/LayoutAccessibilityTest.java)
+reads the layout file. It cannot measure contrast on your screen, how a theme looks to you, how
+TalkBack phrases a sentence in your language, or what happens at 200% font scale. None of that has
+been measured on a device here, and none of it is claimed.
+
+**Back always means back.** The TOOLS panel is drawn over the remote rather than being a separate
+screen, so Back closes it first and only leaves the app once it is closed. Both dispatch paths are
+wired — the Android 15+ predictive dispatcher and the legacy `onBackPressed` callback — because
+apps targeting 35+ are no longer sent through the legacy one.
 
 ## Quick start
 
@@ -139,7 +162,18 @@ Infrared is one-way. Android can report that it transmitted a pattern, but canno
 Latest first. The full history, with the reasoning and the caveats, is in [`CHANGELOG.md`](CHANGELOG.md)
 and on each [release page](https://github.com/DLinacre/u-mote/releases).
 
-### 2.5.9 — support link, and an honest Auto-Find note (current, version code 28)
+### 2.6.0 — easier to hit, easier to back out of (current, version code 29)
+
+- **Every control is at least 44dp tall**, including the tools button that used to be 30×28dp and
+  the REMOTES / MORE KEYS / DEVICES dock that used to be 34dp. See [Accessibility](#accessibility).
+- **Back closes the TOOLS panel** instead of leaving the app with it open.
+- **A one-time "New in U-Mote" screen after an update** says what changed in the build you just
+  installed, once per version code, with the ♥ Support link. A fresh install never sees it.
+- **CI now refuses a build that shrinks a control below 44dp** or leaves a clickable view with no
+  text and no `contentDescription`, and checks that the app and the website publish the same
+  support address.
+
+### 2.5.9 — support link, and an honest Auto-Find note (version code 28)
 
 - **♥ SHOW SUPPORT sits under the header**, where the layout fix left room. It opens
   [paypal.me/dlinacre16](https://www.paypal.me/dlinacre16) in the phone's browser. Nothing is

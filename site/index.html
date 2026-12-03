@@ -74,7 +74,7 @@ footer a{color:var(--accent2)}
   <h1>One remote.<br><span class="ir">Every TV.</span> Honest evidence.</h1>
   <p class="sub">397 TV maps across 117 brands from Flipper-IRDB, grouped by brand and searchable in the app. Infrared first — no WiFi, account or cloud needed. Five curated JVC maps keep their capture-level evidence, but no brand — JVC included — is selected for you.<br>IR requires an Android phone with a supported consumer IR transmitter; ordinary browser hardware cannot emit IR.</p>
   <div class="cta">
-    <a class="btn btn-primary" href="https://github.com/DLinacre/u-mote/releases/download/v2.5.9/U-Mote.apk">⬇ Download APK (v2.5.9)</a>
+    <a class="btn btn-primary" href="https://github.com/DLinacre/u-mote/releases/download/v2.6.0/U-Mote.apk">⬇ Download APK (v2.6.0)</a>
     <a class="btn btn-ghost" href="https://github.com/DLinacre/u-mote/releases/latest">Release notes</a>
     <a class="btn btn-ghost" href="https://github.com/DLinacre/u-mote">GitHub</a>
     <a class="btn btn-ghost" href="https://www.paypal.me/dlinacre16">♥ Support</a>
@@ -102,8 +102,12 @@ footer a{color:var(--accent2)}
 </section>
 
 <section id="new">
-  <h2>What changed in 2.5.9<span class="tag">SUPPORT</span></h2>
+  <h2>What changed in 2.6.0<span class="tag">ACCESS</span></h2>
   <div class="grid">
+    <div class="card"><h3>Every control is at least 44dp</h3><p>The tools button used to be 30&times;28dp, the MODE / TEST VOL + / FIND TV row 32&ndash;38dp and the REMOTES / MORE KEYS / DEVICES dock 34dp. 2.6.0 raises every one of them to 44dp in both fixed dimensions. Android recommends 48dp; the D-pad, OK and the volume keys already exceed it. CI now fails a build that shrinks a control below 44dp again.</p></div>
+    <div class="card"><h3>Back means back</h3><p>The TOOLS panel is drawn over the remote, so Back used to leave the app with the panel still open. It now closes the panel first, and only leaves the app when there is nothing left to close.</p></div>
+    <div class="card"><h3>After an update: what changed, once</h3><p>A one-time screen states what changed in the build you just installed &mdash; once per version code, never on a fresh install (the welcome wizard covers that), and never stacked on top of it.</p></div>
+    <div class="card"><h3>A CI gate for touch and TalkBack</h3><p><code>LayoutAccessibilityTest</code> reads <code>activity_main.xml</code> and fails the build if a clickable control is under 44dp or has neither text nor a content description. It also fails if the app and this page ever publish different support addresses. It reads the layout file &mdash; it cannot measure contrast, font scaling or how TalkBack actually speaks, and the README says so.</p></div>
     <div class="card"><h3>♥ Show support, in the app</h3><p>2.5.9 puts a <b>SHOW SUPPORT</b> strip under the header, in the room the layout fix freed up. It opens <a href="https://www.paypal.me/dlinacre16">paypal.me/dlinacre16</a> in your browser — no in-app payment, no account, and not one feature gated behind it. If the phone cannot open a link, the address is shown instead.</p></div>
     <div class="card"><h3>An honest Auto-Find note</h3><p>The scan dialog consumes VOLUME UP, which is why the rocker can step the sweep at all. Whether your phone still applies its own volume step first is device behaviour nobody here has measured, and the old tip said it never happened. 2.5.9 says what the code does: if the handset volume moves mid-scan, that is the phone, not the sweep.</p></div>
     <div class="card"><h3>Nothing under the system bars</h3><p>Android 15 draws every app edge to edge, so the header sat under the clock and the bottom row under the navigation buttons. 2.5.8 pads the layout by the system bar and display-cutout insets, and leaves older Android — which still fits the window — exactly as it was.</p></div>
@@ -124,7 +128,7 @@ footer a{color:var(--accent2)}
 </section>
 
 <section id="honesty">
-  <h2>Honest by design<span class="tag">2.5.9</span></h2>
+  <h2>Honest by design<span class="tag">2.6.0</span></h2>
   <p>A capture, a database entry, a passing unit test, and a TV responding are four different claims. Community maps are labelled as such; <b>no physical-TV verification is recorded for U-Mote</b>.</p>
   <table>
     <thead><tr><th>Map / Controller</th><th>Evidence</th><th>Status</th></tr></thead>
@@ -182,7 +186,7 @@ footer a{color:var(--accent2)}
 <section id="install">
   <h2>Get it</h2>
   <div class="links">
-    <a href="https://github.com/DLinacre/u-mote/releases/download/v2.5.9/U-Mote.apk">⬇️ Latest release APK (v2.5.9)</a>
+    <a href="https://github.com/DLinacre/u-mote/releases/download/v2.6.0/U-Mote.apk">⬇️ Latest release APK (v2.6.0)</a>
     <a href="https://github.com/DLinacre/u-mote/blob/main/docs/RELEASE_2.3.0_REPORT.md">📦 v2.3.x release &amp; audit report</a>
     <a href="https://github.com/DLinacre/u-mote/blob/main/docs/VERIFYING_RELEASES.md">🔍 Verify the APK yourself (sha256sum + apksigner)</a>
     <a href="https://github.com/DLinacre/u-mote/releases/latest/download/U-Mote.apk">↘ Raw APK fallback</a>
@@ -191,11 +195,11 @@ footer a{color:var(--accent2)}
     <a href="https://github.com/DLinacre/u-mote/blob/main/docs/COMPATIBILITY.md">📋 Compatibility evidence and manufacturer matrix</a>
     <a href="https://github.com/DLinacre/u-mote/blob/main/docs/PHYSICAL_VALIDATION_PLAN.md">🧪 Physical validation plan (8 device classes)</a>
   </div>
-  <p class="tiny" style="margin-top:14px">Sideload: open the APK on your phone → allow “install unknown apps” → install. The updater checks for releases when online and installs a download only when its SHA-256 matches the digest the release publishes. <a href="https://github.com/DLinacre/u-mote/releases/latest/download/version.json">version.json</a> carries that digest alongside the version number. 181 unit tests, Android lint and an independent 10,865-key catalogue audit run in CI before every build. None of these count as physical TV verification.</p>
+  <p class="tiny" style="margin-top:14px">Sideload: open the APK on your phone → allow “install unknown apps” → install. The updater checks for releases when online and installs a download only when its SHA-256 matches the digest the release publishes. <a href="https://github.com/DLinacre/u-mote/releases/latest/download/version.json">version.json</a> carries that digest alongside the version number. 184 unit tests, Android lint and an independent 10,865-key catalogue audit run in CI before every build. None of these count as physical TV verification.</p>
 </section>
 
 <footer>
-  <a href="https://u-mote.vercel.app">u-mote.vercel.app</a> · <a href="https://github.com/DLinacre/u-mote">source on GitHub</a> · v2.5.9 · no account, no cloud, no ads · <a href="https://www.paypal.me/dlinacre16">♥ support</a><br>
+  <a href="https://u-mote.vercel.app">u-mote.vercel.app</a> · <a href="https://github.com/DLinacre/u-mote">source on GitHub</a> · v2.6.0 · no account, no cloud, no ads · <a href="https://www.paypal.me/dlinacre16">♥ support</a><br>
   IR data: Flipper-IRDB (CC0-1.0) · encoders ported from libwiiir (Apache-2.0) · WiFi: Android TV / Samsung Tizen / LG webOS / Sony BRAVIA / Fire TV ADB / Roku ECP / Vestel documented protocols<br>
   <a href="https://github.com/DLinacre/u-mote">github.com/DLinacre/u-mote</a>
 </footer>
