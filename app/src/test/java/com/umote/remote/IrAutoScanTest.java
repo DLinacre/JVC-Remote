@@ -83,7 +83,7 @@ public class IrAutoScanTest {
         Set<String> covered = new HashSet<>();
         for (IrAutoScan.Step step : IrAutoScan.steps()) {
             for (IrProfile map : step.maps) {
-                assertTrue("map " + map.id + " appears in more than one step", covered.add(map.id));
+                assertTrue("map " + map.id + " must be numbered exactly once", covered.add(map.id));
             }
         }
         assertEquals("every sendable map must be reachable from the sweep", sendable, covered);

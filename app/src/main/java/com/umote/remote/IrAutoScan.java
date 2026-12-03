@@ -197,7 +197,6 @@ public final class IrAutoScan {
             this.primary = primary;
             this.carrier = carrier;
             this.pattern = pattern;
-            this.maps.add(primary);
         }
     }
 

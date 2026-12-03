@@ -5,8 +5,11 @@ import com.umote.remote.ir.IrProfile;
 import com.umote.remote.ir.IrProfileMigration;
 import com.umote.remote.ir.IrProtocols;
 
+import org.junit.BeforeClass;
 import org.junit.Test;
 
+import java.io.File;
+import java.io.FileInputStream;
 import java.util.Arrays;
 
 import static org.junit.Assert.assertEquals;
@@ -16,6 +19,24 @@ import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 public class IrProfileMigrationTest {
+
+    /**
+     * Load the packaged catalogue explicitly so this class never depends on the
+     * JVM-wide test order: with only the five curated maps loaded the volume-code
+     * guard below would silently skip all 397 community maps.
+     */
+    @BeforeClass
+    public static void loadUniversalCatalog() throws Exception {
+        File asset = new File("app/src/main/assets/universal_ir.tsv");
+        if (!asset.isFile()) {
+            asset = new File("../app/src/main/assets/universal_ir.tsv");
+        }
+        if (asset.isFile()) {
+            try (FileInputStream fis = new FileInputStream(asset)) {
+                IrCodeDatabase.loadUniversal(fis);
+            }
+        }
+    }
 
     @Test
     public void onlyLegacyIndexZeroMigratesToVerifiedJvcCapture() {
@@ -74,17 +95,38 @@ public class IrProfileMigrationTest {
                 }
                 int[] pattern = IrProtocols.encode(profile, action);
                 assertNotNull(pattern);
-                if (volUpPattern != null) {
-                    assertFalse("Profile " + profile.id + " action " + action
-                                    + " must not transmit vol_up pattern",
-                            Arrays.equals(volUpPattern, pattern));
+                if (volUpPattern != null && Arrays.equals(volUpPattern, pattern)) {
+                    assertOnlySourcedDuplicate(profile, action, "vol_up");
                 }
-                if (volDownPattern != null) {
-                    assertFalse("Profile " + profile.id + " action " + action
-                                    + " must not transmit vol_down pattern",
-                            Arrays.equals(volDownPattern, pattern));
+                if (volDownPattern != null && Arrays.equals(volDownPattern, pattern)) {
+                    assertOnlySourcedDuplicate(profile, action, "vol_down");
                 }
             }
         }
+    }
+
+    /**
+     * Six community TV files store one command under two names (for example
+     * Haier L42C1180 lists "Left" with the Volume Down code). Repeating that
+     * waveform is the source's own data, never an invented mapping, so it is
+     * allowed only when protocol, address, command and raw timings are identical.
+     * Curated maps are authored in this repository and must never do it at all.
+     */
+    private static void assertOnlySourcedDuplicate(IrProfile profile, String action,
+                                                   String volumeAction) {
+        boolean curated = profile.status == IrProfile.Status.CAPTURED_IMPLEMENTED_TESTED
+                || profile.status == IrProfile.Status.PHYSICALLY_VERIFIED;
+        assertFalse("Curated map " + profile.id + " action " + action
+                        + " must not transmit the " + volumeAction + " pattern",
+                curated);
+        assertEquals(profile.id + " action " + action + " must keep its own protocol",
+                profile.protocolFor(volumeAction), profile.protocolFor(action));
+        assertEquals(profile.id + " action " + action + " must keep its own address",
+                profile.addressFor(volumeAction), profile.addressFor(action));
+        assertEquals(profile.id + " action " + action + " must keep its own command",
+                profile.command(volumeAction), profile.command(action));
+        assertEquals(profile.id + " action " + action + " must keep its own timings",
+                Arrays.toString(profile.timingsFor(volumeAction)),
+                Arrays.toString(profile.timingsFor(action)));
     }
 }
