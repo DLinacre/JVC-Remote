@@ -5,6 +5,30 @@ changed and why; nothing here is a compatibility claim. For the download itself 
 [releases page](https://github.com/DLinacre/u-mote/releases), and for checking one see
 [docs/VERIFYING_RELEASES.md](docs/VERIFYING_RELEASES.md).
 
+## 2.5.9 — version code 28
+
+### Added
+
+- **A SHOW SUPPORT strip under the header**, at the top of the remote screen. It is a plain
+  link: tapping it opens [paypal.me/dlinacre16](https://www.paypal.me/dlinacre16) in whatever
+  browser the phone has. Nothing in the app is gated behind it — every map, every WiFi
+  controller, the updater and the diagnostics are free whether or not anyone taps it. There is
+  no in-app payment, no account and no "premium" state; if no app on the phone can open an
+  https link, the URL is shown in a toast instead of the tap doing nothing.
+- **A support section on [u-mote.vercel.app](https://u-mote.vercel.app)** saying the same thing
+  in the same words: free, no ads, no paid tier, tips welcome.
+
+### Fixed
+
+- **The Auto-Find tip over-claimed.** It said the handset volume "never changes while you scan".
+  What the code actually does is consume the VOLUME UP key while the dialog is open
+  (`OnKeyListener` returning `true`), which is why the key steps the sweep at all — but whether
+  the phone applies its own volume step before that listener sees the key is device behaviour,
+  and this project has not measured it on any handset. The tip, the code comment and the site
+  now say exactly that: the intercept is real, the outcome is not guaranteed, and if the
+  handset volume moves during a scan it is the phone's own step, not the sweep. Only Volume Up
+  is transmitted to the TV, and VOLUME DOWN is deliberately left alone.
+
 ## 2.5.8 — version code 27
 
 ### Fixed

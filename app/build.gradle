@@ -10,8 +10,8 @@ android {
         applicationId 'com.umote.remote'
         minSdk 24
         targetSdk 37
-        versionCode 27
-        versionName '2.5.8'
+        versionCode 28
+        versionName '2.5.9'
     }
 
     compileOptions {

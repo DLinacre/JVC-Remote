@@ -1,8 +1,8 @@
 {
-  "version_code": 27,
-  "version_name": "2.5.8",
-  "download_url": "https://github.com/DLinacre/u-mote/releases/download/v2.5.8/U-Mote.apk",
-  "apk_url": "https://github.com/DLinacre/u-mote/releases/download/v2.5.8/U-Mote.apk",
-  "apk_sha256": "6cf359535c4712c22a778d96d8f4344e7cc0f07587869d0b241f6230bdcf8176",
-  "notes": "v2.5.8: Layout fix for Android 15 and newer, where the system draws apps edge to edge. The header no longer sits under the status bar and the bottom row no longer sits under the navigation buttons."
+  "version_code": 28,
+  "version_name": "2.5.9",
+  "download_url": "https://github.com/DLinacre/u-mote/releases/download/v2.5.9/U-Mote.apk",
+  "apk_url": "https://github.com/DLinacre/u-mote/releases/download/v2.5.9/U-Mote.apk",
+  "apk_sha256": "",
+  "notes": "v2.5.9: A SHOW SUPPORT link in the header of the app, and a support section on the website. Also corrects the Auto-Find tip that claimed the handset volume can never move: the key press is consumed while the dialog is open, but some phones still apply their own volume step first."
 }
