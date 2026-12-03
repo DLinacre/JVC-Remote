@@ -53,7 +53,11 @@ U-Mote is an open Android universal TV remote. The universal catalogue is built 
 - [Raw APK fallback](https://github.com/DLinacre/u-mote/releases/latest/download/U-Mote.apk)
 - [Source on GitHub](https://github.com/DLinacre/u-mote)
 
-Only install an APK whose version matches [`apk/version.json`](apk/version.json). The 2.2.1 release APK is **release-signed** (not debug) with `CN=U-Mote Release`, certificate SHA-256 `F3:70:0B:D8:BB:0E:0A:9B:EA:5F:2D:4F:DB:D3:76:12:4C:1A:A2:53:88:F3:89:67:35:D5:3C:FD:EF:62:0A:B7`; APK SHA-256 `b2f6f606f9f540bfead1954f57c9cb21a00c0fa93c4d0e13053f2531e55a4b5a` (also in [`apk/U-Mote.apk.sha256`](apk/U-Mote.apk.sha256)), checked by the publish workflow. The raw APK is a fallback, not evidence of TV compatibility. CI signing needs the four repository secrets described in [`docs/RELEASE_SIGNING.md`](docs/RELEASE_SIGNING.md); the token available to this automation cannot create them (403), so the owner's key is applied to the CI-built unsigned release APK and the key is kept out of Git.
+Only install an APK whose version matches [`apk/version.json`](apk/version.json). Every release publishes the APK's SHA-256 in that file (`apk_sha256`) and the in-app updater installs a download only when it matches; the file, [`apk/U-Mote.apk.sha256`](apk/U-Mote.apk.sha256) and the APK come from the same signed build job, and the publish workflow refuses a release where they disagree.
+
+The release APK is **release-signed** (not debug) with `CN=U-Mote Release`, certificate SHA-256 `66:14:B9:FF:E8:8F:D9:38:3E:D3:74:BB:BA:66:68:0D:AA:4D:95:6B:C7:59:35:44:2C:31:5C:60:92:69:0A:94`, enforced by a CI gate on every build ([`tools/release_fingerprint.txt`](tools/release_fingerprint.txt)). How to check a download yourself with `sha256sum` and `apksigner` is in [`docs/VERIFYING_RELEASES.md`](docs/VERIFYING_RELEASES.md); the digest itself is only ever in `version.json`, so no document here can go stale against the shipped file. The raw APK is a fallback, not evidence of TV compatibility.
+
+CI signing needs the four repository secrets described in [`docs/RELEASE_SIGNING.md`](docs/RELEASE_SIGNING.md); the token available to this automation cannot create them (403), so the owner's key is applied to the CI-built unsigned release APK and the key is kept out of Git. An APK from 2.5.5 or earlier has no digest check of its own, so verify that one by hand if it matters to you.
 
 Application ID: `com.umote.remote` (new in 2.0.0; it installs alongside the old `com.jvc.remote` app rather than replacing it).
 
@@ -196,7 +200,7 @@ gradle :app:testDebugUnitTest
 gradle :app:assembleDebug
 ```
 
-CI validates the shipped catalogue, runs the JVM regression suite and runs Android lint before assembling the APK. The suite currently contains **150 JUnit tests**, including:
+CI validates the shipped catalogue, runs the JVM regression suite and runs Android lint before assembling the APK. The suite currently contains **181 JUnit tests**, including:
 
 - reference-waveform fixtures for all 15 protocol encoders, generated from a direct port of libwiiir's Apache-2.0 `ir_encode.c` (which follows Flipper Zero);
 - a full-catalogue test that loads all 397 maps and encodes all 10,865 keys, rejecting any pattern Android would not transmit;

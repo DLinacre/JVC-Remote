@@ -29,6 +29,18 @@
   match the APK, so the APK, `apk/U-Mote.apk.sha256` and `version.json` can no
   longer disagree.
 
+### Documentation
+
+- `docs/VERIFYING_RELEASES.md` states what a digest check proves and what it does
+  not: how to compare a download against `version.json`, how to check the signing
+  certificate with `apksigner`, and the explicit caveat that a build from 2.5.5 or
+  earlier has no digest check of its own. It is linked from the README download
+  section and the site.
+- README's download section carried a stale signing claim (the
+  `F3:70:0B:D8:…` fingerprint never signed a shipped APK) and a stale APK digest
+  from 2.2.1; both now point at the fingerprint CI enforces and at the digest the
+  release itself publishes. Its test count said 150; the suite is 181.
+
 ### Tests
 
 - `UpdateIntegrityTest` covers digest normalisation (case, colons, whitespace),
