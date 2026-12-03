@@ -78,6 +78,8 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
     private static final String KEY_IR_PROFILE_ID = "ir_profile_id";
     private static final String KEY_FIRST_RUN_DONE = "first_run_done";
     private static final String KEY_UPDATE_DISMISSED = "update_dismissed";
+    /** Version code whose release notes have already been shown after an update. */
+    private static final String KEY_LAST_SEEN_VERSION = "last_seen_version_code";
 
     /**
      * The only funding link the app carries. Tapping the support strip opens this in
@@ -368,6 +370,22 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
         // Sideload build — silently check for a newer release on every launch.
         checkForUpdates(false);
         ui.postDelayed(this::maybeShowFirstRunSetup, 250);
+        ui.postDelayed(this::maybeShowWhatsNew, 700);
+    }
+
+    /**
+     * The TOOLS drawer is drawn over the remote, not a separate screen, so Back has to
+     * close it before it can leave the app — otherwise the only way out of an open drawer
+     * is to find its HIDE button again.
+     */
+    @Override
+    @SuppressWarnings("deprecation")
+    public void onBackPressed() {
+        if (panelConnectionTools != null && panelConnectionTools.getVisibility() == View.VISIBLE) {
+            toggleToolsDrawer(false);
+            return;
+        }
+        super.onBackPressed();
     }
 
     @Override
@@ -421,7 +439,7 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
                 return info.versionName;
             }
         } catch (Exception ignored) { }
-        return "2.5.9";
+        return "2.6.0";
     }
 
     private void bindViews() {
@@ -3156,6 +3174,43 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
             return;
         }
         showWelcomeDialog();
+    }
+
+    /**
+     * After an update, say once what changed. Deliberately thin: three lines, the version
+     * from the build itself, no claim about a TV, and the same support link as the header.
+     * A fresh install skips it — the welcome wizard already explains the app — and it never
+     * repeats for a version code it has already covered.
+     */
+    private void maybeShowWhatsNew() {
+        if (isFinishing() || prefs == null) {
+            return;
+        }
+        final int seen = prefs.getInt(KEY_LAST_SEEN_VERSION, 0);
+        if (seen >= BuildConfig.VERSION_CODE) {
+            return;
+        }
+        if (!prefs.getBoolean(KEY_FIRST_RUN_DONE, false)) {
+            return; // the welcome wizard is the first-run explanation
+        }
+        if (welcomeDialog != null && welcomeDialog.isShowing()) {
+            return; // try again next launch rather than stacking two dialogs
+        }
+        prefs.edit().putInt(KEY_LAST_SEEN_VERSION, BuildConfig.VERSION_CODE).apply();
+        final String message = "Every button on the remote is now at least 44dp tall, so it is "
+                + "easier to hit in the dark.\n\n"
+                + "Back now closes the TOOLS panel instead of leaving the app.\n\n"
+                + "This screen is new too: after an update it says what changed, once.\n\n"
+                + "U-Mote is free, with no ads and no account. The \u2665 SHOW SUPPORT link on the "
+                + "remote screen is the only thing it asks for.\n\n"
+                + "Nothing here claims any TV was tested — the evidence labels in the app and the "
+                + "README are the honest record of what has and has not been verified.";
+        new AlertDialog.Builder(this)
+                .setTitle("New in U-Mote " + BuildConfig.VERSION_NAME)
+                .setMessage(message)
+                .setPositiveButton("\u2665 Support", (d, w) -> openUrl(SUPPORT_URL))
+                .setNegativeButton("Close", null)
+                .show();
     }
 
     private void styleDarkDialog(AlertDialog dialog) {

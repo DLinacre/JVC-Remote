@@ -42,7 +42,7 @@
           android:layout_height="wrap_content"
           android:layout_weight="1"
           android:layout_marginStart="10dp"
-          android:text="U-MOTE  v2.5.9"
+          android:text="U-MOTE  v2.6.0"
           android:textColor="@color/text_primary"
           android:textSize="13.5sp"
           android:textStyle="bold"
@@ -65,8 +65,8 @@
 
       <Button
           android:id="@+id/btnToggleTools"
-          android:layout_width="30dp"
-          android:layout_height="28dp"
+          android:layout_width="44dp"
+          android:layout_height="44dp"
           android:background="@drawable/btn_dpad"
           android:text="⚙"
           android:textColor="@color/text_secondary"
@@ -200,7 +200,7 @@
         <Button
             android:id="@+id/btnPowerTop"
             android:layout_width="124dp"
-            android:layout_height="38dp"
+            android:layout_height="44dp"
             android:background="@drawable/btn_power"
             android:text="⏻  POWER"
             android:textColor="#FFFFFF"
@@ -215,7 +215,7 @@
         <Button
             android:id="@+id/btnScan"
             android:layout_width="0dp"
-            android:layout_height="38dp"
+            android:layout_height="44dp"
             android:layout_weight="1"
             android:layout_marginStart="10dp"
             android:background="@drawable/btn_find_tv_hero"
@@ -249,7 +249,7 @@
               android:id="@+id/btnMode"
               style="@style/StatusPillButton"
               android:layout_width="0dp"
-              android:layout_height="32dp"
+              android:layout_height="44dp"
               android:layout_weight="1"
               android:text="MODE: IR" />
 
@@ -257,7 +257,7 @@
               android:id="@+id/btnTestVolume"
               style="@style/StatusPillButton"
               android:layout_width="0dp"
-              android:layout_height="32dp"
+              android:layout_height="44dp"
               android:layout_weight="1"
               android:layout_marginStart="6dp"
               android:text="TEST VOL +" />
@@ -266,7 +266,7 @@
               android:id="@+id/btnToggleToolsPill"
               style="@style/StatusPillButton"
               android:layout_width="wrap_content"
-              android:layout_height="32dp"
+              android:layout_height="44dp"
               android:layout_marginStart="6dp"
               android:text="HIDE ▴" />
         </LinearLayout>
@@ -295,7 +295,7 @@
           <Button
               android:id="@+id/btnConnect"
               android:layout_width="wrap_content"
-              android:layout_height="42dp"
+              android:layout_height="44dp"
               android:layout_marginStart="8dp"
               android:background="@drawable/btn_accent"
               android:text="CONNECT"
@@ -313,10 +313,10 @@
             android:layout_height="wrap_content"
             android:orientation="horizontal"
             android:layout_marginTop="8dp">
-          <Button android:id="@+id/btnFindRemote" style="@style/SmallUtilButton" android:layout_width="0dp" android:layout_height="40dp" android:layout_weight="1" android:text="IR SETUP" />
-          <Button android:id="@+id/btnPair" style="@style/SmallUtilButton" android:layout_width="0dp" android:layout_height="40dp" android:layout_weight="1" android:text="LINK TV" />
-          <Button android:id="@+id/btnWol" style="@style/SmallUtilButton" android:layout_width="0dp" android:layout_height="40dp" android:layout_weight="1" android:text="WAKE TV" />
-          <Button android:id="@+id/btnForget" style="@style/SmallUtilButton" android:layout_width="0dp" android:layout_height="40dp" android:layout_weight="1" android:text="FORGET" />
+          <Button android:id="@+id/btnFindRemote" style="@style/SmallUtilButton" android:layout_width="0dp" android:layout_height="44dp" android:layout_weight="1" android:text="IR SETUP" />
+          <Button android:id="@+id/btnPair" style="@style/SmallUtilButton" android:layout_width="0dp" android:layout_height="44dp" android:layout_weight="1" android:text="LINK TV" />
+          <Button android:id="@+id/btnWol" style="@style/SmallUtilButton" android:layout_width="0dp" android:layout_height="44dp" android:layout_weight="1" android:text="WAKE TV" />
+          <Button android:id="@+id/btnForget" style="@style/SmallUtilButton" android:layout_width="0dp" android:layout_height="44dp" android:layout_weight="1" android:text="FORGET" />
         </LinearLayout>
 
         <LinearLayout
@@ -324,10 +324,10 @@
             android:layout_height="wrap_content"
             android:orientation="horizontal"
             android:layout_marginTop="6dp">
-          <Button android:id="@+id/btnLayoutMode" style="@style/SmallUtilButton" android:layout_width="0dp" android:layout_height="40dp" android:layout_weight="1" android:text="LAYOUT: FULL" />
-          <Button android:id="@+id/btnMacros" style="@style/SmallUtilButton" android:layout_width="0dp" android:layout_height="40dp" android:layout_weight="1" android:text="MACROS" />
-          <Button android:id="@+id/btnVoice" style="@style/SmallUtilButton" android:layout_width="0dp" android:layout_height="40dp" android:layout_weight="1" android:text="🎤 VOICE" />
-          <Button android:id="@+id/btnTheme" style="@style/SmallUtilButton" android:layout_width="0dp" android:layout_height="40dp" android:layout_weight="1" android:text="THEME" />
+          <Button android:id="@+id/btnLayoutMode" style="@style/SmallUtilButton" android:layout_width="0dp" android:layout_height="44dp" android:layout_weight="1" android:text="LAYOUT: FULL" />
+          <Button android:id="@+id/btnMacros" style="@style/SmallUtilButton" android:layout_width="0dp" android:layout_height="44dp" android:layout_weight="1" android:text="MACROS" />
+          <Button android:id="@+id/btnVoice" style="@style/SmallUtilButton" android:layout_width="0dp" android:layout_height="44dp" android:layout_weight="1" android:text="🎤 VOICE" />
+          <Button android:id="@+id/btnTheme" style="@style/SmallUtilButton" android:layout_width="0dp" android:layout_height="44dp" android:layout_weight="1" android:text="THEME" />
         </LinearLayout>
 
         <LinearLayout
@@ -335,9 +335,9 @@
             android:layout_height="wrap_content"
             android:orientation="horizontal"
             android:layout_marginTop="6dp">
-          <Button android:id="@+id/btnDiagnostics" style="@style/SmallUtilButton" android:layout_width="0dp" android:layout_height="40dp" android:layout_weight="1" android:text="DIAGNOSTICS" />
-          <Button android:id="@+id/btnCheckUpdates" style="@style/SmallUtilButton" android:layout_width="0dp" android:layout_height="40dp" android:layout_weight="1" android:text="UPDATES" />
-          <Button android:id="@+id/btnAbout" style="@style/SmallUtilButton" android:layout_width="0dp" android:layout_height="40dp" android:layout_weight="1" android:text="ABOUT" />
+          <Button android:id="@+id/btnDiagnostics" style="@style/SmallUtilButton" android:layout_width="0dp" android:layout_height="44dp" android:layout_weight="1" android:text="DIAGNOSTICS" />
+          <Button android:id="@+id/btnCheckUpdates" style="@style/SmallUtilButton" android:layout_width="0dp" android:layout_height="44dp" android:layout_weight="1" android:text="UPDATES" />
+          <Button android:id="@+id/btnAbout" style="@style/SmallUtilButton" android:layout_width="0dp" android:layout_height="44dp" android:layout_weight="1" android:text="ABOUT" />
         </LinearLayout>
       </LinearLayout>
     </LinearLayout>
@@ -436,7 +436,7 @@
               android:id="@+id/btnMute"
               style="@style/RemoteSmallButton"
               android:layout_width="52dp"
-              android:layout_height="36dp"
+              android:layout_height="44dp"
               android:layout_marginTop="10dp"
               android:text="MUTE"
               android:textSize="9.5sp"
@@ -561,7 +561,7 @@
               android:id="@+id/btnEpg"
               style="@style/RemoteSmallButton"
               android:layout_width="52dp"
-              android:layout_height="36dp"
+              android:layout_height="44dp"
               android:layout_marginTop="10dp"
               android:text="GUIDE"
               android:textSize="9.5sp"
@@ -600,10 +600,10 @@
           android:layout_height="wrap_content"
           android:orientation="horizontal"
           android:layout_marginTop="14dp">
-        <Button android:id="@+id/btnBack" style="@style/RemoteButton" android:layout_width="0dp" android:layout_height="42dp" android:layout_weight="1.15" android:text="◀ BACK" />
-        <Button android:id="@+id/btnHome" style="@style/RemoteButton" android:layout_width="0dp" android:layout_height="42dp" android:layout_weight="1.15" android:layout_marginStart="6dp" android:text="⌂ HOME" />
-        <Button android:id="@+id/btnMenu" style="@style/RemoteButton" android:layout_width="0dp" android:layout_height="42dp" android:layout_weight="0.85" android:layout_marginStart="6dp" android:text="MENU" />
-        <Button android:id="@+id/btnExit" style="@style/RemoteButton" android:layout_width="0dp" android:layout_height="42dp" android:layout_weight="0.85" android:layout_marginStart="6dp" android:text="EXIT" />
+        <Button android:id="@+id/btnBack" style="@style/RemoteButton" android:layout_width="0dp" android:layout_height="44dp" android:layout_weight="1.15" android:text="◀ BACK" />
+        <Button android:id="@+id/btnHome" style="@style/RemoteButton" android:layout_width="0dp" android:layout_height="44dp" android:layout_weight="1.15" android:layout_marginStart="6dp" android:text="⌂ HOME" />
+        <Button android:id="@+id/btnMenu" style="@style/RemoteButton" android:layout_width="0dp" android:layout_height="44dp" android:layout_weight="0.85" android:layout_marginStart="6dp" android:text="MENU" />
+        <Button android:id="@+id/btnExit" style="@style/RemoteButton" android:layout_width="0dp" android:layout_height="44dp" android:layout_weight="0.85" android:layout_marginStart="6dp" android:text="EXIT" />
       </LinearLayout>
 
       <!-- Streaming App Shortcuts: NETFLIX · YOUTUBE · STREMIO · SMARTTUBE (above the fold) -->
@@ -626,11 +626,11 @@
           android:layout_height="wrap_content"
           android:orientation="horizontal"
           android:layout_marginTop="8dp">
-        <Button android:id="@+id/btnRewind" style="@style/RemoteMediaButton" android:layout_width="0dp" android:layout_height="42dp" android:layout_weight="1" android:text="⏮" android:contentDescription="Rewind" />
-        <Button android:id="@+id/btnPlayPause" style="@style/RemoteMediaButton" android:layout_width="0dp" android:layout_height="42dp" android:layout_weight="1" android:layout_marginStart="6dp" android:text="⏯" android:contentDescription="Play or pause" />
-        <Button android:id="@+id/btnStop" style="@style/RemoteMediaButton" android:layout_width="0dp" android:layout_height="42dp" android:layout_weight="1" android:layout_marginStart="6dp" android:text="⏹" android:contentDescription="Stop" />
-        <Button android:id="@+id/btnFastForward" style="@style/RemoteMediaButton" android:layout_width="0dp" android:layout_height="42dp" android:layout_weight="1" android:layout_marginStart="6dp" android:text="⏭" android:contentDescription="Fast forward" />
-        <Button android:id="@+id/btnRecord" style="@style/RemoteMediaButton" android:layout_width="0dp" android:layout_height="42dp" android:layout_weight="1" android:layout_marginStart="6dp" android:text="⏺" android:textColor="@color/accent" android:contentDescription="Record" />
+        <Button android:id="@+id/btnRewind" style="@style/RemoteMediaButton" android:layout_width="0dp" android:layout_height="44dp" android:layout_weight="1" android:text="⏮" android:contentDescription="Rewind" />
+        <Button android:id="@+id/btnPlayPause" style="@style/RemoteMediaButton" android:layout_width="0dp" android:layout_height="44dp" android:layout_weight="1" android:layout_marginStart="6dp" android:text="⏯" android:contentDescription="Play or pause" />
+        <Button android:id="@+id/btnStop" style="@style/RemoteMediaButton" android:layout_width="0dp" android:layout_height="44dp" android:layout_weight="1" android:layout_marginStart="6dp" android:text="⏹" android:contentDescription="Stop" />
+        <Button android:id="@+id/btnFastForward" style="@style/RemoteMediaButton" android:layout_width="0dp" android:layout_height="44dp" android:layout_weight="1" android:layout_marginStart="6dp" android:text="⏭" android:contentDescription="Fast forward" />
+        <Button android:id="@+id/btnRecord" style="@style/RemoteMediaButton" android:layout_width="0dp" android:layout_height="44dp" android:layout_weight="1" android:layout_marginStart="6dp" android:text="⏺" android:textColor="@color/accent" android:contentDescription="Record" />
       </LinearLayout>
 
       <!-- 3x4 Number Pad with SOURCE / 0 / LAST (matches docs/screenshots/remote.svg) -->
@@ -680,7 +680,7 @@
           <Button
               android:id="@+id/btnRemotes"
               android:layout_width="match_parent"
-              android:layout_height="34dp"
+              android:layout_height="44dp"
               android:background="@android:color/transparent"
               android:text="REMOTES"
               android:textColor="#79B8FF"
@@ -704,7 +704,7 @@
           <Button
               android:id="@+id/btnMoreKeys"
               android:layout_width="match_parent"
-              android:layout_height="34dp"
+              android:layout_height="44dp"
               android:background="@android:color/transparent"
               android:text="MORE KEYS"
               android:textColor="@color/text_secondary"
@@ -728,7 +728,7 @@
           <Button
               android:id="@+id/btnDevices"
               android:layout_width="match_parent"
-              android:layout_height="34dp"
+              android:layout_height="44dp"
               android:background="@android:color/transparent"
               android:text="DEVICES"
               android:textColor="@color/text_secondary"
@@ -754,10 +754,10 @@
             android:layout_height="wrap_content"
             android:orientation="horizontal"
             android:layout_marginTop="12dp">
-          <Button android:id="@+id/btnInfo" style="@style/RemoteButton" android:layout_width="0dp" android:layout_height="40dp" android:layout_weight="1" android:text="INFO" />
-          <Button android:id="@+id/btnSubtitle" style="@style/RemoteButton" android:layout_width="0dp" android:layout_height="40dp" android:layout_weight="1" android:layout_marginStart="6dp" android:text="SUB" />
-          <Button android:id="@+id/btnSearch" style="@style/RemoteButton" android:layout_width="0dp" android:layout_height="40dp" android:layout_weight="1" android:layout_marginStart="6dp" android:text="SEARCH" />
-          <Button android:id="@+id/btnSettings" style="@style/RemoteButton" android:layout_width="0dp" android:layout_height="40dp" android:layout_weight="1" android:layout_marginStart="6dp" android:text="SET" />
+          <Button android:id="@+id/btnInfo" style="@style/RemoteButton" android:layout_width="0dp" android:layout_height="44dp" android:layout_weight="1" android:text="INFO" />
+          <Button android:id="@+id/btnSubtitle" style="@style/RemoteButton" android:layout_width="0dp" android:layout_height="44dp" android:layout_weight="1" android:layout_marginStart="6dp" android:text="SUB" />
+          <Button android:id="@+id/btnSearch" style="@style/RemoteButton" android:layout_width="0dp" android:layout_height="44dp" android:layout_weight="1" android:layout_marginStart="6dp" android:text="SEARCH" />
+          <Button android:id="@+id/btnSettings" style="@style/RemoteButton" android:layout_width="0dp" android:layout_height="44dp" android:layout_weight="1" android:layout_marginStart="6dp" android:text="SET" />
         </LinearLayout>
 
         <LinearLayout
@@ -766,10 +766,10 @@
             android:layout_height="wrap_content"
             android:orientation="horizontal"
             android:layout_marginTop="8dp">
-          <Button android:id="@+id/btnRed" style="@style/ColourButton" android:layout_width="0dp" android:layout_height="38dp" android:layout_weight="1" android:text="RED" android:textColor="#FF6F66" />
-          <Button android:id="@+id/btnGreen" style="@style/ColourButton" android:layout_width="0dp" android:layout_height="38dp" android:layout_weight="1" android:layout_marginStart="6dp" android:text="GREEN" android:textColor="#51D88A" />
-          <Button android:id="@+id/btnYellow" style="@style/ColourButton" android:layout_width="0dp" android:layout_height="38dp" android:layout_weight="1" android:layout_marginStart="6dp" android:text="YELLOW" android:textColor="#F5C518" />
-          <Button android:id="@+id/btnBlue" style="@style/ColourButton" android:layout_width="0dp" android:layout_height="38dp" android:layout_weight="1" android:layout_marginStart="6dp" android:text="BLUE" android:textColor="#5AA2FF" />
+          <Button android:id="@+id/btnRed" style="@style/ColourButton" android:layout_width="0dp" android:layout_height="44dp" android:layout_weight="1" android:text="RED" android:textColor="#FF6F66" />
+          <Button android:id="@+id/btnGreen" style="@style/ColourButton" android:layout_width="0dp" android:layout_height="44dp" android:layout_weight="1" android:layout_marginStart="6dp" android:text="GREEN" android:textColor="#51D88A" />
+          <Button android:id="@+id/btnYellow" style="@style/ColourButton" android:layout_width="0dp" android:layout_height="44dp" android:layout_weight="1" android:layout_marginStart="6dp" android:text="YELLOW" android:textColor="#F5C518" />
+          <Button android:id="@+id/btnBlue" style="@style/ColourButton" android:layout_width="0dp" android:layout_height="44dp" android:layout_weight="1" android:layout_marginStart="6dp" android:text="BLUE" android:textColor="#5AA2FF" />
         </LinearLayout>
 
         <LinearLayout
@@ -817,7 +817,7 @@
               android:id="@+id/btnSendText"
               style="@style/RemoteButton"
               android:layout_width="wrap_content"
-              android:layout_height="42dp"
+              android:layout_height="44dp"
               android:layout_marginStart="8dp"
               android:paddingStart="14dp"
               android:paddingEnd="14dp"

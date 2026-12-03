@@ -1,8 +1,8 @@
 {
-  "version_code": 28,
-  "version_name": "2.5.9",
-  "download_url": "https://github.com/DLinacre/u-mote/releases/download/v2.5.9/U-Mote.apk",
-  "apk_url": "https://github.com/DLinacre/u-mote/releases/download/v2.5.9/U-Mote.apk",
-  "apk_sha256": "b38713e2eada8c61a2431946a42b155a42ea4f8eb690d1cdb6550528b8a44f77",
-  "notes": "v2.5.9: A SHOW SUPPORT link in the header of the app, and a support section on the website. Also corrects the Auto-Find tip that claimed the handset volume can never move: the key press is consumed while the dialog is open, but some phones still apply their own volume step first."
+  "version_code": 29,
+  "version_name": "2.6.0",
+  "download_url": "https://github.com/DLinacre/u-mote/releases/download/v2.6.0/U-Mote.apk",
+  "apk_url": "https://github.com/DLinacre/u-mote/releases/download/v2.6.0/U-Mote.apk",
+  "apk_sha256": "",
+  "notes": "v2.6.0: Every remote button is at least 44dp tall, Back closes the TOOLS panel instead of leaving the app, and after an update a one-time screen says what changed. CI now fails a build that shrinks a control below 44dp or leaves one without a TalkBack label."
 }
