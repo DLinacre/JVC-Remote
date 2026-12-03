@@ -1,8 +1,8 @@
 {
-  "version_code": 29,
-  "version_name": "2.6.0",
-  "download_url": "https://github.com/DLinacre/u-mote/releases/download/v2.6.0/U-Mote.apk",
-  "apk_url": "https://github.com/DLinacre/u-mote/releases/download/v2.6.0/U-Mote.apk",
-  "apk_sha256": "b5ce7d0dd385dc74c3e9902b79b5835959915da66b6e8e3cadb5e20fcc30d245",
-  "notes": "v2.6.0: Every remote button is at least 44dp tall, Back closes the TOOLS panel instead of leaving the app, and after an update a one-time screen says what changed. CI now fails a build that shrinks a control below 44dp or leaves one without a TalkBack label."
+  "version_code": 30,
+  "version_name": "2.6.1",
+  "download_url": "https://github.com/DLinacre/u-mote/releases/download/v2.6.1/U-Mote.apk",
+  "apk_url": "https://github.com/DLinacre/u-mote/releases/download/v2.6.1/U-Mote.apk",
+  "apk_sha256": "cc0e536002f5f8d03c740726805d352b23127745b83c79135eb44c67a8efeaa9",
+  "notes": "v2.6.1: Every control now meets Android's 48dp recommendation (the shared button styles still said 28-46dp), buttons grow instead of clipping at large font sizes, the Auto-Find dialog reports your phone's media volume when it moves mid-scan, and new CI tests measure WCAG contrast and cover every layout rather than one."
 }
