@@ -176,7 +176,7 @@ footer a{color:var(--accent2)}
     <a href="https://github.com/DLinacre/u-mote/blob/main/docs/COMPATIBILITY.md">📋 Compatibility evidence and manufacturer matrix</a>
     <a href="https://github.com/DLinacre/u-mote/blob/main/docs/PHYSICAL_VALIDATION_PLAN.md">🧪 Physical validation plan (8 device classes)</a>
   </div>
-  <p class="tiny" style="margin-top:14px">Sideload: open the APK on your phone → allow “install unknown apps” → install. The updater checks for releases when online. 154 unit tests, Android lint and an independent 10,865-key catalogue audit run in CI before every build. None of these count as physical TV verification.</p>
+  <p class="tiny" style="margin-top:14px">Sideload: open the APK on your phone → allow “install unknown apps” → install. The updater checks for releases when online and installs a download only when its SHA-256 matches the digest the release publishes. <a href="https://github.com/DLinacre/u-mote/releases/latest/download/version.json">version.json</a> carries that digest alongside the version number. 154 unit tests, Android lint and an independent 10,865-key catalogue audit run in CI before every build. None of these count as physical TV verification.</p>
 </section>
 
 <footer>
