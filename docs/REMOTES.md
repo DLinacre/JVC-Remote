@@ -134,13 +134,27 @@ Power, Play, Pause, Stop, Rewind, Fast Forward, Record, Eject, Channel ±, 0–9
 OK, Exit, Info, TV/VCR. Source remotes: RM-C860 (JVC TV & VCR), RM-C795 and
 PQ21953F/A (VCR HR-A637E/EH).
 
-## Why there is no automatic brand sweep
+## Auto-Find: a numbered sweep the owner drives
 
-U-Mote 2.2.0 removed the old JVC-only code walk. Nothing is transmitted until
-the owner chooses a brand and model, then the app offers one harmless Volume Up
-test. A remote is saved only after the owner confirms that the TV responded.
-Power and Source are never used by setup, and community/LIRC maps are never
-auto-probed.
+U-Mote 2.2.0 removed the old silent JVC code walk. 2.5.5 brings back a sweep
+that is explicit, numbered and owner-driven: **IR Auto-Find**.
+
+- Nothing is transmitted until the owner opens Auto-Find and presses START,
+  SEND NEXT, or the phone's VOLUME UP key. Every step is one harmless Volume Up
+  burst; Power and Source are never sent, and the sweep stops when the app leaves
+  the foreground.
+- Each step is numbered (`#64`) and the number stays on screen, so the owner can
+  say which one moved the volume. Steps are de-duplicated by the exact encoded
+  Volume Up waveform, so fewer than a hundred numbers cover all 402 maps; confirming a number
+  lists every map that sends that identical code (brand, model, key count).
+- A remote is saved only after the owner confirms the number that worked. The
+  sweep never saves a map on its own, and a transmitted burst is never treated as
+  evidence that a TV understood it.
+- Only maps that carry a sourced Volume Up command are numbered. Maps without it
+  cannot be tested and are simply absent from the sweep.
+
+See `IrAutoScan` and `IrAutoScanTest` for the ordering, de-duplication and
+coverage rules.
 
 ## Regeneration and validation
 
