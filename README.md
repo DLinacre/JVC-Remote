@@ -57,6 +57,13 @@ Only install an APK whose version matches [`apk/version.json`](apk/version.json)
 
 Application ID: `com.umote.remote` (new in 2.0.0; it installs alongside the old `com.jvc.remote` app rather than replacing it).
 
+## What is new in 2.5.6
+
+- **Updates you can verify.** Every release publishes the signed APK's SHA-256 in `version.json`. The in-app updater hashes the download and installs it only when the digest matches; anything else is deleted, with the expected and received digests shown and a link to the official release page. Older releases without a digest still install and say so, relying on Android's package signature check rather than implying a guarantee that does not exist.
+- **The digest is produced from the signed file.** `tools/stamp_apk_sha256.py` stamps `apk_sha256` into `version.json` from the APK CI just signed and re-checks it; the unsigned hand-off clears the field; the publish workflow refuses a release whose digest is missing or differs from the APK.
+- **Tests.** `UpdateIntegrityTest` covers normalisation, malformed digests, streaming hashes and every verify outcome; `VersionMetadataTest` fails the build when the published digest does not describe the committed APK.
+- **Version 2.5.6 (code 25).**
+
 ## What is new in 2.5.5
 
 - **IR Auto-Find — every IR map, numbered.** Point the phone at the TV and U-Mote sends one harmless Volume Up burst per numbered step across the whole catalogue. Whatever number makes the volume jump is the remote that works: tap that number and U-Mote saves the map. Nothing is saved before you confirm, and Power is never transmitted.

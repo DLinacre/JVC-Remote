@@ -36,6 +36,9 @@ jobs:
           test -s apk/U-Mote.apk.sha256
           printf '%s  %s\n' "$(tr -d '[:space:]' < apk/U-Mote.apk.sha256)" apk/U-Mote.apk \
             | sha256sum -c -
+          # version.json must carry the digest of this exact APK, otherwise the
+          # in-app updater would refuse the download it is told to fetch.
+          python3 tools/stamp_apk_sha256.py apk/U-Mote.apk --check
           gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null
 
       - name: Verify APK signature and package

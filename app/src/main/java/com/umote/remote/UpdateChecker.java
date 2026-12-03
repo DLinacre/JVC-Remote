@@ -52,12 +52,23 @@ final class UpdateChecker {
         final String versionName;
         final String downloadUrl;
         final String notes;
+        /** SHA-256 of the published APK, or "" when the release did not publish one. */
+        final String sha256;
 
         Info(int versionCode, String versionName, String downloadUrl, String notes) {
+            this(versionCode, versionName, downloadUrl, notes, "");
+        }
+
+        Info(int versionCode, String versionName, String downloadUrl, String notes, String sha256) {
             this.versionCode = versionCode;
             this.versionName = versionName;
             this.downloadUrl = downloadUrl;
             this.notes = notes;
+            this.sha256 = sha256 == null ? "" : sha256;
+        }
+
+        boolean hasPublishedDigest() {
+            return UpdateIntegrity.looksLikeSha256(sha256);
         }
     }
 
@@ -93,10 +104,11 @@ final class UpdateChecker {
                     download = APK_FALLBACK_URL;
                 }
                 String notes = o.optString("notes", "");
+                String sha256 = UpdateIntegrity.normalize(o.optString("apk_sha256", ""));
 
                 if (remoteCode > currentCode) {
                     post(ui, callback, STATUS_AVAILABLE,
-                            new Info(remoteCode, remoteName, download, notes));
+                            new Info(remoteCode, remoteName, download, notes, sha256));
                 } else {
                     post(ui, callback, STATUS_UP_TO_DATE, null);
                 }

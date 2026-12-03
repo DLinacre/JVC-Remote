@@ -57,10 +57,13 @@ final class InAppUpdater {
     }
 
     /**
-     * Downloads the APK into private cache with a live progress dialog and
-     * immediately opens the Android system package installer.
+     * Downloads the APK into private cache with a live progress dialog, verifies
+     * it against the release's published SHA-256, and only then opens the Android
+     * system package installer. A published digest that does not match deletes
+     * the download and installs nothing.
      */
-    static void downloadAndInstall(final Activity activity, final String downloadUrl, final String versionName) {
+    static void downloadAndInstall(final Activity activity, final String downloadUrl,
+                                   final String versionName, final String expectedSha256) {
         if (activity == null || activity.isFinishing()) return;
         final String targetUrl = (downloadUrl != null && !downloadUrl.isEmpty())
                 ? downloadUrl
@@ -136,9 +139,34 @@ final class InAppUpdater {
                     dest.delete();
                     throw new IOException("Downloaded file is not a valid APK archive");
                 }
+
+                // Integrity: the file must be the exact build the release published.
+                if (progressDialog.isShowing()) {
+                    main.post(() -> subtitle.setText("Verifying SHA-256\u2026"));
+                }
+                final UpdateIntegrity.Result integrity =
+                        UpdateIntegrity.verify(dest, expectedSha256);
+                if (integrity == UpdateIntegrity.Result.MISMATCH
+                        || integrity == UpdateIntegrity.Result.UNREADABLE) {
+                    final String actual = UpdateIntegrity.actualDigestOrEmpty(dest);
+                    //noinspection ResultOfMethodCallIgnored
+                    dest.delete();
+                    main.post(() -> {
+                        if (progressDialog.isShowing()) {
+                            progressDialog.dismiss();
+                        }
+                        showIntegrityFailureDialog(activity, expectedSha256, actual);
+                    });
+                    return;
+                }
                 main.post(() -> {
                     if (progressDialog.isShowing()) {
                         progressDialog.dismiss();
+                    }
+                    if (integrity == UpdateIntegrity.Result.VERIFIED) {
+                        Toast.makeText(activity,
+                                "\u2713 Update verified \u2014 SHA-256 matches the published build",
+                                Toast.LENGTH_SHORT).show();
                     }
                     launchSystemPackageInstaller(activity, targetUrl);
                 });
@@ -159,6 +187,38 @@ final class InAppUpdater {
                 });
             }
         }, "umote-inapp-updater").start();
+    }
+
+    /**
+     * A download that does not match the published digest is discarded and the
+     * owner is pointed at the release page rather than at an installer that
+     * would either fail or install something unexpected.
+     */
+    private static void showIntegrityFailureDialog(Activity activity, String expected,
+                                                   String actual) {
+        if (activity == null || activity.isFinishing()) return;
+        String message = "The downloaded update does not match the SHA-256 published for this "
+                + "release, so U-Mote deleted it and installed nothing.\n\n"
+                + "Published: " + UpdateIntegrity.shortDigest(expected) + "\n"
+                + "Downloaded: " + (actual.isEmpty() ? "unreadable" : UpdateIntegrity.shortDigest(actual))
+                + "\n\nThis can mean a corrupted transfer or a tampered download. Download the "
+                + "APK again from the official release page.";
+        try {
+            new AlertDialog.Builder(activity)
+                    .setTitle("Update failed its integrity check")
+                    .setMessage(message)
+                    .setPositiveButton("Open release page", (d, w) -> {
+                        try {
+                            activity.startActivity(new Intent(Intent.ACTION_VIEW,
+                                    Uri.parse(UpdateChecker.PAGE_URL)));
+                        } catch (Exception ignored) { }
+                    })
+                    .setNegativeButton("Close", null)
+                    .show();
+        } catch (Exception e) {
+            Toast.makeText(activity, "Update failed its integrity check \u2014 download it again "
+                    + "from " + UpdateChecker.PAGE_URL, Toast.LENGTH_LONG).show();
+        }
     }
 
     static void launchSystemPackageInstaller(Activity activity, String fallbackUrl) {

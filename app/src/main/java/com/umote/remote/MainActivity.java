@@ -363,7 +363,7 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
                 return info.versionName;
             }
         } catch (Exception ignored) { }
-        return "2.5.5";
+        return "2.5.6";
     }
 
     private void bindViews() {
@@ -5042,16 +5042,21 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
         final String name = info.versionName == null || info.versionName.isEmpty()
                 ? String.valueOf(info.versionCode) : info.versionName;
         String notes = info.notes == null || info.notes.isEmpty() ? "" : info.notes + "\n\n";
+        String integrity = info.hasPublishedDigest()
+                ? "The download is verified against the release's published SHA-256 ("
+                        + UpdateIntegrity.shortDigest(info.sha256) + ") before anything is installed."
+                : "This release does not publish a SHA-256; Android's package signature check still applies.";
         new AlertDialog.Builder(this)
                 .setTitle("Update available — v" + name)
                 .setMessage("You're on v" + BuildConfig.VERSION_NAME + ".\n\n" + notes
                         + "Tap Update Now to download and install directly from U-Mote's private cache — "
-                        + "it updates in-place, keeps all your saved TVs & pairings, and leaves zero APK files in your Downloads folder.")
+                        + "it updates in-place, keeps all your saved TVs & pairings, and leaves zero APK files in your Downloads folder.\n\n"
+                        + integrity)
                 .setPositiveButton("Update Now", (d, w) -> {
                     prefs.edit().putInt(KEY_UPDATE_DISMISSED, info.versionCode).apply();
                     String url = info.downloadUrl != null ? info.downloadUrl : UpdateChecker.APK_FALLBACK_URL;
                     pendingUpdateUrl = url;
-                    InAppUpdater.downloadAndInstall(this, url, name);
+                    InAppUpdater.downloadAndInstall(this, url, name, info.sha256);
                 })
                 .setNegativeButton("Later", (d, w) ->
                         prefs.edit().putInt(KEY_UPDATE_DISMISSED, info.versionCode).apply())
