@@ -1,8 +1,8 @@
 {
-  "version_code": 25,
-  "version_name": "2.5.6",
-  "download_url": "https://github.com/DLinacre/u-mote/releases/download/v2.5.6/U-Mote.apk",
-  "apk_url": "https://github.com/DLinacre/u-mote/releases/download/v2.5.6/U-Mote.apk",
-  "apk_sha256": "4ed2adfdbd8ddc9483507644bd01f344354f99df00fdaf27b03e15d7b44c22a4",
-  "notes": "v2.5.6: Verified updates — the in-app updater now checks a downloaded APK against the release's published SHA-256 before it installs anything, refuses a mismatch and offers the official release page instead, and CI stamps that digest into version.json from the signed APK so the three published values can never disagree. Also enforces the real release signing identity in CI after the documented fingerprint was found to be wrong."
+  "version_code": 26,
+  "version_name": "2.5.7",
+  "download_url": "https://github.com/DLinacre/u-mote/releases/download/v2.5.7/U-Mote.apk",
+  "apk_url": "https://github.com/DLinacre/u-mote/releases/download/v2.5.7/U-Mote.apk",
+  "apk_sha256": "c5f8cb353ddf6a9254df86680047bd34bd8afeba1efe6b3fab96f8a921323ed6",
+  "notes": "v2.5.7: Bug fixes for the updater. Cancelling a download no longer leaves a stuck dialog; a connection that stops early is rejected instead of installing a partial file; a release whose published SHA-256 cannot be read now stops the install and says so, instead of silently installing unverified."
 }

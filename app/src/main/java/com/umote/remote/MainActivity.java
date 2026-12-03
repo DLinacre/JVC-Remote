@@ -363,7 +363,7 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
                 return info.versionName;
             }
         } catch (Exception ignored) { }
-        return "2.5.6";
+        return "2.5.7";
     }
 
     private void bindViews() {
@@ -5042,10 +5042,17 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
         final String name = info.versionName == null || info.versionName.isEmpty()
                 ? String.valueOf(info.versionCode) : info.versionName;
         String notes = info.notes == null || info.notes.isEmpty() ? "" : info.notes + "\n\n";
-        String integrity = info.hasPublishedDigest()
-                ? "The download is verified against the release's published SHA-256 ("
-                        + UpdateIntegrity.shortDigest(info.sha256) + ") before anything is installed."
-                : "This release does not publish a SHA-256; Android's package signature check still applies.";
+        final String integrity;
+        if (info.hasPublishedDigest()) {
+            integrity = "The download is verified against the release's published SHA-256 ("
+                    + UpdateIntegrity.shortDigest(info.sha256) + ") before anything is installed.";
+        } else if (UpdateIntegrity.isUnusableDigest(info.sha256)) {
+            integrity = "This release publishes a SHA-256 that this build cannot read ("
+                    + UpdateIntegrity.shortDigest(info.sha256) + "), so the update will stop rather "
+                    + "than install unverified — get it from the release page instead.";
+        } else {
+            integrity = "This release does not publish a SHA-256; Android's package signature check still applies.";
+        }
         new AlertDialog.Builder(this)
                 .setTitle("Update available — v" + name)
                 .setMessage("You're on v" + BuildConfig.VERSION_NAME + ".\n\n" + notes

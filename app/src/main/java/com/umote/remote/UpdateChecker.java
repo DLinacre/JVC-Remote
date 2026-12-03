@@ -132,11 +132,18 @@ final class UpdateChecker {
         ui.post(() -> callback.onResult(status, info));
     }
 
+    /** version.json is a few hundred bytes; anything larger is not our metadata. */
+    private static final int MAX_METADATA_BYTES = 64 * 1024;
+
     private static byte[] readAll(InputStream in) throws java.io.IOException {
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         byte[] buf = new byte[8 * 1024];
         int n;
         while ((n = in.read(buf)) != -1) {
+            if (out.size() + n > MAX_METADATA_BYTES) {
+                throw new java.io.IOException(
+                        "version.json exceeds " + MAX_METADATA_BYTES + " bytes");
+            }
             out.write(buf, 0, n);
         }
         return out.toByteArray();

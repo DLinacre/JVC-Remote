@@ -58,7 +58,7 @@ U-Mote is an open Android universal TV remote. The universal catalogue is built 
 
 | | |
 |---|---|
-| Latest release | **[Download the APK](https://github.com/DLinacre/u-mote/releases/latest)** (v2.5.6, version code 25) |
+| Latest release | **[Download the APK](https://github.com/DLinacre/u-mote/releases/latest)** (v2.5.7, version code 26) |
 | Website | **[u-mote.vercel.app](https://u-mote.vercel.app)** |
 | Direct file | [`releases/latest/download/U-Mote.apk`](https://github.com/DLinacre/u-mote/releases/latest/download/U-Mote.apk) |
 | Requires | Android 7.0+ (API 24). Infrared needs a phone with a real IR blaster. |
@@ -111,7 +111,21 @@ Infrared is one-way. Android can report that it transmitted a pattern, but canno
 Latest first. The full history, with the reasoning and the caveats, is in [`CHANGELOG.md`](CHANGELOG.md)
 and on each [release page](https://github.com/DLinacre/u-mote/releases).
 
-### 2.5.6 — verified updates (current, version code 25)
+### 2.5.7 — updater bug fixes (current, version code 26)
+
+- **Cancel now cancels.** The download dialog is deliberately not cancelable, and nothing dismissed
+  it on the cancel path, so pressing Cancel left a modal "Updating…" panel on screen for good.
+- **A short download is no longer installable.** A truncated transfer still begins with the ZIP
+  magic and passes the "is this an APK" check; the digest caught it when one was published, but a
+  release without one went to the installer with a partial file. Transfers are now checked against
+  `Content-Length`.
+- **An unreadable published digest now stops the update** instead of being treated as "no digest".
+  That case is the one the check exists to prevent, so it fails closed and says why.
+- Also: `version.json` reads are capped, the auto-find step cache is keyed on the loaded catalogue
+  rather than its count alone, and the two documented verification tools print one-line errors
+  instead of Python tracebacks.
+
+### 2.5.6 — verified updates (version code 25)
 
 - **Updates you can verify.** Each release publishes its APK's SHA-256. The updater hashes the
   download and installs it only when it matches; anything else is deleted, with the published and

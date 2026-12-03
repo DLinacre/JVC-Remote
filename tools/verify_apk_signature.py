@@ -89,8 +89,15 @@ def main(argv=None):
     parser.add_argument("--expect", help="expected SHA-256 fingerprint (hex, colons optional)")
     args = parser.parse_args(argv)
 
-    with open(args.apk, "rb") as handle:
-        data = handle.read()
+    try:
+        with open(args.apk, "rb") as handle:
+            data = handle.read()
+    except FileNotFoundError:
+        print("MISSING: %s does not exist" % args.apk, file=sys.stderr)
+        return 2
+    except OSError as error:
+        print("UNREADABLE: %s (%s)" % (args.apk, error), file=sys.stderr)
+        return 2
 
     try:
         block = signing_block(data)

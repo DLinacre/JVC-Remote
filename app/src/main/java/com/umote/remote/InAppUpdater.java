@@ -132,6 +132,13 @@ final class InAppUpdater {
                 if (cancelled.get()) {
                     //noinspection ResultOfMethodCallIgnored
                     dest.delete();
+                    // The dialog is not cancelable, so the cancel path is the only thing
+                    // that can dismiss it. Without this it stayed on screen for good.
+                    main.post(() -> {
+                        if (progressDialog.isShowing()) {
+                            progressDialog.dismiss();
+                        }
+                    });
                     return;
                 }
                 if (!isValidApkFile(dest)) {
@@ -147,15 +154,18 @@ final class InAppUpdater {
                 final UpdateIntegrity.Result integrity =
                         UpdateIntegrity.verify(dest, expectedSha256);
                 if (integrity == UpdateIntegrity.Result.MISMATCH
-                        || integrity == UpdateIntegrity.Result.UNREADABLE) {
-                    final String actual = UpdateIntegrity.actualDigestOrEmpty(dest);
+                        || integrity == UpdateIntegrity.Result.UNREADABLE
+                        || integrity == UpdateIntegrity.Result.BAD_DIGEST) {
+                    final String actual = integrity == UpdateIntegrity.Result.MISMATCH
+                            ? UpdateIntegrity.actualDigestOrEmpty(dest)
+                            : "";
                     //noinspection ResultOfMethodCallIgnored
                     dest.delete();
                     main.post(() -> {
                         if (progressDialog.isShowing()) {
                             progressDialog.dismiss();
                         }
-                        showIntegrityFailureDialog(activity, expectedSha256, actual);
+                        showIntegrityFailureDialog(activity, integrity, expectedSha256, actual);
                     });
                     return;
                 }
@@ -173,13 +183,24 @@ final class InAppUpdater {
             } catch (Exception e) {
                 //noinspection ResultOfMethodCallIgnored
                 dest.delete();
-                if (cancelled.get()) return;
+                if (cancelled.get()) {
+                    main.post(() -> {
+                        if (progressDialog.isShowing()) {
+                            progressDialog.dismiss();
+                        }
+                    });
+                    return;
+                }
                 main.post(() -> {
                     if (progressDialog.isShowing()) {
                         progressDialog.dismiss();
                     }
+                    String reason = e.getMessage();
+                    if (reason == null || reason.isEmpty()) {
+                        reason = e.getClass().getSimpleName();
+                    }
                     Toast.makeText(activity,
-                            "In-app download failed (" + e.getMessage() + ") — opening direct link",
+                            "In-app download failed: " + reason + " — opening direct link",
                             Toast.LENGTH_LONG).show();
                     try {
                         activity.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(targetUrl)));
@@ -194,15 +215,25 @@ final class InAppUpdater {
      * owner is pointed at the release page rather than at an installer that
      * would either fail or install something unexpected.
      */
-    private static void showIntegrityFailureDialog(Activity activity, String expected,
-                                                   String actual) {
+    private static void showIntegrityFailureDialog(Activity activity,
+                                                   UpdateIntegrity.Result result,
+                                                   String expected, String actual) {
         if (activity == null || activity.isFinishing()) return;
-        String message = "The downloaded update does not match the SHA-256 published for this "
-                + "release, so U-Mote deleted it and installed nothing.\n\n"
-                + "Published: " + UpdateIntegrity.shortDigest(expected) + "\n"
-                + "Downloaded: " + (actual.isEmpty() ? "unreadable" : UpdateIntegrity.shortDigest(actual))
-                + "\n\nThis can mean a corrupted transfer or a tampered download. Download the "
-                + "APK again from the official release page.";
+        final String message;
+        if (result == UpdateIntegrity.Result.BAD_DIGEST) {
+            message = "This release publishes a SHA-256 that this build cannot read ("
+                    + UpdateIntegrity.shortDigest(expected) + "), so U-Mote deleted the download "
+                    + "and installed nothing.\n\n"
+                    + "That usually means the release metadata changed format. Install this "
+                    + "update by hand from the official release page.";
+        } else {
+            message = "The downloaded update does not match the SHA-256 published for this "
+                    + "release, so U-Mote deleted it and installed nothing.\n\n"
+                    + "Published: " + UpdateIntegrity.shortDigest(expected) + "\n"
+                    + "Downloaded: " + (actual.isEmpty() ? "unreadable" : UpdateIntegrity.shortDigest(actual))
+                    + "\n\nThis can mean a corrupted transfer or a tampered download. Download the "
+                    + "APK again from the official release page.";
+        }
         try {
             new AlertDialog.Builder(activity)
                     .setTitle("Update failed its integrity check")
@@ -285,10 +316,10 @@ final class InAppUpdater {
                 throw new IOException("HTTP " + status);
             }
             long total = conn.getContentLengthLong();
+            long readTotal = 0L;
             try (InputStream in = conn.getInputStream();
                  FileOutputStream out = new FileOutputStream(dest)) {
                 byte[] buf = new byte[16 * 1024];
-                long readTotal = 0L;
                 long lastUiUpdate = 0L;
                 int n;
                 while ((n = in.read(buf)) != -1) {
@@ -306,6 +337,12 @@ final class InAppUpdater {
                 out.flush();
             } finally {
                 conn.disconnect();
+            }
+            // A truncated transfer still starts with the ZIP magic and is big enough to pass
+            // isValidApkFile, so without a digest the installer would take a partial file.
+            if (total > 0 && readTotal != total) {
+                throw new IOException("Download stopped early (" + readTotal + " of " + total
+                        + " bytes)");
             }
             return;
         }
