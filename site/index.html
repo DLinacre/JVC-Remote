@@ -145,7 +145,7 @@ footer a{color:var(--accent2)}
     <li><b>RCA, Pioneer and JVC</b> — their native layouts, including 40 kHz Pioneer.</li>
     <li><b>Raw</b> — validated mark/space pairs replayed unchanged with the recorded carrier.</li>
   </ul>
-  <p style="margin-top:12px"><b>Nothing is assumed, and setup can’t turn your TV off.</b> There is no JVC default and no automatic brand sweep. Choose a brand and model, then U-Mote sends <b>VOLUME + only</b> and saves the remote only when you confirm the TV responded. Community and LIRC-sourced maps are selectable but never auto-probed. Unmapped keys are dimmed and disabled — never faked.</p>
+  <p style="margin-top:12px"><b>Nothing is assumed, and setup can’t turn your TV off.</b> There is no JVC default and no silent brand sweep. Choose a brand and model, or start <b>IR Auto-Find</b> yourself: it sends one numbered <b>VOLUME +</b> burst per step across the maps that carry a volume code, and saves the map only when you confirm the number that moved the TV. It never sends Power, it stops when the app leaves the foreground, and it never probes in the background. Unmapped keys are dimmed and disabled — never faked.</p>
   <p style="margin-top:12px"><b>DIAGNOSTICS</b> shows exactly what Android detected, the selected map's evidence and source, its protocol(s), how many keys came from capture versus a database, and what the last send really meant. Android can’t confirm the TV heard anything — the TV is the final judge.</p>
 </section>
 
