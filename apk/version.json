@@ -3,6 +3,6 @@
   "version_name": "2.6.1",
   "download_url": "https://github.com/DLinacre/u-mote/releases/download/v2.6.1/U-Mote.apk",
   "apk_url": "https://github.com/DLinacre/u-mote/releases/download/v2.6.1/U-Mote.apk",
-  "apk_sha256": "",
+  "apk_sha256": "cc0e536002f5f8d03c740726805d352b23127745b83c79135eb44c67a8efeaa9",
   "notes": "v2.6.1: Every control now meets Android's 48dp recommendation (the shared button styles still said 28-46dp), buttons grow instead of clipping at large font sizes, the Auto-Find dialog reports your phone's media volume when it moves mid-scan, and new CI tests measure WCAG contrast and cover every layout rather than one."
 }
