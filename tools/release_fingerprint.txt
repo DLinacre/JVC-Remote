@@ -1,0 +1,6 @@
+# U-Mote release signing identity - single source of truth.
+# Certificate SHA-256 (hex, no separators) of the key every shipped APK since
+# 2.3.6 was signed with, verified against apk/U-Mote.apk in this repository.
+# CI (build.yml and publish-release.yml) refuses any APK whose signer differs.
+# See docs/RELEASE_SIGNING.md for the history, exposure note and rotation plan.
+6614B9FFE88FD9383ED374BBBA66680DAA4D956BC75935442C315C6092690A94

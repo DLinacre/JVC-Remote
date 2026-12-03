@@ -146,7 +146,11 @@ jobs:
             CERTS="$("$APKSIGNER" verify --print-certs dist/U-Mote.apk)"
             echo "$CERTS"
             FINGERPRINT="$(printf '%s\n' "$CERTS" | sed -n 's/.*certificate SHA-256 digest: //p' | head -1 | tr -d ':' | tr '[:lower:]' '[:upper:]')"
-            test "$FINGERPRINT" = "F3700BD8BB0E0A9BEA5F2D4FDBD376124C1AA25388F3896735D53CFDEF620AB7"
+            EXPECTED="$(grep -v '^#' tools/release_fingerprint.txt | tr -d '[:space:]' | tr '[:lower:]' '[:upper:]')"
+            echo "Signer:   $FINGERPRINT"
+            echo "Expected: $EXPECTED"
+            test -n "$EXPECTED"
+            test "$FINGERPRINT" = "$EXPECTED"
             BADGING="$("$AAPT" dump badging dist/U-Mote.apk | head -1)"
             echo "$BADGING"
             echo "$BADGING" | grep -q "package: name='com.umote.remote'"
@@ -181,6 +185,29 @@ jobs:
           fi
           git commit -m "[skip ci] Unsigned U-Mote APK for owner signing"
           git push origin "${GITHUB_REF_NAME}"
+
+      - name: Verify the APK signing identity
+        run: |
+          set -euo pipefail
+          EXPECTED="$(grep -v '^#' tools/release_fingerprint.txt | tr -d '[:space:]' | tr '[:lower:]' '[:upper:]')"
+          test -n "$EXPECTED"
+          for apk in dist/U-Mote.apk apk/U-Mote.apk; do
+            [ -f "$apk" ] || continue
+            set +e
+            output="$(python3 tools/verify_apk_signature.py "$apk" --expect "$EXPECTED" 2>&1)"
+            status=$?
+            set -e
+            printf '%s\n' "$output"
+            if [ "$status" -eq 0 ]; then
+              continue
+            fi
+            if printf '%s\n' "$output" | grep -q '^UNSIGNED:'; then
+              echo "::warning title=Unsigned APK::$apk carries no signature yet; sign it with the release key before publishing."
+              continue
+            fi
+            echo "::error title=Signing identity mismatch::$apk is not signed with the documented U-Mote release certificate."
+            exit 1
+          done
 
       - name: Commit signed build to the current Arena work branch
         if: startsWith(github.ref, 'refs/heads/arena/')
