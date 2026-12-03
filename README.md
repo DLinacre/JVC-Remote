@@ -113,7 +113,9 @@ TalkBack phrases a sentence in your language, or what happens at 200% font scale
 been measured on a device here, and none of it is claimed.
 
 **Back always means back.** The TOOLS panel is drawn over the remote rather than being a separate
-screen, so Back closes it first and only leaves the app once it is closed.
+screen, so Back closes it first and only leaves the app once it is closed. Both dispatch paths are
+wired — the Android 15+ predictive dispatcher and the legacy `onBackPressed` callback — because
+apps targeting 35+ are no longer sent through the legacy one.
 
 ## Quick start
 

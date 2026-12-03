@@ -263,6 +263,7 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
         setContentView(R.layout.activity_main);
         applySystemBarInsets();
         wireSupportStrip();
+        registerBackHandling();
 
         prefs = getSharedPreferences(PREFS, Context.MODE_PRIVATE);
         LocalNetwork.setPermissionChecker(this::hasLocalNetworkAccess);
@@ -377,15 +378,38 @@ public class MainActivity extends Activity implements AndroidTvClient.Listener {
      * The TOOLS drawer is drawn over the remote, not a separate screen, so Back has to
      * close it before it can leave the app — otherwise the only way out of an open drawer
      * is to find its HIDE button again.
+     *
+     * <p>Both back paths are wired on purpose. Apps targeting Android 15+ are routed through
+     * the predictive-back dispatcher, which never calls {@link #onBackPressed()}; older
+     * releases only know the legacy callback. Whichever one the platform uses, it lands in
+     * {@link #handleBack()}.</p>
      */
-    @Override
-    @SuppressWarnings("deprecation")
-    public void onBackPressed() {
+    private void registerBackHandling() {
+        if (Build.VERSION.SDK_INT >= 33) {
+            getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
+                    android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, this::handleBack);
+        }
+    }
+
+    private void handleBack() {
         if (panelConnectionTools != null && panelConnectionTools.getVisibility() == View.VISIBLE) {
             toggleToolsDrawer(false);
             return;
         }
-        super.onBackPressed();
+        finish(); // what the platform's default back does on this single-screen app
+    }
+
+    /**
+     * Legacy path, still used below API 33 and by any release that does not route back
+     * through the predictive dispatcher. Suppresses the AndroidX migration lint check
+     * because this build deliberately carries no AndroidX: {@link #registerBackHandling()}
+     * covers modern devices with the platform's own callback.
+     */
+    @Override
+    @SuppressWarnings("deprecation")
+    @android.annotation.SuppressLint("GestureBackNavigation")
+    public void onBackPressed() {
+        handleBack();
     }
 
     @Override

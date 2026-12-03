@@ -19,7 +19,10 @@ back out of, and easier to trust. No claim in it depends on a device this projec
   already exceed it; 44dp is the floor this project enforces from here on rather than a claim that
   44dp is ideal. Nothing was made smaller, and `0dp` widths are still measured by the layout weight.
 - **Back closes the TOOLS panel before it leaves the app.** The panel is drawn over the remote, so
-  Back used to exit with it still open and the only way out was finding HIDE again.
+  Back used to exit with it still open and the only way out was finding HIDE again. Both dispatch
+  paths are wired: from Android 15 the system routes back through the predictive dispatcher, which
+  never calls `onBackPressed`, so the app registers an `OnBackInvokedCallback` on API 33+ **and**
+  keeps the legacy override for older releases. This build still carries no AndroidX.
 - **A one-time "New in U-Mote" screen after an update.** It states what changed in the build you just
   installed, once per version code, and offers the same ♥ Support link as the header. A fresh install
   never sees it — the welcome wizard already explains the app — and it will not stack on top of the
