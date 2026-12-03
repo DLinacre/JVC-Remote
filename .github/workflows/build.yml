@@ -178,33 +178,17 @@ jobs:
         run: |
           set -euo pipefail
           test -s dist/U-Mote-release-unsigned.apk
-          ZIPALIGN="$(ls "$ANDROID_HOME"/build-tools/*/zipalign | sort -V | tail -1)"
-          APKSIGNER="$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)"
-          "$ZIPALIGN" -p -f 4 dist/U-Mote-release-unsigned.apk "$RUNNER_TEMP/aligned.apk"
-          printf '%s' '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' | base64 -d > "$RUNNER_TEMP/umote-ci-release.p12"
-          "$APKSIGNER" sign \
-            --ks "$RUNNER_TEMP/umote-ci-release.p12" \
-            --ks-pass pass:umote231release \
-            --key-pass pass:umote231release \
-            --ks-key-alias umote \
-            --v1-signing-enabled true \
-            --v2-signing-enabled true \
-            --v3-signing-enabled true \
-            --out apk/U-Mote.apk \
-            "$RUNNER_TEMP/aligned.apk"
-          rm -f apk/U-Mote.apk.idsig
-          "$APKSIGNER" verify --verbose --print-certs apk/U-Mote.apk
-          sha256sum apk/U-Mote.apk | awk '{print $1}' > apk/U-Mote.apk.sha256
-          python3 tools/stamp_apk_sha256.py apk/U-Mote.apk
-          python3 tools/stamp_apk_sha256.py apk/U-Mote.apk --check
+          cp dist/U-Mote-release-unsigned.apk apk/U-Mote.apk
+          # An unsigned hand-off must not keep a digest that belongs to another file.
+          python3 tools/stamp_apk_sha256.py --clear
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add apk/U-Mote.apk apk/U-Mote.apk.sha256 apk/version.json
+          git add apk/U-Mote.apk apk/version.json
           if git diff --cached --quiet; then
             echo "APK unchanged"
             exit 0
           fi
-          git commit -m "[skip ci] Build signed U-Mote.apk"
+          git commit -m "[skip ci] Unsigned U-Mote APK for owner signing"
           git push origin "${GITHUB_REF_NAME}"
 
       - name: Verify the APK signing identity
