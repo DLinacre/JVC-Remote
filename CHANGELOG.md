@@ -36,6 +36,10 @@
   certificate with `apksigner`, and the explicit caveat that a build from 2.5.5 or
   earlier has no digest check of its own. It is linked from the README download
   section and the site.
+- `tools/audit_docs_fingerprint.py` runs in CI before the build: any document
+  that names a signing certificate must name the enforced one, and the withdrawn
+  `F3:70:0B:D8:…` value can never return. APK digests are not confused with
+  certificates, so honest per-release digests stay allowed.
 - README's download section carried a stale signing claim (the
   `F3:70:0B:D8:…` fingerprint never signed a shipped APK) and a stale APK digest
   from 2.2.1; both now point at the fingerprint CI enforces and at the digest the
